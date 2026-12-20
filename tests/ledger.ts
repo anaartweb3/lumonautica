@@ -1,0 +1,230 @@
+import {
+	Account,
+	Address,
+	Asset,
+	Keypair,
+	Networks,
+	Operation,
+	Contract,
+	StrKey,
+	TransactionBuilder,
+	hash,
+	rpc,
+	scValToNative,
+	nativeToScVal,
+	type xdr,
+} from "@stellar/stellar-sdk";
+import { readFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import assert from "node:assert/strict";
+import { addr, hex, u32, asJson } from "../web/src/chain.ts";
+import { checkAuth, encode } from "../web/src/wallet.ts";
+import { type Action, type Arg, local } from "../web/src/game.ts";
+import { decode, sync } from "../api/indexer.ts";
+import { database, initialize, rankings } from "../api/store.ts";
+const port = process.env.LOCAL_LEDGER_PORT;
+if (!port || !/^\d+$/.test(port)) throw Error("Local ledger port required");
+const url = `http://127.0.0.1:${port}`;
+const rpcServer = new rpc.Server(`${url}/rpc`, { allowHttp: true });
+const pass = Networks.STANDALONE;
+for (let attempt = 0; attempt < 50; attempt++) {
+	try {
+		if ((await rpcServer.getNetwork()).passphrase === pass) break;
+	} catch {}
+	await sleep(1000);
+}
+assert.equal((await rpcServer.getNetwork()).passphrase, pass);
+const wasm = await readFile("target/wasm32v1-none/release/lumonautica.wasm");
+const admin = Keypair.random(),
+	founder = Keypair.random(),
+	explorer = Keypair.random();
+for (const account of [admin, founder, explorer]) {
+	// Quickstart can serve getNetwork before Friendbot and its index are ready.
+	let accepted = false;
+	for (let attempt = 0; attempt < 45; attempt++) {
+		if (!accepted) {
+			const response = await fetch(
+				`${url}/friendbot?addr=${account.publicKey()}`,
+				{
+					redirect: "error",
+					signal: AbortSignal.timeout(15000),
+				},
+			);
+			accepted = response.ok;
+			await response.body?.cancel();
+		}
+		if (await rpcServer.getAccount(account.publicKey()).catch(() => null))
+			break;
+		await sleep(1000);
+	}
+	await rpcServer.getAccount(account.publicKey());
+}
+async function simulate(a: Keypair, op: xdr.Operation) {
+	const tx = new TransactionBuilder(await rpcServer.getAccount(a.publicKey()), {
+		networkPassphrase: pass,
+		fee: "1000",
+	})
+		.addOperation(op)
+		.setTimeout(90)
+		.build();
+	const sim = await rpcServer.simulateTransaction(tx);
+	if (rpc.Api.isSimulationError(sim)) throw Error(sim.error);
+	if (!sim.result) throw Error("No simulation result");
+	return { tx, sim, result: sim.result };
+}
+async function signed(
+	a: Keypair,
+	op: xdr.Operation,
+	check?: (auth: xdr.SorobanAuthorizationEntry[]) => void,
+) {
+	const { tx, sim, result } = await simulate(a, op);
+	check?.(result.auth);
+	const transaction = rpc.assembleTransaction(tx, sim).build();
+	transaction.sign(a);
+	const out = await rpcServer.sendTransaction(transaction);
+	assert.equal(out.status, "PENDING");
+	for (let i = 0; i < 60; i++) {
+		await sleep(350);
+		const state = await rpcServer.getTransaction(out.hash);
+		if (state.status === "NOT_FOUND") continue;
+		assert.equal(state.status, "SUCCESS");
+		assert.ok(state.returnValue);
+		return { value: scValToNative(state.returnValue), ledger: state.ledger };
+	}
+	throw Error("Local ledger did not confirm");
+}
+const native = Asset.native();
+const existing = await rpcServer.getLedgerEntries(
+	new Contract(native.contractId(pass)).getFootprint(),
+);
+if (!existing.entries.length)
+	await signed(admin, Operation.createStellarAssetContract({ asset: native }));
+await signed(admin, Operation.uploadContractWasm({ wasm }));
+const owner = admin.publicKey();
+const deployed = await signed(
+	admin,
+	Operation.createCustomContract({
+		wasmHash: hash(wasm),
+		address: new Address(owner),
+		constructorArgs: [
+			addr(owner),
+			addr(owner),
+			nativeToScVal(hash(new TextEncoder().encode(pass))),
+		],
+	}),
+);
+const id = deployed.value;
+const game = new Contract(id);
+const n = { contract: id, hash: hex(hash(wasm)), first: deployed.ledger };
+console.info("Local Wasm deployment confirmed");
+async function read(method: string, ...args: xdr.ScVal[]) {
+	const { result } = await simulate(admin, game.call(method, ...args));
+	return JSON.parse(asJson(scValToNative(result.retval)));
+}
+const atlas = await read("atlas");
+const visitor = new Account(
+	StrKey.encodeEd25519PublicKey(new Uint8Array(32)),
+	"0",
+);
+const publicRead = await rpcServer.simulateTransaction(
+	new TransactionBuilder(visitor, { networkPassphrase: pass, fee: "100" })
+		.addOperation(game.call("atlas"))
+		.setTimeout(90)
+		.build(),
+);
+assert.ok(rpc.Api.isSimulationSuccess(publicRead) && publicRead.result);
+assert.deepEqual(atlas.paths, local.paths);
+assert.deepEqual(atlas.planets, local.planets);
+assert.deepEqual(
+	atlas.quests.map(({ objective: _, ...q }: Record<string, unknown>) => q),
+	local.quests,
+);
+async function run(a: Keypair, method: Action, ...args: Arg[]) {
+	const values = encode(method, a.publicKey(), args);
+	await signed(a, game.call(method, ...values), (auth) =>
+		checkAuth(auth, id, method, values, pass),
+	);
+	console.info("Confirmed", method);
+}
+await run(founder, "register", "LocalFounder");
+await run(explorer, "register", "LocalExplorer");
+const before = (await rpcServer.getAccountEntry(owner)).balance;
+await run(founder, "create_guild", "Local Crew", "", true, "500000000", owner);
+assert.equal(
+	(await rpcServer.getAccountEntry(owner)).balance - before,
+	500000000n,
+);
+await run(founder, "claim_xp", 1);
+await run(founder, "travel", [0, 1]);
+await run(founder, "claim_xp", 2);
+await run(explorer, "travel", [0, 1]);
+await run(explorer, "claim_xp", 2);
+for (const route of [
+	[1, 2],
+	[2, 3],
+	[3, 4],
+	[4, 3, 5],
+])
+	await run(explorer, "travel", route);
+await run(explorer, "claim_xp", 3);
+await run(explorer, "join", 1);
+await run(explorer, "claim_xp", 1);
+assert.equal((await read("guild", u32(1))).score, "4");
+const status = await read("status", addr(explorer.publicKey()));
+assert.deepEqual(
+	[status.player.xp, status.level, status.player.energy, status.claimed.length],
+	["150", 2, 70, 3],
+);
+assert.deepEqual(
+	(
+		await read(
+			"memberships",
+			addr(founder.publicKey()),
+			addr(explorer.publicKey()),
+		)
+	).slice(0, 3),
+	[1, 1, 1],
+);
+await signed(admin, game.call("offer_admin", addr(founder.publicKey())));
+await signed(founder, game.call("accept_admin"));
+await signed(founder, game.call("upgrade", u32(1), nativeToScVal(hash(wasm))));
+assert.equal((await read("settings")).release, 2);
+assert.equal(
+	(await read("status", addr(explorer.publicKey()))).player.xp,
+	"150",
+);
+await assert.rejects(
+	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(1))),
+	/Contract, #10/,
+);
+const evs = await rpcServer.getEvents({
+	startLedger: n.first,
+	filters: [{ type: "contract", contractIds: [id] }],
+});
+const events = evs.events.map((e) => decode(n, e));
+assert.equal(events.filter((x) => x.kind === "claim").length, 5);
+assert.equal(events.filter((x) => x.kind === "upgrade").length, 1);
+if (process.env.ISOLATED_PG_URL) {
+	const pool = database(process.env.ISOLATED_PG_URL);
+	try {
+		await initialize(pool);
+		await sync(pool, n, rpcServer);
+		assert.equal(await sync(pool, n, rpcServer), false);
+		const board = await rankings(
+			pool,
+			n,
+			"players",
+			0,
+			"",
+			explorer.publicKey(),
+		);
+		assert.equal(board.own.score, 150);
+		assert.equal(board.rows.length, 2);
+		assert.equal((await rankings(pool, n, "guilds", 0, "", "1")).own.score, 4);
+	} finally {
+		await pool.end();
+	}
+}
+console.log(
+	"Passed local payment, both paths, one-time awards, guild level and event decoding",
+);

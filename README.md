@@ -3,3 +3,42 @@
 *Discover Stellar Together.*
 
 Lumonautica is a multiplayer exploration game built around the Stellar ecosystem. Lumonauts travel between planets representing Stellar DApps, complete quests, and level up their guilds together.
+
+## Explore locally
+
+The default experience opens the Celestial Atlas in visitor mode. Select Genesis for the mission log or choose Reflx to see a two-hop journey through Aquarius. Pan by dragging or using the arrows, zoom with the wheel or + and −, and press Home to recenter. Planet list offers an alternative to the map.
+
+Use Linux or WSL with Node 24.24.0 and npm 11.21.3. No account, external service, payment or secret is needed for the preview.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npm run api
+```
+
+Open [the local game](http://127.0.0.1:3100). For hot reload, run `npm run dev` in another terminal. Keep both servers on loopback. Fastify serves the built application. Vite is a development tool only.
+
+## Verify the game
+
+Install the exact Rust toolchain from `rust-toolchain.toml`, Stellar CLI 30.1.0 and Docker. Run the following in order. The ledger test starts and stops standalone Stellar and PostgreSQL on random loopback ports. Linux x86-64 container digests are pinned. The first run downloads the official images.
+
+```sh
+bash tools/build.sh
+bash tools/ledger-test.sh
+node_modules/.bin/playwright install chromium --only-shell
+npm run browser
+bash tools/security.sh
+```
+
+The first command runs contract tests, creates a locked Wasm, installs the web dependencies, checks types and lint, and builds the site. PostgreSQL tests run in the second command. The browser test saves local screenshots under `test-results/`. Set `CHROMIUM` to an already installed headless executable to skip the browser download. The security command needs the scanners listed in [the release notes](docs/SECURITY.md).
+
+## Judge walkthrough
+
+1. Inspect the map, planet list, travel costs and mission log before connecting. Open the leaderboard. An unconfigured deployment has no standings.
+2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, claims G01, visits Soroswap and claims G02. The guild reaches level 2.
+3. The second Lumonaut registers, visits Soroswap, claims G02, then visits Blend, Aquarius, XOXNO and Reflx. The final trip crosses Aquarius. Five distinct arrivals and six hops leave 70 energy before regeneration. Claiming G03 reaches level 2.
+4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. The test verifies the recipient balance, duplicate rejection, ownership transfer, same-code upgrade, events and indexed totals.
+
+The five DApps are previews. Only the game verifies exploration. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+
+[MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)

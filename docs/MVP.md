@@ -10,7 +10,12 @@ Use **Lumonaut** for one participant and **Lumonauts** for the community through
 
 Build a responsive multiplayer web game where a Lumonaut explores a fixed galaxy, discovers Stellar applications, earns permanent XP and contributes to a guild. The galaxy itself is the progression screen. A beginner should understand where they are, what they can do next and how their action helps their guild within a minute.
 
-Read both files before coding. Follow the settled requirements below. Items marked **proposed** are defaults for unresolved details. Before writing implementation code, ask the owner about material ambiguities, present the stack and cost trade-offs, propose two visual directions and show the preview-only launch configuration. Wait for approval of unresolved choices. Do not silently substitute fake activity, enable paid services, deploy to mainnet or spend real assets. Use routine engineering judgment within the approved scope.
+Read both files before coding. The owner approved the proposed defaults below with these decisions taking precedence.
+
+- Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
+- Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
+- Launch with the six-node graph and only G01–G03 enabled. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
 ### Success criteria
 
@@ -97,7 +102,7 @@ No energy purchases, transfers or background regeneration jobs. Use ledger time.
 
 | Property | Requirement |
 |---|---|
-| Create | Level 1 or higher, no existing membership, initial 50 XLM creation fee configurable by game admin |
+| Create | Level 1 or higher, no existing membership, initial 50 XLM creation fee configurable by game admin from 0 to 100 XLM inclusive |
 | Join | Level 2 or higher, no existing membership, no game fee, no cooldown |
 | Capacity | 1–50 current members including leader and moderators. One active guild per Lumonaut per deployment. |
 | Recruitment | Open enrollment or application with leader/moderator approval. Invite-only mode is outside the baseline. |
@@ -185,7 +190,7 @@ Quest state is distinct from travel. A Lumonaut can visit and leave an inactive 
 
 ## 8. Implementation architecture
 
-**Fixed technology** — Rust and Soroban. One deployable game contract per network with four domain modules. Leave the web stack, wallet connector, renderer, database, indexer implementation, RPC provider and hosting for owner approval before coding. Explain alternatives in terms of security, mobile support, team experience, recurring cost and dependency count. No separate token, custody, verifier key or post-quantum component for this release.
+Use Rust and Soroban with one deployable game contract per network and four domain modules. Use the approved stack in section 1 and SDF public Testnet RPC for the first approved deployment. No separate token, custody, verifier key or post-quantum component for this release.
 
 | Module | Owns | Representative interface |
 |---|---|---|
@@ -207,7 +212,7 @@ Keep entry points and orchestration in a thin contract facade. Shared authorizat
 
 ### Administration
 
-Require explicit admin authorization for every privileged invocation. Initialize atomically with the intended admin and network configuration. Proposed two-step admin transfer with acceptance by the new address. Separate the fee destination from permission checks. Record old/new configuration and version. Keep keys outside the application. No arbitrary admin XP grants, Lumonaut impersonation, balance edits or deletion of earned records. Discuss irreversible deployment versus reviewed upgrade controls with the owner before deployment. Never leave an undocumented upgrade path.
+Require explicit admin authorization for every privileged invocation. Initialize atomically with the intended admin and network configuration. Require two-step admin transfer with acceptance by the new address. Separate the fee destination from permission checks. Record old/new configuration and version. Keep keys outside the application. No arbitrary admin XP grants, Lumonaut impersonation, balance edits or deletion of earned records. Document the reviewed upgrade and migration procedure and its trust assumptions before deployment.
 
 ## 9. Security and supply-chain requirements
 

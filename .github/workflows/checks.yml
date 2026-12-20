@@ -1,0 +1,26 @@
+name: Locked build and security
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '37 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash tools/ci-toolchain.sh
+      - run: bash tools/build.sh
+      - run: bash tools/ledger-test.sh
+      - run: |
+          node_modules/.bin/playwright install chromium --only-shell
+          npm run browser
+      - name: Check packages and secrets
+        if: always()
+        run: bash tools/security.sh

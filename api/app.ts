@@ -1,0 +1,88 @@
+import Fastify from "fastify";
+import type { Pool } from "pg";
+import { history, rankings, roster, type Deployment } from "./store.ts";
+import { assets } from "./static.ts";
+import { privateRoutes, type Privacy } from "./privacy.ts";
+export function application(
+	origin: string,
+	live?: { pool: Pool; n: Deployment; auth?: Privacy },
+) {
+	const url = new URL(origin);
+	if (
+		url.origin !== origin ||
+		(url.protocol !== "https:" &&
+			!["localhost", "127.0.0.1"].includes(url.hostname))
+	)
+		throw Error("Provide an exact HTTPS origin");
+	const app = Fastify({
+		logger: false,
+		bodyLimit: 8192,
+		requestTimeout: 10000,
+		ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
+	});
+	assets(app);
+	const rate = new Map<string, { at: number; count: number }>();
+	app.addHook("onRequest", async (req, reply) => {
+		if (!req.url.startsWith("/api/")) return;
+		reply.header("Cache-Control", "private, no-store");
+		if (
+			(req.headers.origin && req.headers.origin !== origin) ||
+			(req.method === "POST" &&
+				(req.headers.origin !== origin || req.headers["x-game"] !== "1"))
+		)
+			return reply.code(403).send();
+		const now = Date.now();
+		if (rate.size > 4096) rate.clear();
+		const prior = rate.get(req.ip);
+		const item =
+			prior && prior.at + 60000 > now ? prior : { at: now, count: 0 };
+		rate.set(req.ip, item);
+		if (++item.count > 90) return reply.code(429).send();
+	});
+	app.setErrorHandler((err, _, reply) => {
+		const code =
+			err instanceof Error &&
+			"statusCode" in err &&
+			typeof err.statusCode === "number"
+				? err.statusCode
+				: 503;
+		reply.code(code).send({ error: code === 403 ? "Denied" : "Unavailable" });
+	});
+	app.get("/api/config", async () =>
+		live ? { ...live.n, contacts: !!live.auth } : null,
+	);
+	if (live) {
+		const { pool, n, auth } = live;
+		if (auth) privateRoutes(app, pool, n, auth, origin);
+		app.get<{
+			Params: { group: string };
+			Querystring: { offset?: string; q?: string; own?: string };
+		}>("/api/rank/:group", async (req, reply) => {
+			const { group } = req.params,
+				{ offset = "0", q = "", own = "" } = req.query;
+			if (
+				!["guilds", "players"].includes(group) ||
+				typeof q !== "string" ||
+				q.length > 30 ||
+				typeof own !== "string" ||
+				own.length > 56 ||
+				!/^\d{1,7}$/.test(offset)
+			)
+				return reply.code(400).send();
+			return rankings(pool, n, group, Number(offset), q, own);
+		});
+		app.get<{ Params: { id: string } }>("/api/guild/:id", async (req, reply) =>
+			/^\d{1,9}$/.test(req.params.id)
+				? roster(pool, n, Number(req.params.id))
+				: reply.code(400).send(),
+		);
+		app.get<{ Params: { id: string } }>(
+			"/api/history/:id",
+			async (req, reply) =>
+				/^G[A-Z2-7]{55}$/.test(req.params.id)
+					? history(pool, n, req.params.id)
+					: reply.code(400).send(),
+		);
+	}
+	return app;
+}

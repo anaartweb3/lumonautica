@@ -10,4 +10,8 @@ playwright-report/
 coverage/
 *.sqlite*
 *.log
+/target/
+/.local/
+contract/test_snapshots/
+*.tsbuildinfo
 .DS_Store

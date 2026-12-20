@@ -64,7 +64,7 @@ Before real rewards, define who funds them, eligibility, caps, anti-abuse review
 
 ## 6. Guild finance and governance
 
-The MVP's one-time creation fee goes directly to the configured administration address. It creates no guild treasury, refundable deposit or membership entitlement.
+The MVP's one-time creation fee starts at 50 XLM, is bounded to 0–100 XLM and goes directly to the configured administration address. It creates no guild treasury, refundable deposit or membership entitlement.
 
 A future release could support a shared treasury, multisig signers, spending proposals, optional weekly or monthly dues, leadership succession for inactive leaders, votes and formal dissolution. Keep routine travel under individual control.
 
@@ -77,7 +77,7 @@ The original XP-proportional dissolution idea is unresolved. Permanent personal 
 - Evaluate privacy-preserving uniqueness credentials before valuable competitions. Specify who attests uniqueness, what data is disclosed, revocation, recovery, accessibility and appeals. Do not treat account age, payments or social handles as proof of humanity.
 - Evaluate ML-DSA verification for quest receipts only after measuring signature sizes, fees, SDK compatibility, key rotation and migration. A stronger signature does not establish that the issuer interpreted a transaction correctly.
 - Consider multiple independent verifiers, direct on-chain adapters, batch claims or sponsored submission if operational data justifies them. Never allow a relay to spend Lumonaut energy without consent.
-- Consider independently reviewed contract upgrade governance. Preserve earned progression and version history through migration.
+- The MVP includes administrator-authorized upgrades, versioned storage, guarded migrations and upgrade events. Evaluate additional multisignature or time-delayed governance later.
 
 ## 8. Suggested order for evaluation
 

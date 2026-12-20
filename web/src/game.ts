@@ -1,0 +1,217 @@
+export type Planet = {
+	id: number;
+	name: string;
+	description: string;
+	url: string;
+	active: boolean;
+	art: number;
+	version: number;
+};
+export type Quest = {
+	id: number;
+	name: string;
+	description: string;
+	version: number;
+	home: number;
+	difficulty: number;
+	min_level: number;
+	energy: number;
+	xp: number;
+	active: boolean;
+};
+export type Award = { rule: Quest; at: number; evidence: number };
+export type Player = {
+	name: string;
+	xp: string;
+	energy: number;
+	clock: number;
+	guild: number;
+	generation: number;
+};
+export type Status = {
+	player: Player;
+	level: number;
+	time: number;
+	role: number;
+	location: { planet: number; visited: number };
+	claimed: Award[];
+	earned: Award[];
+};
+export type Guild = {
+	id: number;
+	name: string;
+	description: string;
+	open: boolean;
+	leader: string;
+	offer?: string;
+	members: string[];
+	score: string;
+	archived: boolean;
+	created: number;
+};
+export type Atlas = {
+	paths: number[];
+	planets: Planet[];
+	quests: Quest[];
+	settings?: {
+		fee: string;
+		recipient: string;
+		release: number;
+		revision: number;
+	};
+};
+export type Network = { contract: string; hash: string; contacts?: boolean };
+export const origins = [
+	"",
+	"https://soroswap.finance",
+	"https://blend.capital",
+	"https://aqua.network",
+	"https://xoxno.com",
+	"",
+];
+export const local: Atlas = {
+	paths: [10, 5, 10, 53, 8, 8],
+	planets: ["Genesis", "Soroswap", "Blend", "Aquarius", "XOXNO", "Reflx"].map(
+		(name, id) => ({
+			id,
+			name,
+			art: id,
+			url: origins[id],
+			version: 1,
+			active: true,
+			description: [
+				"Home port of the Lumonauts. Begin your first exploration here.",
+				"A volcanic world representing the Stellar swap aggregator.",
+				"A ringed giant representing the lending protocol on Stellar.",
+				"A water world representing the decentralized exchange on Stellar.",
+				"A glacial frontier representing the Stellar money market.",
+				"An uncharted world at the edge of the constellation.",
+			][id],
+		}),
+	),
+	quests: [
+		"Create or join a guild",
+		"Visit your first external planet",
+		"Visit five different planets",
+		"Complete your first external DApp quest",
+		"Complete quests on three different planets",
+		"Complete five medium quests",
+	].map((name, i) => ({
+		name,
+		id: i + 1,
+		version: 1,
+		home: 0,
+		active: i < 3,
+		min_level: [1, 1, 1, 1, 3, 5][i],
+		xp: [50, 50, 50, 50, 150, 300][i],
+		energy: 0,
+		difficulty: [1, 1, 1, 1, 2, 3][i],
+		description: [
+			"Create a guild or be admitted to one.",
+			"Arrive at any planet beyond Genesis.",
+			"Finish journeys at five distinct planets beyond Genesis.",
+			"Requires a verified DApp integration.",
+			"Claim on Genesis and two other quest worlds.",
+			"Claim five different medium quests.",
+		][i],
+	})),
+};
+export function shortest(graph: number[], from: number, to: number) {
+	const seen = new Set([from]),
+		queue = [[from]];
+	for (const path of queue) {
+		const node = path[path.length - 1];
+		if (node === to) return path;
+		for (let i = 0; i < graph.length; i++)
+			if (graph[node] & (1 << i) && !seen.has(i)) {
+				seen.add(i);
+				queue.push([...path, i]);
+			}
+	}
+	return [];
+}
+export function threshold(level: number) {
+	return 50n * BigInt(level) * BigInt(level - 1);
+}
+export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-5)}`;
+export const roles = ["Unaffiliated", "Member", "Moderator", "Leader"];
+export const numberOfVisits = (s: Status) =>
+	s.location.visited.toString(2).split("1").length - 2;
+export function claimState(q: Quest, s: Status | null) {
+	const claimed = s?.claimed.find((x) => x.rule.id === q.id);
+	const earned = s?.earned.find((x) => x.rule.id === q.id);
+	const rule = (claimed || earned)?.rule ?? q;
+	const count = s ? numberOfVisits(s) : 0;
+	const stage = claimed
+		? "Claimed"
+		: earned
+			? "Claimable"
+			: !rule.active
+				? "Inactive"
+				: !s
+					? "Register to begin"
+					: s.level < rule.min_level
+						? `Requires level ${rule.min_level}`
+						: q.id === 3 && count > 0
+							? `${count} / 5 visited`
+							: "Available";
+	return { stage, rule, claimed, earned };
+}
+export const xlm = (fee: string) =>
+	`${(BigInt(fee) / 10000000n).toString()}.${(BigInt(fee) % 10000000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(1, "0")}`;
+export const actions = {
+	register: ["s"],
+	travel: ["path"],
+	claim_xp: ["u"],
+	create_guild: ["s", "s", "b", "i", "a"],
+	join: ["u"],
+	apply: ["u"],
+	approve: ["u", "a"],
+	reject: ["u", "a"],
+	withdraw_request: ["u"],
+	change_role: ["u", "a", "b"],
+	remove: ["u", "a"],
+	leave: ["u"],
+	recruitment: ["u", "b", "s"],
+	offer_leadership: ["u", "opt"],
+	accept_leadership: ["u"],
+} as const;
+export type Action = keyof typeof actions;
+export type Arg = string | number | boolean | number[] | null;
+export type Act = (method: Action, ...args: Arg[]) => void;
+export const errors = [
+	"",
+	"Choose a valid, unreserved name.",
+	"That name is taken.",
+	"This wallet is registered.",
+	"Record unavailable.",
+	"Wait for more energy.",
+	"Numeric limit exceeded.",
+	"The route has changed.",
+	"Disconnected map.",
+	"Objective unavailable.",
+	"Already claimed.",
+	"Level 2 required.",
+	"Check your membership.",
+	"This guild is full.",
+	"Role does not permit this action.",
+	"The quote or request has changed. Refresh first.",
+	"Guild archived.",
+	"Invalid fee.",
+	"Unsupported configuration.",
+	"Version changed.",
+	"Network mismatch.",
+	"Invalid input.",
+];
+export function friendly(reason: unknown) {
+	const m = String(reason).match(/Contract, #(\d+)/);
+	if (m) return errors[Number(m[1])] ?? "Contract rejected the action.";
+	return reason instanceof Error && reason.name === "Notice"
+		? reason.message
+		: "Request failed. Check your connection and refresh.";
+}
+export function notice(text: string): never {
+	const err = new Error(text);
+	err.name = "Notice";
+	throw err;
+}

@@ -1,0 +1,150 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+	Keypair,
+	Asset,
+	Contract,
+	Networks,
+	xdr,
+	scValToNative,
+} from "@stellar/stellar-sdk";
+import { encode, checkAuth, reconcile } from "../web/src/wallet.ts";
+import { server } from "../web/src/chain.ts";
+import { shortest, threshold, local, xlm } from "../web/src/game.ts";
+import { deployment } from "../api/config.ts";
+import { application } from "../api/app.ts";
+
+test("pending submissions require ledger reconciliation before another attempt", async (t) => {
+	const n = {
+		contract: Asset.native().contractId(Networks.TESTNET),
+		hash: "0".repeat(64),
+	};
+	const account = Keypair.random().publicKey();
+	const old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+	const store = new Map<string, string>();
+	Object.defineProperty(globalThis, "localStorage", {
+		value: {
+			getItem: (k: string) => store.get(k),
+			removeItem: (k: string) => store.delete(k),
+		},
+		configurable: true,
+	});
+	t.after(() => {
+		if (old) Object.defineProperty(globalThis, "localStorage", old);
+		else Reflect.deleteProperty(globalThis, "localStorage");
+	});
+	const pending = () =>
+		store.set(
+			`pending:testnet:${n.contract}:${account}`,
+			JSON.stringify({ id: "local", expires: 100 }),
+		);
+	let status = "NOT_FOUND",
+		time = 99;
+	t.mock.method(server, "getTransaction", async () => ({
+		status,
+		latestLedgerCloseTime: time,
+	}));
+	pending();
+	await assert.rejects(reconcile(n, account), /pending/);
+	assert.equal(store.size, 1);
+	time = 101;
+	await assert.rejects(reconcile(n, account), /expired/);
+	assert.equal(store.size, 0);
+	pending();
+	status = "FAILED";
+	await assert.rejects(reconcile(n, account), /failed/);
+	pending();
+	status = "SUCCESS";
+	assert.equal(await reconcile(n, account), true);
+	assert.equal(store.size, 0);
+});
+
+test("authored map, stable shortest paths and preview-only free route", () => {
+	const { paths, planets, quests } = local;
+	for (const a of planets)
+		for (const b of planets) {
+			const route = shortest(paths, a.id, b.id);
+			assert.equal(route.at(-1), b.id);
+			assert.equal(new Set(route).size, route.length);
+			for (const [i, n] of route.entries())
+				if (i > 0) assert.ok(paths[n] & (1 << route[i - 1]));
+		}
+	assert.deepEqual(shortest(paths, 0, 2), [0, 1, 2]);
+	assert.deepEqual(shortest(paths, 4, 5), [4, 3, 5]);
+	assert.equal(quests.filter((q) => q.active).length, 3);
+	assert.equal(quests[1].xp + quests[2].xp, Number(threshold(2)));
+	assert.equal(2450n - threshold(7), 350n);
+	assert.equal(xlm("500000000"), "50.0");
+});
+test("exact auth scope for a native creation transfer", () => {
+	const game = Asset.native().contractId(Networks.FUTURENET),
+		native = Asset.native().contractId(Networks.TESTNET);
+	const a = Keypair.random().publicKey(),
+		b = Keypair.random().publicKey();
+	const values = encode("create_guild", a, [
+		"Galaxy",
+		"",
+		true,
+		"500000000",
+		b,
+	]);
+	const call = (
+		target: string,
+		method: string,
+		args: xdr.ScVal[],
+		subs: xdr.SorobanAuthorizedInvocation[] = [],
+	) => {
+		const body = new Contract(target).call(method, ...args).body;
+		if (
+			body.type !== "invokeHostFunction" ||
+			body.invokeHostFunctionOp.hostFunction.type !==
+				"hostFunctionTypeInvokeContract"
+		)
+			throw Error();
+		return new xdr.SorobanAuthorizedInvocation({
+			function:
+				xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+					body.invokeHostFunctionOp.hostFunction.invokeContract,
+				),
+			subInvocations: subs,
+		});
+	};
+	const transfer = call(native, "transfer", [values[0], values[5], values[4]]);
+	const accept = (subs: xdr.SorobanAuthorizedInvocation[]) =>
+		checkAuth(
+			[
+				new xdr.SorobanAuthorizationEntry({
+					credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+					rootInvocation: call(game, "create_guild", values, subs),
+				}),
+			],
+			game,
+			"create_guild",
+			values,
+		);
+	accept([transfer]);
+	assert.throws(() => accept([]));
+	assert.throws(() => accept([transfer, transfer]));
+	assert.throws(() =>
+		accept([call(game, "transfer", [values[0], values[5], values[4]])]),
+	);
+	assert.deepEqual(
+		scValToNative(encode("travel", a, [[0, 3, 5]])[1]),
+		[0, 3, 5],
+	);
+});
+test("deployment configuration fails closed, local API has no public records", async () => {
+	assert.throws(() => deployment({ GAME_NETWORK: "mainnet" }));
+	assert.throws(() => deployment({ TESTNET_CONTRACT: "invalid" }));
+	assert.equal(deployment({}), null);
+	const app = application("http://127.0.0.1:3100");
+	const response = await app.inject("/api/config");
+	assert.equal(response.body, "null");
+	assert.match(
+		response.headers["content-security-policy"] as string,
+		/frame-ancestors 'none'/,
+	);
+	assert.equal((await app.inject("/api/rank/players")).statusCode, 404);
+	assert.equal((await app.inject("/.env")).statusCode, 404);
+	await app.close();
+});

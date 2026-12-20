@@ -1,0 +1,89 @@
+# Operating Lumonautica
+
+*Discover Stellar Together.*
+
+The [MVP](MVP.md) defines the game. The [README](../README.md) covers the visitor preview and local judge walkthrough. This guide describes a future owner-approved Testnet instance. No deployment address has been supplied. All server processes bind to loopback. Start with local services and no paid accounts.
+
+## Configuration and launch
+
+Keep the public client, API and indexer on the same reviewed revision. The site uses the Testnet passphrase from the official SDK and the [SDF public RPC](https://developers.stellar.org/docs/networks). Switching to Mainnet requires a new review, explicit approval and an independent configuration and database. The runtime currently rejects any network except Testnet. Neither visitors nor API callers can provide an RPC endpoint or substitute a deployment. Testnet resets periodically. Use a fresh game after a reset and isolate the old history. Never reissue XP using an index snapshot.
+
+Use [.env.example](../.env.example) as an inventory of server variables. Supply them through a protected process environment, outside the checkout. The application does not load environment files. Never prefix credentials with VITE_. Provide the following only after deployment approval.
+
+| Variable | Meaning |
+|---|---|
+| GAME_NETWORK | testnet |
+| TESTNET_CONTRACT | Reviewed game C address |
+| TESTNET_WASM_HASH | Lowercase SHA-256 of the approved Wasm |
+| TESTNET_FIRST_LEDGER | Actual deployment ledger, also part of the index namespace |
+| APP_ORIGIN | Exact HTTPS origin with no trailing slash. Reverse proxy to 127.0.0.1 port 3100. |
+| DATABASE_URL | Dedicated PostgreSQL database. Use verified TLS outside localhost. |
+| AUTH_SECRET | Dedicated Testnet SEP-10 signing identity from the service secret store. It has no administrative authority. |
+| CONTACT_KEY | Independent 32 random bytes encoded as base64, kept separately from backups |
+
+Start the API with `npm run api` and the worker with `npm run indexer`. Both check the reviewed Wasm hash. Omitting both authentication secrets disables private contacts. Using only one fails startup. Contact login needs HTTPS. Automated tests generate throwaway identities in memory. Configure a separate database role for schema setup, run the idempotent initialization and restrict runtime table access before public use. The current bootstrap runs schema initialization at startup, so the role needs ownership of its own schema. Use a single API process for the in-memory session store. No credentials belong in CI or static files.
+
+### Testnet release procedure
+
+1. Obtain separate approval of the source revision, exact public admin and fee recipient accounts, deployment signer alias and Wasm digest. Verify both accounts on Testnet. Set up a dedicated local Stellar CLI identity using a protected location outside the application. Review CLI configuration and disable parent dotenv resolution. Avoid accounts used on Mainnet.
+2. Run the full README checks on clean Linux x86-64 machines. Review the dependency reports, latest Vite advisories, changed code, generated hashes, expected native asset contract, fee and on-chain storage estimates. Stop on unresolved release checks.
+3. The manual [deployment script](../tools/deploy-testnet.sh) requires APPROVED_TESTNET_REVISION, APPROVED_WASM_SHA256, TESTNET_ADMIN, TESTNET_RECIPIENT and TESTNET_SOURCE_ALIAS. It is intentionally absent from CI. Only an authorized operator should run it after review. The constructor binds the network ID and seeds the graph and quest catalog atomically. Capture the contract ID, upload and deployment transaction hashes, first ledger, release, revision, owner, recipient and fee. Confirm the RPC-retrieved Wasm digest and initial state before enabling the UI.
+4. Start indexing from the first ledger. Register two real Testnet Lumonauts using Varial desktop and repeat the README walkthrough. Record confirmed transaction references and compare public rankings with contract reads. Keep those references separate from local test output. Test rejection, disconnection, fee changes, account switching and duplicate attempts. Never expose a development server publicly.
+
+## Contract administration
+
+All privileged commands require the contract administrator's authorization. Replace the shell variables below with the reviewed configuration and a protected signer alias. Read state before preparing a change. The examples below simulate by default. Change the send mode only for a separately authorized operation.
+
+```sh
+stellar contract invoke --contract-id "$TESTNET_CONTRACT" --source-account "$TESTNET_SOURCE_ALIAS" \
+  --rpc-url https://soroban-testnet.stellar.org \
+  --network-passphrase 'Test SDF Network ; September 2015' --send no -- settings
+```
+
+Substitute the following function and arguments after the final double dash. Check the generated CLI help against the approved Wasm.
+
+| Function | Procedure |
+|---|---|
+| `atlas` | Read current settings, versioned planets, edge masks and quests. |
+| `set_fee --fee 500000000 --recipient "$TESTNET_RECIPIENT"` | Amount is in stroops. Allowed range is 0 through 1,000,000,000. The client must confirm both values again after changes. |
+| `offer_admin --next "$NEXT_ADMIN"` | Verify the proposed address independently. The current admin stays in charge until acceptance. |
+| `accept_admin` | Run with the proposed successor's signer. Check the new settings and config event. Fee destination stays unchanged. |
+| `configure_quest --id 1 --expected 1 --active true --xp 50 --energy 0` | Requires the current version. Previously earned entitlements retain their full original terms. |
+| `configure_planet --p "$PLANET_JSON"` | Pass the complete record with version incremented. Preserve Genesis and the permanent ID. Deactivation permits travel. |
+| `edit_edges --edges '[10,5,10,53,8,8]' --new null` | Each row is a bit mask. Bit j connects to planet j. Updates must be symmetric, connected and free of self-loops. |
+| `renew --keys '[]'` | Extend instance and code if below threshold. Supply up to 16 durable keys per batch to renew other records. Anyone can pay for renewal. |
+
+### Content changes
+
+The seed order is Genesis, Soroswap, Blend, Aquarius, XOXNO and Reflx. The Rust constructor owns the published seed. The local visitor data in `web/src/game.ts` is compared with the initialized Wasm by the standalone test. New planets append a single ID with version 1 via the same edge edit that connects them. The current bounds are 24 nodes and eight neighbors per node. Set the display name, ASCII description, active flag, reviewed art index and an empty URL until an origin is verified. For example, append planet 6 linked to Genesis with masks `[74,5,10,53,8,8,1]`. Add deliberate positions in Galaxy.tsx, review narrow screens and test the free route and maximum ledger footprint before publishing. Changes to approved HTTPS origins require code review at both ends. Reflx has no approved external URL in this build.
+
+The six fixed objectives use numeric IDs 1–6. Only G01–G03 can activate. Keep G02 and G03 active with combined XP of at least 100. Their combined claim cost is capped at 70 to preserve the original free route. A different graph can require regeneration. New objective types or quests need a reviewed upgrade with bounded evaluation, availability baselines and additional tests for prerequisites, evidence, replay, claim-time costs and entitlement preservation. Never treat a preview or link as adoption. See [future integrations](POST_MVP.md).
+
+### Upgrades and recovery
+
+Upload the reviewed replacement Wasm through the authorized CLI. Inspect its actual hash and simulate `upgrade --expected "$CURRENT_RELEASE" --hash "$NEW_WASM_HASH"`. The expected release is a monotonic number. The runtime applies the new code only on success. Monitor upgrade and configuration events. Pause the public services until their approved hash matches. The administrator controls future code, including its access to stored records. Use a protected signer and require independent review.
+
+Schema 1 has no outstanding migration. Its only supported conversion is an identical bootstrap record with a zero marker. `migrate --from 0` rejects replay and rejects a normal schema-1 installation. Future releases must keep the settings header decodable and implement each allowed conversion explicitly. Test snapshots, stale version rejection, retained entitlements and rollback compatibility on a standalone network. Never add an unbounded scan. Use versioned per-record conversions when necessary. Roll back the frontend and API together. For compatible storage, a reviewed upgrade to the previous hash advances the release again. For incompatible storage, keep writes paused at the UI and deploy a reviewed corrective migration. A UI pause cannot stop direct contract calls.
+
+## Data and privacy
+
+| Request | Contract |
+|---|---|
+| GET /api/config | Public network deployment metadata and contacts availability, or null in the local preview. |
+| GET /api/rank/players or /api/rank/guilds | Query offset, q and own. Returns ledger, stale, rows and optional own rank. The client displays 20 rows and uses row 21 as the next-page signal. Equal scores share rank. Stable tie-breaks use wallet or numeric guild ID. |
+| GET /api/guild/{id} | Indexed member roles and current applications. Contract state remains authoritative. |
+| GET /api/history/{wallet} | Most recent 100 membership and role events with immutable ID, name snapshot and ledger time. Full events remain in PostgreSQL. |
+| POST /api/challenge | JSON wallet address. Returns challenge and serverKey plus an HttpOnly challenge cookie. |
+| POST /api/session | JSON signed challenge in the signed field. A successful response rotates the cookie. |
+| POST /api/contacts/read | JSON wallet address. Owner access or fresh mutual membership and opt-in required. |
+| POST /api/contacts/save | JSON telegram, discord and share fields. Empty handles delete the row. |
+| POST /api/logout | Revokes the session and expires the cookie. |
+
+Send the exact configured Origin and X-Game header with value 1 for writes. Challenges last 90 seconds and can be used once. Sessions last five minutes and end on restart. Only classic G accounts capable of signing with their own master key are supported for contacts. The service verifies the challenge hash, domain, account, network and signatures before issuing a session. The membership read must be at least as recent as the sampled RPC head and within 20 seconds of server time. Sharing binds to the current membership generation. Leaving and rejoining invalidates old consent even in the same guild. An authorized viewer could retain an earlier disclosure. Contact records stay encrypted until the owner deletes them. Define an approved expiry period for encrypted backups before collecting real contacts.
+
+## Monitoring, backups and restoration
+
+- Index ordered contract events from deployment in bounded ranges. Transactions deduplicate per deployment, transaction hash and RPC event ID. The ID carries the event position. SQL views derive current standings, requests and rosters from the journal. Keep the public journal for the deployment lifetime. Alert on a checkpoint older than 30 seconds, a range gap, a digest mismatch, malformed events or a failed comparison. The worker samples up to three Lumonauts and guilds about every 25 minutes. A saturated single ledger stops ingestion for operator review.
+- [RPC history is bounded](https://developers.stellar.org/docs/data/apis/rpc/api-reference/methods/getEvents). Compare the next ledger with getHealth.oldestLedger. Back up PostgreSQL and the checkpoint together daily plus continuous WAL or equivalent protected event exports. Encrypt and restrict backups. Restore into an isolated database, verify source scope, counts and last ledger, restart from checkpoint + 1 and compare on-chain totals. If the required range has expired, obtain a trustworthy archive or preserved journal. Keep incomplete rankings marked stale. Never synthesize missing events. Practice restoration before production.
+- Monitor liveUntilLedgerSeq for code, instance, reservations, claims and all other durable records. Writes renew touched records below half of the network maximum TTL. Inventory untouched keys from the journal, simulate renewals, sum the estimated inclusion and rent fees, and alert well before expiry. Simulate restoration of archived entries and approve any separate maintenance transaction before paying. Recheck immutable names, membership, XP and one-time awards. [Stellar storage guidance](https://developers.stellar.org/docs/build/guides/archival/keep-data-alive) describes automatic and manual restoration. A live archival drill and real fee budget remain outstanding.
+- On suspected compromise disable the affected service, revoke sessions, preserve redacted logs, verify the last trusted hash and notify the owner. Rotate auth signing material, database credentials and operator access separately. Re-encrypt contact data under a new managed key in an isolated maintenance job before retiring the old one. If the admin signer is at risk, use the reviewed two-step transfer when possible. Check historical events and re-verify the deployed binary before recovery.

@@ -1,0 +1,172 @@
+import type { ReactNode } from "react";
+import {
+	type Act,
+	type Network,
+	type Status,
+	type Planet,
+	type Atlas,
+	shortest,
+	origins,
+	numberOfVisits,
+	claimState,
+} from "./game.ts";
+import { Icon } from "./Art.tsx";
+
+type Props = {
+	p: Planet;
+	atlas: Atlas;
+	status: Status | null;
+	network: Network | null;
+	wallet: string;
+	select: (id: number) => void;
+	act: Act;
+	playable: boolean;
+	pending: ReactNode;
+	start: ReactNode;
+};
+export function PlanetSheet({
+	p,
+	atlas,
+	status,
+	network,
+	wallet,
+	select,
+	act,
+	playable,
+	pending,
+	start,
+}: Props) {
+	const route = shortest(atlas.paths, status?.location.planet ?? 0, p.id);
+	const hops = route.length - 1,
+		energy = status?.player.energy ?? 100;
+	return (
+		<>
+			<div className="hero">
+				<img alt="" src={`/world-${p.art}.webp`} />
+			</div>
+			<small>
+				{p.id
+					? "Preview · travel available · no DApp quests yet"
+					: "Home port · Genesis quests"}
+			</small>
+			<p>{p.description}</p>
+			{!p.active && <p>Inactive · Travel remains available.</p>}
+			{p.url && p.url === origins[p.id] && (
+				<a href={p.url} target="_blank" rel="noopener noreferrer">
+					Visit {new URL(p.url).hostname}
+					<Icon name="external" size={15} />
+				</a>
+			)}
+			{hops > 0 && (
+				<div className="box">
+					<h3>{route.map((i) => atlas.planets[i].name).join(" → ")}</h3>
+					<p>
+						{hops} {hops === 1 ? "hop" : "hops"} · {5 * hops} energy ·{" "}
+						{energy >= 5 * hops
+							? `${energy - 5 * hops} remaining${status ? "" : " from full"}`
+							: "Insufficient energy"}
+					</p>
+					{hops > 20 && (
+						<button
+							type="button"
+							onClick={() => select(route[Math.max(1, Math.floor(energy / 5))])}
+						>
+							Choose intermediate stop
+						</button>
+					)}
+					{status && (
+						<button
+							type="button"
+							className="primary"
+							disabled={!playable || energy < 5 * hops}
+							onClick={() => act("travel", route)}
+						>
+							Travel to {p.name}
+						</button>
+					)}
+				</div>
+			)}
+			{!network && pending}
+			{!status && (!wallet || network) && start}
+			{p.id === 0 ? (
+				<>
+					<h3>
+						Mission log ·{" "}
+						{status?.claimed.filter((c) =>
+							atlas.quests.some((q) => q.id === c.rule.id && q.active),
+						).length ?? 0}{" "}
+						/ {atlas.quests.filter((q) => q.active).length} active
+					</h3>
+					{status && status.claimed.length === 3 && (
+						<p>Exploration complete. You’ve claimed all three launch quests.</p>
+					)}
+					{atlas.quests
+						.map((q) => claimState(q, status))
+						.sort(
+							(a, b) =>
+								Number(!!b.earned) - Number(!!a.earned) ||
+								Number(b.rule.active) - Number(a.rule.active) ||
+								Number(!!a.claimed) - Number(!!b.claimed) ||
+								a.rule.difficulty - b.rule.difficulty,
+						)
+						.map(({ stage, rule: q, claimed, earned }) => (
+							<article key={q.id} className="box">
+								<small>
+									G0{q.id} · {["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
+									{stage}
+								</small>
+								<h3>{q.name}</h3>
+								<p>
+									{q.description}{" "}
+									{q.id === 1
+										? "Joining requires level 2. Founding is available at level 1."
+										: q.id === 3 && status
+											? `${numberOfVisits(status)} / 5 destinations.`
+											: ""}
+								</p>
+								<div className="meta">
+									Level {q.min_level} · +{q.xp} XP · {q.energy} energy
+								</div>
+								{claimed && (
+									<p>
+										Earned{" "}
+										{new Date(Number(claimed.at) * 1000).toLocaleDateString()} ·{" "}
+										{q.id === 1
+											? `Guild #${claimed.evidence}`
+											: atlas.planets
+													.filter((world) => (1 << world.id) & claimed.evidence)
+													.map((world) => world.name)
+													.join(", ")}
+									</p>
+								)}
+								{earned &&
+									(q.energy > energy ? (
+										<p>
+											Ready around{" "}
+											{new Date(
+												(Number(status?.player.clock) +
+													360 * (q.energy - energy)) *
+													1000,
+											).toLocaleTimeString()}
+										</p>
+									) : (
+										<button
+											className="primary"
+											type="button"
+											disabled={!playable}
+											onClick={() => act("claim_xp", q.id)}
+										>
+											Claim XP
+										</button>
+									))}
+							</article>
+						))}
+				</>
+			) : (
+				<button type="button" onClick={() => select(0)}>
+					View Genesis quests <Icon name="arrow" />
+				</button>
+			)}
+		</>
+	);
+}

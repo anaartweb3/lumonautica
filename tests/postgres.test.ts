@@ -1,0 +1,167 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { Asset, Keypair, Transaction } from "@stellar/stellar-sdk";
+import { pass } from "../web/src/chain.ts";
+import { application } from "../api/app.ts";
+import {
+	scope,
+	database,
+	initialize,
+	persist,
+	rankings,
+	roster,
+	type Entry,
+} from "../api/store.ts";
+import type { Memberships } from "../api/privacy.ts";
+import { sync } from "../api/indexer.ts";
+
+test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
+	skip: !process.env.ISOLATED_PG_URL,
+}, async () => {
+	const pool = database(process.env.ISOLATED_PG_URL ?? "");
+	const origin = "https://lumonautica.invalid";
+	const n = {
+		contract: Asset.native().contractId(pass),
+		first: 123,
+		hash: "0".repeat(64),
+	};
+	const x = Keypair.random(),
+		y = Keypair.random(),
+		wallet = x.publicKey(),
+		viewer = y.publicKey();
+	let membership: Memberships = [1, 1, 1];
+	const app = application(origin, {
+		pool,
+		n,
+		auth: {
+			signer: Keypair.random(),
+			key: randomBytes(32),
+			authorize: async () => true,
+			membership: async () => membership,
+		},
+	});
+	try {
+		await initialize(pool);
+		const item = (kind: string, data: unknown, i: number): Entry => ({
+			kind,
+			data,
+			id: String(i).padStart(8, "0"),
+			ledger: 123,
+			tx: "local",
+			at: "2026-01-01T00:00:00Z",
+		});
+		const events = [
+			item(
+				"player",
+				[wallet, { name: "TestA", xp: "100", guild: 1, generation: 1 }],
+				1,
+			),
+			item(
+				"player",
+				[viewer, { name: "TestB", xp: "100", guild: 0, generation: 0 }],
+				2,
+			),
+			item("guild", [1, "Test team", 2, 1, false], 3),
+			item("role", [wallet, 1, "Test team", 3], 4),
+			item("request", [viewer, 1, 0, true], 5),
+		];
+		await Promise.all([
+			persist(pool, n, 123, 123, events),
+			persist(pool, n, 123, 123, events),
+		]);
+		assert.equal(
+			(
+				await pool.query("SELECT count(*) FROM game_events WHERE scope=$1", [
+					scope(n),
+				])
+			).rows[0].count,
+			"5",
+		);
+		await assert.rejects(persist(pool, n, 125, 126, []));
+		const board = await rankings(pool, n, "players", 0, "", wallet);
+		assert.equal(board.own.rank, 1);
+		assert.deepEqual(
+			board.rows.map((r: { rank: number }) => r.rank),
+			[1, 1],
+		);
+		assert.equal(
+			(await rankings(pool, n, "guilds", 0, "team", "1")).rows[0].count,
+			1,
+		);
+		const group = await roster(pool, n, 1);
+		assert.equal(group.members[0].wallet, wallet);
+		assert.equal(group.requests[0].wallet, viewer);
+		const other = { ...n, first: 122 };
+		assert.equal(
+			(await rankings(pool, other, "players", 0, "", "")).rows.length,
+			0,
+		);
+		await persist(pool, other, 122, 123, events);
+		assert.deepEqual(
+			(await rankings(pool, other, "players", 0, "", wallet)).rows,
+			board.rows,
+		);
+		const source = {
+			getHealth: async () => ({ oldestLedger: 125, latestLedger: 130 }),
+		};
+		await assert.rejects(
+			sync(pool, n, source as Parameters<typeof sync>[2]),
+			/Restore/,
+		);
+		const post = (path: string, body: object, cookie = "", site = origin) =>
+			app.inject({
+				method: "POST",
+				url: `/api/${path}`,
+				headers: { origin: site, "x-game": "1", cookie },
+				payload: body,
+			});
+		const login = async (pair: Keypair) => {
+			const res = await post("challenge", { wallet: pair.publicKey() });
+			assert.equal(res.statusCode, 200);
+			const one = res.headers["set-cookie"]?.toString().split(";")[0];
+			const tx = new Transaction(res.json().challenge, pass);
+			tx.sign(pair);
+			const data = { signed: tx.toXdr() };
+			const auth = await post("session", data, one);
+			assert.equal(auth.statusCode, 200);
+			assert.equal((await post("session", data, one)).statusCode, 403);
+			return auth.headers["set-cookie"]?.toString().split(";")[0];
+		};
+		const owner = await login(x),
+			friend = await login(y);
+		const body = { telegram: "LocalOnly", discord: "", share: true };
+		assert.equal(
+			(await post("contacts/save", body, owner, "https://wrong.invalid"))
+				.statusCode,
+			403,
+		);
+		assert.equal((await post("contacts/save", body, owner)).statusCode, 200);
+		const box = (await pool.query("SELECT box FROM contacts")).rows[0].box;
+		assert.ok(!box.includes(body.telegram));
+		const read = (who?: string) => post("contacts/read", { wallet }, who);
+		const allowed = await read(friend);
+		assert.equal(allowed.json().telegram, body.telegram);
+		assert.match(String(allowed.headers["cache-control"]), /no-store/);
+		assert.equal((await read()).statusCode, 403);
+		membership = [0, 1, 1];
+		assert.equal((await read(friend)).statusCode, 403);
+		membership = [1, 1, 3];
+		assert.equal((await read(friend)).statusCode, 403);
+		assert.equal((await read(owner)).json().share, false);
+		assert.equal(
+			(await post("contacts/save", { ...body, telegram: "" }, owner))
+				.statusCode,
+			200,
+		);
+		assert.equal(
+			(await pool.query("SELECT count(*) FROM contacts")).rows[0].count,
+			"0",
+		);
+		await post("logout", {}, owner);
+		assert.equal((await read(owner)).statusCode, 403);
+	} finally {
+		await app.close();
+		await pool.end();
+	}
+});
