@@ -1,0 +1,282 @@
+# Lumonautica · Stellar game MVP implementation brief
+
+*Discover Stellar Together.*
+
+Use this file as the implementation prompt and acceptance contract. [POST_MVP.md](POST_MVP.md) records ideas outside this release.
+
+Use **Lumonaut** for one participant and **Lumonauts** for the community throughout the interface, onboarding and documentation. Keep the slogan exactly as written above.
+
+## 1. Read before building
+
+Build a responsive multiplayer web game where a Lumonaut explores a fixed galaxy, discovers Stellar applications, earns permanent XP and contributes to a guild. The galaxy itself is the progression screen. A beginner should understand where they are, what they can do next and how their action helps their guild within a minute.
+
+Read both files before coding. Follow the settled requirements below. Items marked **proposed** are defaults for unresolved details. Before writing implementation code, ask the owner about material ambiguities, present the stack and cost trade-offs, propose two visual directions and show the preview-only launch configuration. Wait for approval of unresolved choices. Do not silently substitute fake activity, enable paid services, deploy to mainnet or spend real assets. Use routine engineering judgment within the approved scope.
+
+### Success criteria
+
+- A newcomer can register, travel, complete verified exploration quests, claim XP, reach level 2 and join a guild without paying the guild creation fee. Network fees can still apply.
+- A founder can create a guild immediately at level 1 for the displayed fee. Lumonauts can progress independently before joining.
+- A guild benefits when members level up. Leaving or switching never erases personal progress. Someone inspecting an achievement can understand which action earned it.
+- A game-only prototype with every DApp in preview is an accepted launch target. Support two completely separate galaxies. The testnet experience must demonstrate the complete loop using real testnet transactions. Mainnet shows only genuine mainnet results. A mainnet-compatible build and actual deployment are separate decisions.
+- No investment, trading volume, wallet balance or transaction speed multiplier. Prefer low-cost, useful actions. Never present game exploration as verified DApp adoption. Do not encourage repeated unnecessary transactions, borrowing, leverage or speculative activity to progress.
+
+## 2. First session and interface
+
+### Galaxy
+
+Open directly on a full-screen interactive star map. Visitors can inspect public planets, routes, quest descriptions and real standings before connecting a wallet. A read-only visitor cannot submit actions. Start registered Lumonauts at Genesis. No fog of war, procedurally changing geography, planet level locks, mandatory guild membership or guild travel approvals.
+
+Use a dark, legible sky, distinctive planet silhouettes, restrained animation and a visible ship at the confirmed Lumonaut location. Keep labels readable at different zoom levels. Use a fixed authored layout per network. Decorative stars have no gameplay meaning. Show newly added planets with a short reveal on first observation, with a static alternative for reduced motion.
+
+- Persistent controls show network, wallet, Lumonaut level, progress toward next level, energy, current planet and guild where applicable.
+- Pan, zoom, recenter and select. Highlight the shortest route, intermediate stops, hop count, energy cost and remaining energy. Display the exact transaction action and estimated network fee separately.
+- A planet opens a side panel on desktop or a bottom sheet on mobile. Show status, description, verified destination domain, travel control and quests ordered by availability and difficulty. Inactive planets stay visible and traversable.
+- Show a quest's objective, evidence criteria, minimum level, XP, energy, activity window if any and explanation for each unavailable state. Distinguish travel, viewing a preview and claiming. Opening a URL awards nothing.
+- Animate movement after confirmation. A successful claim shows XP gained, level change and guild impact. Present pending, rejected, expired, failed, indexer-delayed and offline states. Never imply success while a transaction is unresolved.
+- Provide list-based navigation equivalent to the map, keyboard controls, visible focus, screen-reader status announcements, sufficient contrast, touch targets and reduced motion. Target WCAG 2.2 AA. Never rely solely on color. Pause expensive animation in background tabs. Test a narrow mobile viewport and desktop.
+
+### Other views
+
+| View | Required behavior |
+|---|---|
+| Guild | Search active guilds, inspect roster, level and application mode, create, join, manage requests and roles, leave or transfer leadership. Open a member's profile. Show archived guilds only by history or direct link. |
+| Leaderboard | Separate Lumonaut and guild standings per network. Show rank, score, member count where relevant, own position and last indexed ledger. Paginate. No invented activity or fake accounts. |
+| Profile | Generated avatar, username, wallet, XP, level, next threshold, energy, location, visits, completed quests, achievements, current guild and role, previous guilds and leadership history. |
+| Administration | Provide documented, authenticated contract commands or a minimal restricted interface. All authority is enforced by the contract. A graphical admin dashboard is optional. |
+
+Keep navigation to Galaxy, Guild, Leaderboard and Profile. Use plain English by default. Keep the visual focus on the map. No generic marketing page, dead buttons or references to unimplemented features. Show a deliberate preview state for future planets.
+
+## 3. Networks and identity
+
+Use one game contract deployment per network from the same reviewed code. Namespace every database record, cache key, verifier, RPC configuration and session by network and deployment. Use an explicit trusted network passphrase and contract ID. Never derive them solely from untrusted client parameters. Testnet has its own currency, progression, names, guilds and leaderboard. Never transfer achievements between networks.
+
+Make mainnet unmistakable before signing. Default first-time visitors to testnet as a proposed safety choice. Switching wallet, network or deployment cancels stale prompts, clears private data, invalidates the session and reloads authoritative state. Reject a wallet/network mismatch.
+
+One Lumonaut per authenticated wallet address per deployment. Registration is atomic, requires wallet authorization and initializes Genesis, level 1, 0 XP, 100 energy, no guild and Genesis visited. Reject repeated registration. Do not request private keys, seed phrases or custody.
+
+| Data | Rule |
+|---|---|
+| Username | Unique per deployment, up to 30 characters. Proposed 3–30 ASCII letters, digits and underscore, reserved-name list, case-insensitive uniqueness, original spelling displayed, immutable for MVP. Reject ambiguous whitespace and invalid characters. Reserve the normalized key atomically. |
+| Avatar | Deterministically generate locally from the wallet address using a stable versioned algorithm and original or licensed visual assets. No upload or external avatar request. |
+| Public | Wallet address, username, generated avatar, guild membership and roles, membership history, achievements, XP and level. Disclose that on-chain locations and activity are public before registration. |
+| Private | Optional Telegram and Discord usernames, editable and removable by their owner. Store off-chain only. Make visibility to the current guild explicit and clear sharing on exit or removal until the Lumonaut opts in again. |
+
+Private contacts require a fresh authenticated session. Verify a wallet-signed, one-use, short-lived challenge bound to domain, network, wallet and session using a reviewed Stellar authentication flow. Validate current membership of both viewer and subject on every private read. Deny when freshness cannot be established. Never return contacts through public profiles, events, HTML caches, analytics, logs or search. Use private no-store responses. Former viewers could retain what they previously saw. Explain this before opt-in.
+
+## 4. Progression and energy
+
+Store authoritative integer XP on-chain. Level is the greatest integer L ≥ 1 for which **50 × L × (L − 1) ≤ XP**. Use bounded integer arithmetic, checked intermediates and integer search. No floating-point level logic. The table illustrates early progression, not a level cap.
+
+| Level | Total XP | XP to next level |
+|---:|---:|---:|
+| 1 | 0 | 100 |
+| 2 | 100 | 200 |
+| 3 | 300 | 300 |
+| 4 | 600 | 400 |
+| 5 | 1,000 | 500 |
+| 6 | 1,500 | 600 |
+| 7 | 2,100 | 700 |
+| 8 | 2,800 | 800 |
+| 9 | 3,600 | 900 |
+| 10 | 4,500 | 1,000 |
+
+At 2,450 XP show level 7, 350/700 toward level 8. Award XP once per quest ID. Retain all XP, claims and achievements through guild changes and content edits.
+
+| Energy rule | Value |
+|---|---:|
+| Starting and maximum | 100 |
+| Regeneration | 1 per 360 elapsed seconds, 10 per hour |
+| Full refill from zero | 10 hours |
+| Each adjacent jump | 5 |
+| Maximum consecutive jumps from full | 20 |
+| Quest cost | Integer 0–100 per quest, charged once at successful claim |
+
+No energy purchases, transfers or background regeneration jobs. Use ledger time. On a write, calculate whole ticks since the stored timestamp and clamp to 100. If full, set the timestamp to now before spending to discard excess banked time. Otherwise advance the timestamp by exactly the consumed whole ticks, preserving partial intervals. Then subtract the requested cost if affordable. Reads preview the same calculation without mutating state. Failed actions leave game state unchanged. Network fees may still be incurred.
+
+## 5. Guild rules
+
+| Property | Requirement |
+|---|---|
+| Create | Level 1 or higher, no existing membership, initial 50 XLM creation fee configurable by game admin |
+| Join | Level 2 or higher, no existing membership, no game fee, no cooldown |
+| Capacity | 1–50 current members including leader and moderators. One active guild per Lumonaut per deployment. |
+| Recruitment | Open enrollment or application with leader/moderator approval. Invite-only mode is outside the baseline. |
+| Public identity | Unique numeric ID, unique active name, creation date, optional description, generated emblem. Proposed name reuse after archival with distinct permanent IDs. |
+| Roles | Exactly one leader. Leader appoints/demotes moderators. Members can leave voluntarily. |
+| Level | Sum of all current members' Lumonaut levels. No averaging, tenure adjustments or automatic guild achievement rewards. |
+
+### Creation and fees
+
+Display the network, creation fee, fee recipient and estimated network fee before signing. Pass expected fee and recipient into the authorized creation action. Reject stale values and request a new confirmation. Transfer the exact configured native XLM amount from the creator directly to the configured administration address within the same invocation as creation. Use the network's verified native asset contract and integer units. Never accept a client-selected token. Confirm the recipient is valid and distinct from the game contract. Reject negative amounts and out-of-policy fee changes. Publish fee changes.
+
+Creation, payment, name reservation, leadership, membership and level initialization either all succeed or all roll back. No guild or pooled game balance. No automatic fee refund on exit or archival. Joining a guild is free apart from possible network fees. The creation fee does not establish unique human identity.
+
+### Membership and history
+
+- Check membership, capacity, role, guild status and level at execution, including application approval. Prevent stale requests from rejoining a Lumonaut after a membership change. Allow withdrawal of pending requests. Proposed use a membership generation number to invalidate stale approvals.
+- Moderators may process applicants and remove ordinary members. Only the leader manages moderators, recruitment settings and leadership transfer. Prevent self-promotion, moderator escalation and removal of the leader. Proposed require the successor's acceptance.
+- A leader with others remaining must transfer leadership before leaving. The final member's exit automatically archives the guild, clears its active name reservation, sets level to zero and closes recruitment. Archived guilds are read-only and cannot be reactivated. Preserve IDs and history.
+- Update cached guild level atomically. Add the joining member's full level, subtract their current level on exit or removal, and add new level minus old level on XP changes. Never charge old guilds or credit two guilds. A late claim affects the Lumonaut's current guild only.
+- Record membership and leadership events for the timeline. Do not rely on an unbounded on-chain history array. Preserve snapshots of names and dates even if a name is reused.
+- Proposed ranking order is descending total XP for Lumonauts and descending guild level for active guilds. Share ranks on equal scores and use immutable IDs for stable pagination. The MVP has no monetary prizes. A founder still contributes level 1. Level gates and fees add friction but do not prevent coordinated multi-wallet play.
+
+## 6. Galaxy configuration and travel
+
+Store a predefined graph in Soroban. A planet has a permanent ID, name, description, DApp URL where applicable, adjacent IDs, active flag, version and visual metadata or a content-addressed metadata reference. Quests reference their planet ID. Keep large artwork off-chain. Use bounded strings and bounded adjacency lists. Validate metadata and HTTPS links against approved origins before publication and again when rendering.
+
+Proposed seed map, adjustable by admin. Each line is a two-way edge. Genesis is the permanent starting node.
+
+```text
+Genesis  — Soroswap
+Genesis  — Aquarius
+Soroswap — Blend
+Blend    — Aquarius
+Aquarius — XOXNO
+Aquarius — Reflx
+```
+
+All Lumonauts may visit every planet, including inactive or preview locations. No Lumonaut or guild level gates on travel. Deactivation suspends new qualifying quest activity only. Keep the planet, connections, visit history and existing valid claims. No hard deletion or ID reuse.
+
+Use breadth-first search in the frontend for the shortest path with stable tie-breaking. Include inactive planets. Display the complete route and require one wallet confirmation for the journey. Proposed contract route includes origin and destination. Require 2–21 nodes, matching origin, known IDs, distinct adjacent edges and sufficient energy. Reject repeated nodes, self-loops and invalid paths. Charge 5 × (node count − 1). Validate against current edges even if the frontend preview is stale. No on-chain pathfinding. Reject journeys over 20 hops, and offer a reachable intermediate stop.
+
+Update location, energy and destination visit flag atomically. Only the final destination counts as visited. Passing through a planet does not qualify as being stationed there. Emit origin, destination, Lumonaut, cost and route or route reference. Example Genesis → Aquarius → Reflx takes 75 energy to 65 in one transaction. If an edge disappears before execution, fail without moving or consuming game energy.
+
+Require admin graph updates to preserve connectivity to Genesis, including inactive nodes. Use bounded graph sizes and validate atomic graph edits against network resource limits. Test that every configured node can be reached, including by separate journeys with refills.
+
+## 7. Quest system and playable launch content
+
+**Launch decision.** A working game with every DApp represented by a visitable preview is sufficient. The game contract itself verifies the MVP actions. No external verifier, transaction scraping, fake swaps, simulated mainnet completions or DApp partnerships are required. Clearly label each preview "Preview · travel available · no DApp quests yet". Do not imply endorsement. Only publish validated official URLs. Describe map visits as game activity in all metrics.
+
+### Quest definition
+
+Each quest has a never-reused ID, version, planet ID, name, description, difficulty (easy, medium, hard), minimum level ≥ 1, positive integer XP reward, energy cost 0–100, active flag, typed objective with bounded parameters, and optional metadata reference. Difficulty does not hard-code the level or reward. Do not execute arbitrary admin-supplied code. Validate objective types, references, bounds and reachability before enabling content.
+
+### Genesis catalog
+
+The two level-1 travel objectives and their counting rules below are a **proposed onboarding adjustment** for preview-only launch. All six entries are defined at Genesis. Inactive objectives are informational and clearly excluded from available completion totals.
+
+| ID | Quest | Difficulty | Min level | XP | Energy | Launch condition |
+|---|---|---|---:|---:|---:|---|
+| G01 | Create or join a guild | Easy | 1 | 50 | 0 | First successful creation or admission. Joining itself requires level 2. |
+| G02 | Visit your first external planet | Easy | 1 | 50 | 0 | First arrival at any destination other than Genesis, including previews. |
+| G03 | Visit five different planets | Easy | 1 | 50 | 0 | Five distinct non-Genesis final destinations. All five are reachable in the seed map. |
+| G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | Inactive until a genuine integration is supported. A visit never satisfies it. |
+| G05 | Complete quests on three different planets | Medium | 3 | 150 | 0 | Inactive until reachable. Requires a claimed quest on Genesis and claimed quests on two distinct other planets. |
+| G06 | Complete five medium quests | Hard | 5 | 300 | 0 | Inactive until five distinct medium quests and level 5 are reachable. |
+
+For G05 use the quest's home planet, independent of where the Lumonaut claimed it. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
+
+**Free route walkthrough.** Register at Genesis with 100 energy. Travel to Soroswap and claim G02 for 50 XP. Visit Blend, Aquarius and XOXNO in separate journeys. Travel from XOXNO through Aquarius to Reflx in one transaction. Six edges across five journeys consume 30 energy. With no regeneration the Lumonaut has 70 left. Claim G03 for 100 cumulative XP and level 2. Join an open guild for free, then claim G01 for 150 cumulative XP. The guild receives a level contribution of 2. No external asset exchange is required.
+
+**Founder route.** At level 1 create a guild, confirm the fee, then claim G01 for 50 XP. Travel to Soroswap and claim G02 to reach level 2. The guild starts at level 1 and becomes level 2. Later G03 gives the same 150 XP ceiling. Paying does not buy exclusive XP.
+
+With these three active quests the prototype ends at level 2. Show an honest completion state. Demonstrate higher levels, costs and difficulties in isolated automated fixtures. Never seed fake Lumonaut achievements into a public deployment. Re-run a reachability check after graph or quest edits, including a no-creation-fee route to level 2. Do not enable a quest whose prerequisites depend on its own reward.
+
+### Manual Claim XP
+
+1. Show inactive, locked (with reason), available, in progress, claimable and claimed states. A previously earned unclaimed entitlement takes priority over later edits or deactivation.
+2. On each relevant successful game action evaluate the small, bounded set of affected objectives. If the level and active requirements were met at qualification, record an entitlement keyed by Lumonaut and permanent quest ID with earned version, XP, energy cost, home planet, difficulty and evidence reference. For this launch, Genesis milestones are global and can be earned while away from Genesis. First visits and membership state changes are checked by the game itself.
+3. For cumulative game milestones use recorded counts and evaluate on level-up too. Evaluate against the current active rule when all conditions first hold. Do not retroactively grant credit for actions performed during an inactive window. For expansion beyond Genesis, specify versioned counters or baselines for newly enabled objectives. Repeated visits to an already counted location never add another distinct visit.
+4. The Lumonaut explicitly clicks **Claim XP** and authorizes one transaction per quest. Read the stored entitlement, verify the Lumonaut and one-time status, refresh energy and check affordability. Derive all XP and cost values from contract state. Atomically consume energy, mark claimed, update totals and counters, credit XP, apply the current guild level delta, evaluate any newly earned milestones and emit events. No automatic XP or recursive payment of dependent awards.
+5. The entitlement survives travel, guild changes, quest edits and deactivation. A changed reward applies only to future earnings. Do not require a return trip to claim. Failed or duplicate claims cannot spend game energy or grant additional XP. Version edits never create a second claim on the same ID.
+6. Show the estimated ready time if energy is insufficient. Preserve pending claims without an arbitrary deadline. After an ambiguous submission, reconcile on-chain state before offering retry. A second tab or indexer replay must not produce another award.
+
+Quest state is distinct from travel. A Lumonaut can visit and leave an inactive planet. An inactive destination cannot issue new local quest entitlements. Genesis travel awards concern the active Genesis objective, including visits to preview planets. Keep Genesis active for onboarding.
+
+## 8. Implementation architecture
+
+**Fixed technology** — Rust and Soroban. One deployable game contract per network with four domain modules. Leave the web stack, wallet connector, renderer, database, indexer implementation, RPC provider and hosting for owner approval before coding. Explain alternatives in terms of security, mobile support, team experience, recurring cost and dependency count. No separate token, custody, verifier key or post-quantum component for this release.
+
+| Module | Owns | Representative interface |
+|---|---|---|
+| players | Registration, name reservation, total XP, derived level and energy clock | register, player, available_energy, internal spend_energy and credit_xp |
+| guilds | Public identity, roles, membership, applications, fees, cached guild level, archival | create_guild, join, apply, approve, reject, withdraw_request, change_role, remove, offer_leadership, accept_leadership, leave |
+| galaxy | Planet records, graph, Lumonaut location, unique destination visits | planet, location, travel, configure_planet, edit_edges |
+| quests | Versioned definitions, milestone evaluation, entitlements, claims, counters | quest, claim_status, claim_xp, configure_quest |
+
+Keep entry points and orchestration in a thin contract facade. Shared authorization, admin configuration, errors, storage keys and event types can be separate files. Each domain owns its writes. The facade coordinates internal calls in one atomic invocation. No public raw setter for XP, energy, membership totals or claims. Design explicit error codes and human-readable UI mappings.
+
+### State and indexing
+
+- Store persistent records per Lumonaut, normalized name, guild, active guild name, member, request, location, planet, visit, quest, entitlement and completion. Use a single authoritative current guild pointer per Lumonaut. Enforce consistency with the roster. Bound collections, key lengths and per-call operations. Avoid reading every Lumonaut or every quest to process one action.
+- Separate game-level guild archival from Soroban storage archival. Maintain TTL for instance, code and durable data. Estimate costs, define renewal thresholds, monitor and test restoration. An archived key must never be treated as an unused username, new wallet or unclaimed quest. Do not use temporary storage for permanent progress.
+- Publish versioned events for registration, membership/role changes, leadership transfer, guild creation/archival, fee/configuration changes, travel, first visits, entitlement, claims and level changes. Include stable IDs, relevant deltas and versions. Do not emit private handles or secrets.
+- Start indexing at deployment. Persist ordered events and checkpoints transactionally. Deduplicate by network, deployment, transaction hash and event index. Replaying a range is safe. Monitor lag and gaps, retain durable history and back up the index. RPC event history is bounded. Document a backfill source or backup procedure before production. Mark incomplete timelines and stale rankings visibly.
+- Derive public profiles, guild timelines and standings off-chain. Read current contract state for authorization and pending transaction reconciliation. Periodically compare indexed totals with on-chain values. Test a rebuild from saved events.
+- Off-chain services also handle authentication and private contacts. Document API request/response shapes, pagination, data retention and deletion. Keep private contacts out of public indexes.
+
+### Administration
+
+Require explicit admin authorization for every privileged invocation. Initialize atomically with the intended admin and network configuration. Proposed two-step admin transfer with acceptance by the new address. Separate the fee destination from permission checks. Record old/new configuration and version. Keep keys outside the application. No arbitrary admin XP grants, Lumonaut impersonation, balance edits or deletion of earned records. Discuss irreversible deployment versus reviewed upgrade controls with the owner before deployment. Never leave an undocumented upgrade path.
+
+## 9. Security and supply-chain requirements
+
+Apply these controls during development, CI and release. A passing checklist is not a security guarantee.
+
+### Contract and transaction safety
+
+- Define a threat model covering untrusted browsers and indexers, duplicate claims, stale transactions, compromised dependencies, private contact disclosure, malicious metadata, admin misuse and accidental mainnet actions. Treat wallet count as distinct addresses only. The preview route is automatable. Do not claim bot resistance beyond the stated caps and validation.
+- Require the acting address's authorization for every mutation affecting a Lumonaut. Check exact role, target and associated guild on-chain. Bind authorizations to the actual arguments. Reject cross-network configuration and stale fee quotes. Use the official SDK for serialization and signing. Never ask users to sign opaque arbitrary payloads.
+- Build transactions from approved contract IDs, methods and displayed arguments. Simulate, validate the resulting calls and authorization entries, show expected effects and fees, obtain explicit wallet consent, submit and verify confirmed success. Never trust a client-supplied success flag. Reject unexpected transfers or authorization scope. Distinguish fee payment from the action's authority.
+- Use checked integer arithmetic, validation before side effects, bounded loops, unique immutable IDs and atomic updates. Treat external contract calls as trust boundaries. Only use the configured native asset contract for guild fees. Do not incorporate unreviewed generic contract execution.
+- Cap repetitive rewards with permanent one-time keys. No per-click, volume or speed bonuses. Rate-limit application endpoints without relying on them for contract correctness. A Lumonaut can call Soroban directly. Do not add activation filters, hidden penalties or cooldowns to the published level and ranking rules.
+
+### Application and operations
+
+- Apply least privilege, TLS, secure session storage, short lifetimes, logout/revocation, CSRF defenses for cookie-based writes, strict origin checks, restrictive CORS and CSP, anti-framing, input schemas and output escaping. Never render untrusted HTML or fetch arbitrary metadata URLs on the server. Validate links and reject unsafe schemes.
+- Minimize personal data. Encrypt private records and backups, restrict operator access and redact logs. No third-party analytics, advertising, tracking scripts or external AI services without approval. Use separate credentials for local, testnet and production. Keep secrets in a managed secret store or protected local development environment. Never commit secrets, log signing material or place administrative keys in browser code.
+- Document incident response, key rotation, backups, restore drills, monitoring and a safe deployment rollback plan. Require explicit human approval for production credentials, paid services and mainnet deployment. Independent contract review is recommended before accepting real fees.
+
+### Dependencies and builds
+
+1. Prefer native capabilities and official, well-known, actively maintained packages. Justify every direct dependency, including wallet adapters, build tools and CI helpers. Review canonical publisher/repository, maintainers, release history, licensing, advisories, provenance and transitive additions. Reject unknown forks and lookalike packages.
+2. Select current, compatible, reviewed releases at implementation time. Pin exact direct versions, including Rust dependencies with exact requirements, development dependencies, Rust toolchain, Stellar CLI, package manager, runtime and build images by digest. No floating branches, latest tags, wildcards or broad ranges. Document compatibility and pin dates. Do not invent unverified version numbers in this brief.
+3. Commit Cargo.lock and the approved web stack's lockfile. Enforce locked builds and tests, such as cargo build --locked and cargo test --locked, plus the official Stellar contract build with a verified locked resolution. Fail on unexpected manifest or lockfile drift. Use frozen clean installs, for example npm ci if npm is selected. Verify package integrity and registry origin.
+4. Disable dependency lifecycle scripts by default where supported. Explicitly review and allow only necessary scripts. Treat Rust build scripts, procedural macros and tooling as executable code. Isolate builds from deployment credentials, restrict network access after dependency resolution and avoid remote shell installers. Separate private and public package namespaces.
+5. Pin CI actions to reviewed immutable full commit SHAs or equivalent verified locked resolutions. Use read-only default tokens, protected branches, reviewed dependency changes, isolated untrusted pull requests and separately approved release jobs. Never expose signing credentials to untrusted builds.
+6. Scan direct and transitive dependencies and secrets on changes and on a schedule. Block unresolved exploitable high/critical findings. Review updates in separate changes, including transitive diffs, and patch promptly. Pinning does not replace maintenance.
+7. Produce a dependency inventory, build provenance and release hashes. Rebuild in a clean environment, verify the Wasm hash and record the network, contract ID, configuration version and source revision. Verify deployed artifacts against the approved release. Serve reviewed assets locally where feasible.
+
+## 10. Delivery sequence and acceptance
+
+1. Resolve implementation questions. Approve design, web stack, wallet, operational costs and initial configuration. Confirm the preview-only free path and exact creation fee recipient per network.
+2. Implement the contract and deterministic tests. Prove the two onboarding paths, role rules, fee atomicity and one-time XP before polishing the UI.
+3. Deploy to testnet with owner approval. Seed the authored map and three active quests. Integrate the wallet, transaction states and map. Record actual testnet transaction references.
+4. Add indexing, guild history, rankings and restricted contacts. Verify privacy after membership changes and recover from indexer interruptions.
+5. Run the acceptance suite below. Deliver reproducible setup and a clickable testnet walkthrough. Keep mainnet gated pending separate authorization and security review.
+
+### Minimum acceptance tests
+
+| Area | Expected result |
+|---|---|
+| Identity | Duplicate wallet and case-folded names fail atomically. Invalid names rejected. Avatar stable. No cross-network progress. |
+| Exploration | New Lumonaut begins at Genesis with 100 energy. Unaffiliated Lumonaut can travel to previews. Invalid edge, forged origin, repeated node or insufficient energy leaves location and energy unchanged. |
+| Time | 359 seconds adds zero, 360 adds one, partial time survives spending, 10 hours refills an empty tank. No credit banked past cap. |
+| Routes | Two adjacent hops cost 10 in one transaction. Only the final destination increments distinct visits. Deactivating a node still permits entry, transit and exit. Disconnected edits fail. |
+| Progression | Both walkthroughs produce the stated XP and guild levels. Test every threshold immediately below, at and above. Test multi-level awards and overflow rejection. |
+| Claims | Unauthorized, duplicate and concurrent claims cannot double-credit. Earn then travel, change guild, edit reward or deactivate. Original entitlement remains claimable once. Energy shortfall allows retry. |
+| Content | Previews never claim external use. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. Disabled and impossible quests do not block level 2. |
+| Fees | Level 1 can create but cannot join. Payment goes directly to displayed recipient. Stale fee, wrong recipient, insufficient funds or duplicate name rolls back all game changes and creation payment. |
+| Guilds | Capacity race admits only one 50th Lumonaut. No dual membership. Kicks, voluntary exits, transfers and rejoining maintain exact totals. Last exit archives once. Archived identity survives name reuse. |
+| Permissions | Unprivileged changes, cross-guild moderation and invalid promotions fail. Former members lose access to contacts. Unauthenticated reads and stale sessions fail closed. |
+| Indexing | Duplicate events, restart, lag, missing ranges and restoration do not invent completions or overwrite authoritative state. Verify leaderboard ties and history reconstruction. |
+| UX | Keyboard and touch navigation, reduced motion, narrow mobile and desktop, rejected wallet prompts, timeout, retry, network switch and empty states all work. No fake live data or dead controls. |
+| Release | Clean locked builds, formatting, lint, type checks, contract and integration tests, dependency review, artifact checks and documented remaining risks. |
+
+Use property tests for arbitrary legal membership sequences and energy updates. Assert the cached guild sum matches an independent recomputation, every active guild has one leader, no Lumonaut receives the same quest twice, and personal XP never decreases. Exercise genuine authorization in integration tests. Mocked authorization alone is insufficient.
+
+### Deliverables
+
+Include source, tests, lockfiles, seed configuration, deployment scripts, sample environment without secrets and documentation for local setup, network selection, configuration, fee changes, admin transfer, indexing, backups, privacy, adding planets and quests, and extending verification. Provide a short judge walkthrough requiring no video. Clearly disclose the preview-only scope, limited launch levels, any unavailable network and untested behavior. Do not report unrun checks as passed.
+
+### Primary implementation references
+
+Recheck these when selecting pinned versions. They document platform behavior. Game mechanics and policy choices are defined above.
+
+- [Stellar authorization](https://developers.stellar.org/docs/learn/fundamentals/contract-development/authorization)
+- [Stellar transactions and operations](https://developers.stellar.org/docs/learn/fundamentals/transactions/operations-and-transactions)
+- [Stellar RPC event retention](https://developers.stellar.org/docs/data/apis/rpc/api-reference/methods/getEvents)
+- [Soroban storage maintenance](https://developers.stellar.org/docs/build/guides/archival/keep-data-alive)
+- [Cargo locked builds](https://doc.rust-lang.org/cargo/commands/cargo-build.html)
+- [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use)
+- [npm clean installs, if selected](https://docs.npmjs.com/cli/commands/npm-ci/)
