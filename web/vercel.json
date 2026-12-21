@@ -1,0 +1,55 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
+  "installCommand": "cd .. && export RUNNER_TEMP=\"$PWD/.local\" GITHUB_PATH=\"$PWD/.local/node-path\" && bash tools/ci-toolchain.sh npm && export PATH=\"$(head -n 1 .local/node-path):$PATH\" && node tools/verify-locks.mjs && npm ci --include=dev --ignore-scripts",
+  "buildCommand": "cd .. && export PATH=\"$(head -n 1 .local/node-path):$PATH\" && npm run audit && npm run build -- --outDir dist && echo null > web/dist/config.json",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/config",
+      "destination": "/config.json"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "geolocation=(), microphone=(), camera=()"
+        }
+      ]
+    },
+    {
+      "source": "/api/config",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ]
+}
