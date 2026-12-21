@@ -33,6 +33,14 @@ The initial review checked direct registry metadata, publisher repositories and 
 
 Cargo metadata lists 34 packages with build scripts and 32 with procedural macros including platform-specific packages. Initial inspection covered the inventory and build-script process invocations, including compiler capability probes and a Git revision lookup. This is not a full source audit of every transitive macro. Resolve in isolation, compile offline and keep signing credentials unavailable throughout build and test. Review each subsequent transitive diff, license, publisher and provenance before merging. Protect the main branch and require separate operator approval for releases. No automated publishing job exists.
 
+## Continuous verification
+
+The [checks workflow](../.github/workflows/checks.yml) runs on pushes, pull requests, the Monday schedule and manual dispatch. A newer run cancels an older one for the same workflow, event and ref. Manual runs leave push and pull request checks alone.
+
+Four jobs run independently. Functional verification builds the locked project and runs the local ledger, database and browser tests. The npm job checks lockfiles, installs with lifecycle scripts disabled and reports advisories and registry signatures in separate steps. Signature verification still runs after an advisory failure if the install succeeded. RustSec checks the full Cargo lockfile. Only Gitleaks needs full Git history, and it redacts matches.
+
+Keep `verify` as the required branch check. It has no repository permissions and passes only when all four jobs succeed. A cancelled run stops without continuing the gate. There is no deployment step. Locally, run `bash tools/security.sh` without arguments after the locked build. It runs every check and exits nonzero if any failed. The individual scanner commands are for diagnosis and CI reporting only.
+
 ## RustSec review on 21 December 2026
 
 **Release blocked.** The latest stable, non-yanked [Soroban SDK 30.1.0](https://crates.io/crates/soroban-sdk/30.1.0/dependencies) requires [host 30.0.1](https://crates.io/crates/soroban-env-host/30.0.1/dependencies). The published dependency ranges exclude both fixes. Cargo's targeted dry run resolved zero updates. All pins, lockfiles and security checks remain unchanged.

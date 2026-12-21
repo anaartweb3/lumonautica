@@ -1,26 +1,93 @@
 name: Locked build and security
+
 on:
   push:
   pull_request:
+  workflow_dispatch:
   schedule:
     - cron: '37 6 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
-  verify:
+  functional:
+    name: Functional verification
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - run: bash tools/ci-toolchain.sh
+      - run: bash tools/ci-toolchain.sh build
       - run: bash tools/build.sh
       - run: bash tools/ledger-test.sh
-      - run: |
+      - name: Test desktop and mobile layouts
+        run: |
           node_modules/.bin/playwright install chromium --only-shell
           npm run browser
-      - name: Check packages and secrets
-        if: always()
-        run: bash tools/security.sh
+
+  npm:
+    name: Dependency audit (npm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: bash tools/ci-toolchain.sh npm
+      - name: Verify lockfiles and install dependencies without scripts
+        id: install
+        run: |
+          node tools/verify-locks.mjs
+          npm ci --ignore-scripts --include=dev
+      - name: Audit production and development dependencies
+        run: bash tools/security.sh npm-advisories
+      - name: Verify registry signatures and attestations
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash tools/security.sh npm-signatures
+
+  rustsec:
+    name: Dependency audit (RustSec)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: bash tools/ci-toolchain.sh rustsec
+      - name: Audit the full Cargo lockfile
+        run: bash tools/security.sh rustsec
+
+  secrets:
+    name: Secret scanning (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash tools/ci-toolchain.sh secrets
+      - name: Scan full Git history with redaction
+        run: bash tools/security.sh secrets
+
+  # Preserve the existing check name for branch protection.
+  verify:
+    needs: [functional, npm, rustsec, secrets]
+    if: ${{ !cancelled() }}
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Release gate
+        run: |
+          set -e
+          test "${{ needs.functional.result }}" = success
+          test "${{ needs.npm.result }}" = success
+          test "${{ needs.rustsec.result }}" = success
+          test "${{ needs.secrets.result }}" = success

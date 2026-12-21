@@ -18,7 +18,7 @@
     "api": "node api/start.ts",
     "indexer": "node api/indexer.ts",
     "browser": "node tests/browser.ts",
-    "audit": "npm audit --include=dev --audit-level=high && npm audit signatures"
+    "audit": "bash tools/security.sh npm-advisories npm-signatures"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
