@@ -12,6 +12,7 @@ import {
 } from "./game.ts";
 import { Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
+import { useSky } from "./artwork.ts";
 
 type Props = {
 	readOnly: boolean;
@@ -44,11 +45,12 @@ export function PlanetSheet({
 	start,
 }: Props) {
 	const route = shortest(atlas.paths, status?.location.planet ?? 0, p.id);
+	const sky = useSky();
 	const hops = route.length - 1,
 		energy = status?.player.energy ?? 100;
 	return (
 		<>
-			<div className="hero" style={theme(p.art)}>
+			<div className="hero" style={{ ...theme(p.art), ...sky }}>
 				<div className="portrait">
 					<Globe art={p.art} diameter={132} moving={moving} interactive />
 				</div>

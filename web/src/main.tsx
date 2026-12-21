@@ -11,7 +11,7 @@ import {
 } from "react";
 import { PlanetSheet } from "./PlanetSheet.tsx";
 import { Galaxy } from "./Galaxy.tsx";
-import { theme } from "./Globe.tsx";
+import { Globe, theme } from "./Globe.tsx";
 import { Control, Icon } from "./Art.tsx";
 import {
 	type Act,
@@ -611,7 +611,9 @@ function Game({
 									style={theme(world.art)}
 									onClick={() => select(world.id)}
 								>
-									<img alt="" src={`/world-${world.art}.webp`} />
+									<span className="thumbnail">
+										<Globe art={world.art} diameter={38} moving={false} />
+									</span>
 									<span>
 										{world.name}
 										<small>

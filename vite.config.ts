@@ -11,6 +11,30 @@ export default defineConfig({
 	root: "web",
 	envDir: false,
 	envPrefix: [],
+	plugins: [
+		{
+			name: "preload-latin-fonts",
+			apply: "build",
+			transformIndexHtml(_, { bundle }) {
+				// Preload only the faces used on first paint, at their final hashed URLs.
+				return Object.keys(bundle ?? {})
+					.filter(
+						(file) =>
+							file.includes("-latin-wght-normal-") && file.endsWith(".woff2"),
+					)
+					.map((file) => ({
+						tag: "link",
+						attrs: {
+							rel: "preload",
+							as: "font",
+							type: "font/woff2",
+							crossorigin: "",
+							href: `/${file}`,
+						},
+					}));
+			},
+		},
+	],
 	server: {
 		...local,
 		fs: {

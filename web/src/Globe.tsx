@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useTexture } from "./artwork.ts";
 
 // Art slots are permanent, even when a planet's display name is edited.
 const worlds = [
@@ -98,19 +99,36 @@ export function Globe({
 	const repaint = useRef<(() => void) | null>(null);
 	const [turned, setTurned] = useState(false);
 	const live = moving || turned;
+	const sheet = useTexture("/first-worlds.webp", "high");
+	// Each cell in the 4 × 2 sheet contains a complete 200px planet, rings included.
+	// Only fetch the large poster when useful or when the sheet failed.
+	const large = useTexture(
+		sheet === null || (sheet && diameter * window.devicePixelRatio > 200)
+			? `/world-${art}.webp`
+			: null,
+	);
+	const ringed = art === 2 || art === 5;
+	const animate = live && !!(sheet || large);
+	const surface = useTexture(animate ? `/surface-${art}.webp` : null);
+	const rings = useTexture(animate && ringed ? `/rings-${art}.webp` : null);
 	// Bound work even when zoomed, and avoid reprojecting on every wheel tick.
 	const size = diameter > 145 ? 288 : diameter > 78 ? 192 : 128;
 	useEffect(() => {
 		const node = canvas.current;
-		if (!live || !node || !worlds[art]) return;
+		if (!node || !surface || (ringed && !rings) || !worlds[art]) return;
 		node.width = size;
 		node.height = size;
-		let disposed = false,
-			visible = false,
+		let draw: ReturnType<typeof renderer>;
+		try {
+			draw = renderer(node, surface, art);
+		} catch {
+			// A browser may restrict canvas readback. Keep the complete poster.
+			return;
+		}
+		if (!draw) return;
+		let visible = false,
 			handle = 0,
 			last = 0;
-		const image = new Image();
-		let draw: ReturnType<typeof renderer>;
 		function paint() {
 			draw?.(angle.current + turn.current);
 		}
@@ -134,43 +152,40 @@ export function Globe({
 		});
 		observer.observe(node);
 		document.addEventListener("visibilitychange", update);
-		image.src = `/surface-${art}.webp`;
-		void image
-			.decode()
-			.then(() => {
-				if (disposed) return;
-				draw = renderer(node, image, art);
-				repaint.current = paint;
-				paint();
-				update();
-			})
-			.catch(() => {
-				/* The static poster is always available. */
-			});
+		repaint.current = paint;
+		paint();
+		node.dataset.painted = "true";
 		return () => {
-			disposed = true;
+			delete node.dataset.painted;
 			repaint.current = null;
 			cancelAnimationFrame(handle);
 			observer.disconnect();
 			document.removeEventListener("visibilitychange", update);
 		};
-	}, [art, live, moving, size]);
+	}, [art, moving, size, surface, ringed, rings]);
 	return (
 		<>
-			<span className="globe" aria-hidden="true">
-				<img
-					className="texture"
-					src={`/world-${art}.webp`}
-					alt=""
-					draggable="false"
-				/>
+			<span className="globe" aria-hidden="true" data-art={art}>
+				{large ? (
+					<img className="texture" src={large.src} alt="" draggable="false" />
+				) : sheet ? (
+					<span
+						className="poster"
+						style={{
+							backgroundImage: `url("${sheet.src}")`,
+							backgroundPosition: `${((art % 4) * 100) / 3}% ${art < 4 ? 0 : 100}%`,
+						}}
+					/>
+				) : (
+					<span className="planet-fallback" />
+				)}
 				{live && (
 					<>
 						<canvas ref={canvas} />
-						{(art === 2 || art === 5) && (
+						{rings && (
 							<img
 								className="texture rings"
-								src={`/rings-${art}.webp`}
+								src={rings.src}
 								alt=""
 								draggable="false"
 							/>

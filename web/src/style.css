@@ -8,6 +8,17 @@
 	--top: 78px;
 	--pad: clamp(20px, 3vw, 64px);
 	--heading: "Space Grotesk Variable", sans-serif;
+	--stardust:
+		radial-gradient(ellipse at 30% 66%, #4f439955, transparent 34%),
+		radial-gradient(ellipse at 72% 30%, #27549666, transparent 36%),
+		linear-gradient(
+			152deg,
+			#030619 24%,
+			#181d44 41%,
+			#302054 47%,
+			#0c1434 54%,
+			#030617 74%
+		);
 	font:
 		15px "Inter Variable",
 		sans-serif;
@@ -205,7 +216,8 @@ svg {
 	position: relative;
 	isolation: isolate;
 	height: calc(100dvh - var(--top));
-	overflow: hidden;
+	/* Focus changes must not scroll the oversized parallax layers. */
+	overflow: clip;
 	user-select: none;
 	touch-action: none;
 }
@@ -238,7 +250,7 @@ svg {
 }
 .sky {
 	inset: -8%;
-	background: url(/deep-sky.webp) center center / cover;
+	background: var(--sky, var(--stardust)) center / cover;
 	z-index: -3;
 	transition: transform 0.65s ease-out;
 }
@@ -747,11 +759,17 @@ label,
 	text-align: left;
 	justify-content: flex-start;
 }
-.line span {
+.line > span {
 	margin-right: auto;
 	min-width: 0;
 }
-.line img,
+.line > .thumbnail {
+	position: relative;
+	flex: none;
+	width: 38px;
+	height: 38px;
+	margin: 6px;
+}
 .avatar {
 	width: 50px;
 	height: 50px;
@@ -1061,12 +1079,94 @@ label {
 	width: auto;
 	max-width: none;
 }
+.poster {
+	position: absolute;
+	width: 216%;
+	height: 132%;
+	background-size: 400% 200%;
+	background-repeat: no-repeat;
+}
 .globe canvas {
 	position: absolute;
 	inset: 0;
 	width: 100%;
 	height: 100%;
 	border-radius: 50%;
+}
+/* Keep rings and rotating surface together, even if one request fails. */
+.globe canvas:not([data-painted]),
+.globe canvas:not([data-painted]) + .rings {
+	visibility: hidden;
+}
+/* Visible only while the compact sheet is in flight or unreachable. */
+.planet-fallback {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background:
+		radial-gradient(circle at 30% 23%, #ffffff66, transparent 30%),
+		radial-gradient(
+			circle at 22% 14%,
+			transparent 25%,
+			#050720aa 60%,
+			#03041afc 78%
+		),
+		var(
+			--terrain,
+			repeating-linear-gradient(
+				-15deg,
+				#05052666 2%,
+				transparent 5%,
+				#fafbff40 8%,
+				transparent 11%
+			)
+		),
+		var(--accent);
+	box-shadow:
+		inset 1px 2px 3px #ffffff90,
+		0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+[data-art="0"] .planet-fallback {
+	--terrain:
+		radial-gradient(ellipse at 40% 54%, #639762 15%, transparent 32%),
+		radial-gradient(ellipse at 70% 1%, #a9d8ae 16%, transparent 32%),
+		linear-gradient(45deg, #162754, #1d7bc3);
+}
+[data-art="4"] .planet-fallback {
+	--terrain: linear-gradient(
+		36deg,
+		#ff73bb,
+		#28f0fb 31%,
+		#724cfa 46%,
+		#ff5b83 66%,
+		#ffaf73
+	);
+}
+[data-art="6"] .planet-fallback {
+	--terrain:
+		repeating-linear-gradient(15deg, #60d9ff 0 1px, transparent 1px 9%),
+		repeating-linear-gradient(105deg, #60d9ff 0 1px, #144088 1px 9%);
+}
+:is([data-art="2"], [data-art="5"]) .planet-fallback::after {
+	content: "";
+	position: absolute;
+	inset: 35% -52%;
+	border: 5px double color-mix(in srgb, var(--accent) 40%, transparent);
+	border-radius: 50%;
+	transform: rotate(-18deg);
+	clip-path: polygon(
+		0 0,
+		25% 0,
+		25% 50%,
+		75% 50%,
+		75% 0,
+		100% 0,
+		100% 100%,
+		0 100%
+	);
+}
+[data-art="5"] .planet-fallback::after {
+	transform: rotate(21deg);
 }
 .target .globe {
 	transform: scale(1.09);
@@ -1308,7 +1408,7 @@ dialog[open]::backdrop {
 			color-mix(in srgb, var(--accent) 28%, transparent),
 			transparent 72%
 		),
-		url(/deep-sky.webp) center / cover;
+		var(--sky, var(--stardust)) center / cover;
 }
 .portrait {
 	translate: 0 -6px;

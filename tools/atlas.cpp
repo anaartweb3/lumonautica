@@ -45,9 +45,22 @@ struct Canvas{
   }
   p[3]=sat(alpha)*255;
  }
- void save(const char* path){
+ // Box-filter the original rendering, weighting translucent ring edges by coverage.
+ void stamp(const Canvas& src,int scale,int left=0,int top=0){
+  for(int y=0;y<src.h/scale;y++)for(int x=0;x<src.w/scale;x++){
+   int a=0;
+   C rgb{};
+   for(int j=0;j<scale;j++)for(int i=0;i<scale;i++){
+    const auto *p=&src.data[4*((y*scale+j)*src.w+x*scale+i)];
+    a+=p[3];
+    rgb=rgb+C{double(p[0]),double(p[1]),double(p[2])}*p[3];
+   }
+   if(a)pixel(x+left,y+top,rgb*(1./a),double(a)/(255*scale*scale));
+  }
+ }
+ void save(const char* path,float quality=94){
   uint8_t *webp=nullptr;
-  size_t len=WebPEncodeRGBA(data.data(),w,h,4*w,94,&webp);
+  size_t len=WebPEncodeRGBA(data.data(),w,h,4*w,quality,&webp);
   FILE *f=fopen(path,"wb");if(!f||!len)abort();
   fwrite(webp,1,len,f);fclose(f);WebPFree(webp);
  }
@@ -111,7 +124,9 @@ C terrain(int id,double u,double v){
  if(id==5)col=mix({103,11,14},{255,112,34},t);
  return mix(col,{254,246,232},smooth((t-.53)*2.1)*.83);
 }
-void planet(int id){
+// Four columns, two rows. All cells include room for rings at the same scale.
+constexpr int cellW=432,cellH=264;
+void planet(int id,Canvas& posters){
  char path[80];
  Canvas map(width,height);
  for(int j=0;j<height;++j)for(int i=0;i<width;++i){
@@ -157,13 +172,16 @@ void planet(int id){
   img.pixel(i,j,col,alpha);
  }
  snprintf(path,sizeof path,"web/public/world-%d.webp",id);img.save(path);
+ posters.stamp(img,3,(id%4)*cellW+(cellW-w/3)/2,(id/4)*cellH);
  if(ringed){snprintf(path,sizeof path,"web/public/rings-%d.webp",id);front.save(path);}
 }
 int main(int argc,char** argv){
  mt19937 rng(90423);
  auto rand01=[&](){return double(rng())/rng.max();};
  for(auto& row:grid)for(double& x:row)x=rand01()*2-1;
- for(int i=0;i<8;++i)planet(i);
+ Canvas posters(4*cellW,2*cellH);
+ for(int i=0;i<8;++i)planet(i,posters);
+ posters.save("web/public/first-worlds.webp",84);
  if(argc==2 && string(argv[1])=="--planets")return 0;
  int w=2560,h=1600;Canvas sky(w,h);
  for(int j=0;j<h;++j)for(int i=0;i<w;++i){
@@ -196,4 +214,7 @@ int main(int argc,char** argv){
   }
  }
  sky.save("web/public/deep-sky.webp");
+ Canvas backdrop(w/2,h/2);
+ backdrop.stamp(sky,2);
+ backdrop.save("web/public/first-sky.webp",80);
 }

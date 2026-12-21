@@ -8,7 +8,138 @@ const app = application("http://127.0.0.1:3100");
 const url = await app.listen({ host: "127.0.0.1", port: 0 });
 await mkdir("test-results", { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+
+// Inspect the scene before networkidle. Hold downloads at two distinct stages
+// so the result does not depend on network speed or screenshot timing.
+async function coldStart(width: number, height: number) {
+	const page = await browser.newPage({ viewport: { width, height } });
+	page.setDefaultTimeout(8000);
+	const errors: string[] = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	let showPosters!: () => void;
+	let startRotation!: () => void;
+	const posters = new Promise<void>((resolve) => {
+		showPosters = resolve;
+	});
+	const surfaces = new Promise<void>((resolve) => {
+		startRotation = resolve;
+	});
+	const requests: string[] = [];
+	await page.route("**/*.webp", async (route) => {
+		const path = new URL(route.request().url()).pathname;
+		requests.push(path);
+		if (path.startsWith("/first-")) await posters;
+		else if (!path.startsWith("/rings-")) await surfaces;
+		// Blend loses its foreground ring. Reflx gets the ring but no surface.
+		if (path === "/rings-2.webp" || path === "/surface-5.webp")
+			return route.abort("failed");
+		await route.continue();
+	});
+	try {
+		await page.goto(url, { waitUntil: "domcontentloaded" });
+		await page.locator(".world .planet-fallback").nth(7).waitFor();
+		await page.screenshot({ path: `test-results/first-paint-${width}.png` });
+		await page
+			.getByRole("button", { name: "Genesis, starting planet, quests" })
+			.click();
+		await page.locator(".portrait .planet-fallback").waitFor();
+		assert.deepEqual(requests.sort(), [
+			"/first-sky.webp",
+			"/first-worlds.webp",
+		]);
+		showPosters();
+		await page.locator(".portrait .poster").waitFor();
+		await page.locator(".world .poster").nth(7).waitFor();
+		await page
+			.locator(".globe[data-art='5'] .rings")
+			.waitFor({ state: "attached" });
+		assert.equal(await page.locator(".globe .rings:visible").count(), 0);
+		assert.equal(await page.locator(".globe canvas:visible").count(), 0);
+		for (const selector of [".sky", ".hero"]) {
+			await page.waitForFunction((s) => {
+				const el = document.querySelector(s);
+				return (
+					el && getComputedStyle(el).backgroundImage.includes("first-sky.webp")
+				);
+			}, selector);
+		}
+		await page.screenshot({
+			path: `test-results/first-portrait-${width}.png`,
+			animations: "disabled",
+		});
+		await page.keyboard.press("Escape");
+		await page.locator(".hero").waitFor({ state: "detached" });
+		await page.waitForFunction(
+			() => document.querySelector(".field")?.clientWidth === innerWidth,
+		);
+		assert.deepEqual(
+			await page
+				.locator(".galaxy")
+				.evaluate((el) => [el.scrollLeft, el.scrollTop]),
+			[0, 0],
+		);
+		await page.screenshot({
+			path: `test-results/first-map-${width}.png`,
+			animations: "disabled",
+		});
+		startRotation();
+		await page.waitForLoadState("networkidle");
+		await page.locator(".world canvas:visible").nth(5).waitFor();
+		assert.equal(await page.locator(".world canvas:visible").count(), 6);
+		for (const id of [2, 5]) {
+			const globe = page.locator(`.world .globe[data-art='${id}']`);
+			assert.ok(await globe.locator(".poster").isVisible());
+			assert.equal(
+				await globe.locator(".rings:visible, canvas:visible").count(),
+				0,
+			);
+		}
+		assert.equal(requests.filter((r) => r === "/surface-0.webp").length, 1);
+		assert.deepEqual(errors, []);
+		console.log("Passed cold start and lost artwork", width, height);
+	} finally {
+		showPosters();
+		startRotation();
+		await page.close();
+	}
+}
+
+// A stale cache or failed initial download should still yield full artwork.
+async function missingPreloads() {
+	const page = await browser.newPage({ reducedMotion: "reduce" });
+	page.setDefaultTimeout(8000);
+	try {
+		await page.route("**/first-*.webp", (route) => route.abort("failed"));
+		await page.goto(url, { waitUntil: "networkidle" });
+		await page.locator(".world .texture").nth(7).waitFor();
+		assert.ok(
+			await page
+				.locator(".world .texture")
+				.evaluateAll((images) =>
+					images.every(
+						(image) =>
+							image instanceof HTMLImageElement && image.naturalWidth > 0,
+					),
+				),
+		);
+		assert.ok(
+			await page
+				.locator(".sky")
+				.evaluate((el) =>
+					getComputedStyle(el).backgroundImage.includes("deep-sky.webp"),
+				),
+		);
+		assert.equal(await page.locator(".world canvas").count(), 0);
+		console.log("Passed recovery from missing initial images");
+	} finally {
+		await page.close();
+	}
+}
+
 try {
+	await coldStart(1440, 900);
+	await coldStart(390, 844);
+	await missingPreloads();
 	for (const [width, height] of [
 		[1440, 900],
 		[390, 844],

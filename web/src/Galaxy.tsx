@@ -7,6 +7,7 @@ import {
 } from "react";
 import { type Atlas, type Status, shortest } from "./game.ts";
 import { Globe, theme } from "./Globe.tsx";
+import { useSky } from "./artwork.ts";
 import { Spacecraft } from "./Spacecraft.tsx";
 import { Control, Icon } from "./Art.tsx";
 const desktop = [
@@ -66,6 +67,7 @@ export function Galaxy({
 	scope,
 }: Props) {
 	const area = useRef<HTMLDivElement>(null);
+	const sky = useSky();
 	const [size, resize] = useState({ w: innerWidth, h: innerHeight - 76 });
 	const { w, h } = size;
 	const small = w <= 720 && h > w;
@@ -218,6 +220,7 @@ export function Galaxy({
 			<div
 				className="sky"
 				style={{
+					...sky,
 					transform: `translate(${view.x * 0.03}px,${view.y * 0.03}px) scale(${1 + view.z * 0.035})`,
 				}}
 			/>
