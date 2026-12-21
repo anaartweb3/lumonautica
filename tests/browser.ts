@@ -2,6 +2,8 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { application } from "../api/app.ts";
 import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import { build } from "vite";
 const app = application("http://127.0.0.1:3100");
 const url = await app.listen({ host: "127.0.0.1", port: 0 });
 await mkdir("test-results", { recursive: true });
@@ -31,6 +33,25 @@ try {
 		const button = (name: string) =>
 			page.getByRole("button", { name, exact: true });
 		page.setDefaultTimeout(4000);
+		const network = button("Switch network, Testnet");
+		await network.click();
+		await button("Mainnet").click();
+		await page
+			.getByText("Settings → Network → Mainnet")
+			.waitFor({ timeout: 8000 });
+		await page.keyboard.press("Escape");
+		await network.click();
+		await button("Mainnet").click();
+		await button("View Mainnet without connecting").click();
+		await button("Switch network, Mainnet").waitFor();
+		assert.equal(await button("Connect wallet").count(), 0);
+		await button("Profile").click();
+		await page.getByText(/Mainnet preview/).waitFor();
+		await button("Switch network").click();
+		await button("Testnet").click();
+		await button("View Testnet without connecting").click();
+		await network.waitFor();
+		await button("Connect wallet").waitFor();
 		assert.equal(await page.locator(".world").count(), 8);
 		assert.equal(await page.locator(".world canvas").count(), 0);
 		await button("Soroban, preview").click();
@@ -170,6 +191,98 @@ try {
 		console.log("Passed", width, height);
 		await page.close();
 	}
+	// Isolate network selection and profile checks from real extensions.
+	const page = await browser.newPage({ reducedMotion: "reduce" });
+	page.setDefaultTimeout(6000);
+	const failures: string[] = [];
+	page.on("pageerror", (error) => failures.push(error.message));
+	// Bundle the SDK fixture in memory so production assets stay untouched.
+	const built = await build({
+		build: { write: false },
+		logLevel: "error",
+		resolve: {
+			alias: { "@stellar/varial-sdk": resolve("tests/fixtures/varial.ts") },
+		},
+	});
+	const result = Array.isArray(built) ? built[0] : built;
+	assert.ok("output" in result);
+	for (const file of result.output) {
+		if (file.type === "chunk" || file.fileName === "index.html") {
+			const path = file.type === "chunk" ? file.fileName : "";
+			await page.route(`${url}/${path}`, (route) =>
+				route.fulfill({
+					contentType: file.type === "chunk" ? "text/javascript" : "text/html",
+					body: file.type === "chunk" ? file.code : Buffer.from(file.source),
+				}),
+			);
+		}
+	}
+	await page.goto(url, { waitUntil: "networkidle" });
+	const click = (name: string) =>
+		page.getByRole("button", { name, exact: true }).click();
+	await click("Switch network, Testnet");
+	await page.getByText("Varial is on Testnet").waitFor();
+	await click("Mainnet");
+	await page.getByText("Switch to Mainnet in Varial").waitFor();
+	const requests: string[] = [];
+	page.on("request", (r) => {
+		if (!r.url().startsWith(url) || r.url().includes("/api/"))
+			requests.push(r.url());
+	});
+	await page.evaluate(() => {
+		document.body.dataset.fixtureNetwork = "Mainnet";
+	});
+	await page.getByRole("button", { name: "Switch network, Mainnet" }).waitFor();
+	await click("Guild");
+	await page.getByText(/Mainnet preview/).waitFor();
+	await page.keyboard.press("Escape");
+	assert.deepEqual(requests, []);
+	await click("Switch network, Mainnet");
+	await click("Testnet");
+	await page.getByText("Switch to Testnet in Varial").waitFor();
+	await page.evaluate(() => {
+		document.body.dataset.fixtureNetwork = "Testnet";
+		window.dispatchEvent(new Event("focus"));
+	});
+	await page.getByRole("button", { name: "Switch network, Testnet" }).waitFor();
+	assert.equal(
+		await page.locator("body").getAttribute("data-fixture-access"),
+		null,
+	);
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.getByText("Varial connected · Stellar Testnet").waitFor();
+	await page.keyboard.press("Escape");
+	const account = await page
+		.getByRole("button", { name: "Wallet details" })
+		.innerText();
+	await click("Profile");
+	const profile = page.getByRole("dialog", { name: "Profile" });
+	await profile.getByText("Varial connected · Testnet").waitFor();
+	await profile.getByText(account.trim(), { exact: true }).waitFor();
+	await profile.getByText(/Lumonaut registration opens/).waitFor();
+	assert.doesNotMatch(
+		await profile.innerText(),
+		/Connect a wallet|Connect wallet|Register Lumonaut|\d+ XP/i,
+	);
+	await page.screenshot({ path: "test-results/profile-connected.png" });
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.screenshot({ path: "test-results/profile-connected-mobile.png" });
+	const avatar = await profile.locator(".avatar").boundingBox();
+	assert.ok(avatar && avatar.width === avatar.height);
+	await click("View wallet");
+	await click("Disconnect");
+	await click("Profile");
+	await profile.getByText(/Connect a wallet/).waitFor();
+	assert.equal(
+		await profile.getByText("Varial connected · Testnet").count(),
+		0,
+	);
+	assert.deepEqual(failures, []);
+	await page.close();
+	console.log(
+		"Passed network change detection, read-only isolation and connected preview profile",
+	);
 } finally {
 	await browser.close();
 	await app.close();

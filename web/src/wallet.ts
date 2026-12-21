@@ -1,6 +1,7 @@
 import {
 	Asset,
 	Contract,
+	Networks,
 	StrKey,
 	Transaction,
 	WebAuth,
@@ -9,8 +10,6 @@ import {
 	type xdr,
 } from "@stellar/stellar-sdk";
 import varial from "@stellar/varial-sdk";
-const { getAddress, getNetwork, isConnected, requestAccess, signTransaction } =
-	varial;
 import { addr, builder, hex, pass, server, u32, verify } from "./chain.ts";
 import {
 	type Action,
@@ -53,25 +52,80 @@ export type Quote = {
 export async function disconnect() {
 	await varial.disconnect();
 }
-export async function assertWallet(a: string) {
-	const [id, network] = await Promise.all([getAddress(), getNetwork()]);
-	if (
-		id.error ||
-		network.error ||
-		id.address !== a ||
-		network.networkPassphrase !== pass ||
-		!StrKey.isValidEd25519PublicKey(a)
-	)
-		notice("Select your connected account on Stellar Testnet in Varial.");
+type Extension = Pick<
+	typeof varial,
+	"isConnected" | "requestAccess" | "getNetwork" | "getAddress"
+>;
+
+export type NetworkName = "Testnet" | "Mainnet";
+export type WalletNetwork = NetworkName | "Other" | "Unavailable" | "Missing";
+
+// Network selection never asks for account access, a signature or a transaction.
+export async function walletNetwork(
+	extension: Pick<Extension, "isConnected" | "getNetwork"> = varial,
+): Promise<WalletNetwork> {
+	const status = await extension.isConnected().catch(() => null);
+	if (status?.isConnected === false) return "Missing";
+	if (!status || status.error || !status.isConnected) return "Unavailable";
+	const network = await extension.getNetwork().catch(() => null);
+	if (network?.error || !network?.networkPassphrase) return "Unavailable";
+	if (network.networkPassphrase === pass) return "Testnet";
+	if (network.networkPassphrase === Networks.PUBLIC) return "Mainnet";
+	return "Other";
 }
-export async function connect() {
-	if (!(await isConnected()).isConnected)
+
+function requireTestnet(passphrase: string) {
+	if (passphrase === pass) return;
+	const reason =
+		passphrase === Networks.PUBLIC
+			? "Varial is on Mainnet."
+			: "Varial is on a different network.";
+	notice(
+		`${reason} In Varial, choose Settings → Network → Testnet, then reconnect.`,
+	);
+}
+
+async function verifyAccount(extension: Extension, expected: string) {
+	const network = await extension.getNetwork().catch(() => null);
+	if (network?.error || !network?.networkPassphrase)
+		notice(
+			"Couldn’t read Varial’s network. Unlock the extension, check Settings → Network and reconnect.",
+		);
+	requireTestnet(network.networkPassphrase);
+	const id = await extension.getAddress().catch(() => null);
+	if (id?.error || !id?.address)
+		notice(
+			"Varial didn’t share an account. Unlock it and allow this site to access your test account, then reconnect.",
+		);
+	if (id.address !== expected)
+		notice(
+			"The selected Varial account changed. Select the account you approved and reconnect.",
+		);
+	if (!StrKey.isValidEd25519PublicKey(expected))
+		notice(
+			"This account type isn’t supported. Select a Stellar account with a G address in Varial.",
+		);
+}
+export async function assertWallet(a: string) {
+	await verifyAccount(varial, a);
+}
+export async function connect(extension: Extension = varial) {
+	const status = await extension.isConnected().catch(() => null);
+	if (status?.error || !status?.isConnected)
 		notice(
 			"Varial was not detected. Open this site in a desktop browser with the Varial extension.",
 		);
-	const res = await requestAccess();
-	if (res.error || !res.address) notice("Connection rejected in Varial.");
-	await assertWallet(res.address);
+	// Avoid requesting an address on a known wrong network. Some wallets only
+	// expose their network after access, so always verify it again after approval.
+	const initial = await extension.getNetwork().catch(() => null);
+	if (!initial?.error && initial?.networkPassphrase)
+		requireTestnet(initial.networkPassphrase);
+	const res = await extension.requestAccess().catch(() => null);
+	if (res?.error || !res?.address)
+		notice(
+			"Connection rejected in Varial. Approve access to your test account to connect.",
+		);
+	await verifyAccount(extension, res.address);
 	return res.address;
 }
 export function encode(method: Action, a: string, args: Arg[]) {
@@ -194,7 +248,7 @@ export async function prepare(
 }
 async function sign(tx: Transaction, a: string) {
 	await assertWallet(a);
-	const res = await signTransaction(tx.toXdr(), {
+	const res = await varial.signTransaction(tx.toXdr(), {
 		networkPassphrase: pass,
 		address: a,
 	});

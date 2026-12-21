@@ -149,18 +149,42 @@ svg {
 	background: #ae90ff;
 	box-shadow: 0 0 16px #a585ff;
 }
+.network,
+.network-symbol {
+	--signal: #56e6c6;
+}
+[data-network="Mainnet"] {
+	--signal: #ffca74;
+}
 .network {
-	gap: 9px;
+	gap: 7px;
 	color: #d4d7e9;
 	font-size: 13px;
 	font-weight: 500;
+	border: 1px solid var(--line);
+	background: #151a306b;
+	padding: 0 10px;
+	min-height: 40px;
+	flex: none;
+}
+.network > svg {
+	transform: rotate(90deg);
+	color: var(--dim);
 }
 .network i {
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: #56e6c6;
-	box-shadow: 0 0 10px #43ffcb88;
+	background: var(--signal);
+	box-shadow: 0 0 10px color-mix(in srgb, var(--signal) 55%, transparent);
+}
+.readonly {
+	display: flex;
+	align-items: center;
+	font-size: 13px;
+	font-weight: 550;
+	gap: 6px;
+	color: #ffda92;
 }
 .primary {
 	border: 1px solid #ae95ff8c;
@@ -682,6 +706,43 @@ label,
 .sheet button:not(.control) {
 	min-height: 46px;
 }
+.network-option {
+	gap: 14px;
+	text-align: left;
+	padding: 14px;
+	background: #ffffff04;
+}
+.network-option[aria-current] {
+	background: #9583ff12;
+	box-shadow: inset 0 0 0 1px #b19dff85;
+}
+.network-title {
+	flex: 1;
+	font: 600 17px var(--heading);
+}
+.network-option small {
+	margin-top: 3px;
+	font:
+		400 13px / 1.45 "Inter Variable",
+		sans-serif;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--dim);
+}
+.network-symbol {
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--signal) 10%, transparent);
+	color: var(--signal);
+}
+.network-report {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
 .line {
 	text-align: left;
 	justify-content: flex-start;
@@ -713,6 +774,9 @@ label {
 }
 .row > * {
 	flex: 1;
+}
+.row > .avatar {
+	flex: none;
 }
 .dragging .field * {
 	transition: none;
@@ -762,7 +826,8 @@ label {
 		padding: 0 12px;
 	}
 	@media (max-width: 980px) {
-		.connect span {
+		.connect span,
+		.readonly span {
 			display: none;
 		}
 		.nav nav {
@@ -798,7 +863,8 @@ label {
 	}
 	.network {
 		font-size: 12px;
-		gap: 6px;
+		gap: 5px;
+		padding: 0 7px;
 	}
 	.connect {
 		width: 42px;
@@ -806,6 +872,7 @@ label {
 		min-height: 40px;
 	}
 	.connect span,
+	.readonly span,
 	.hints,
 	.guide,
 	.map-title p {
@@ -917,6 +984,25 @@ label {
 	.toast {
 		width: max-content;
 		bottom: 145px;
+	}
+}
+@media (max-width: 380px) {
+	.nav {
+		gap: 8px;
+	}
+	.brand {
+		font-size: 18px;
+	}
+	.brand img {
+		width: 26px;
+	}
+}
+@media (max-width: 340px) {
+	.brand {
+		font-size: 16px;
+	}
+	.network i {
+		display: none;
 	}
 }
 @media (max-width: 360px) {

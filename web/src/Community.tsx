@@ -228,16 +228,32 @@ export function Community({
 			{page === "Guild"
 				? "Guilds open after deployment."
 				: page === "Profile"
-					? "Connect a wallet to identify your Lumonaut. Registration opens after deployment."
+					? wallet
+						? "Lumonaut registration opens when the game contract is live on Testnet. You can preview flights and explore the mission log now."
+						: "Connect a wallet to identify your Lumonaut. Registration opens after deployment."
 					: "Standings will appear after deployment and indexing."}
 		</div>
 	);
 	if (page === "Profile" && !chosen) {
+		if (own && wallet && !player)
+			return (
+				<>
+					<div className="row">
+						<Avatar seed={wallet} />
+						<div>
+							<small>Varial connected · Testnet</small>
+							<h3>{short(wallet)}</h3>
+						</div>
+					</div>
+					{!network && offline}
+					{start}
+				</>
+			);
 		if (!network || !player || !a)
 			return (
 				<>
 					{!network && offline}
-					{!wallet || (network && !status) ? start : !own ? wait : null}
+					{own ? start : wait}
 				</>
 			);
 		const p: Player = player.player;

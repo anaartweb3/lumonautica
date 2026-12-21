@@ -6,6 +6,8 @@ The [MVP](MVP.md) defines the game. The [README](../README.md) covers the visito
 
 ## Configuration and launch
 
+The header network selector changes the displayed map. Mainnet is an offline preview of the local atlas. The selector can read Varial's network, but the app cannot change the extension setting. Only Testnet can load a deployment or connect an account. Returning to Testnet requires a fresh wallet connection. A network change clears local state without revoking permissions on the newly selected account.
+
 Keep the public client, API and indexer on the same reviewed revision. The site uses the Testnet passphrase from the official SDK and the [SDF public RPC](https://developers.stellar.org/docs/networks). Switching to Mainnet requires a new review, explicit approval and an independent configuration and database. The runtime currently rejects any network except Testnet. Neither visitors nor API callers can provide an RPC endpoint or substitute a deployment. Testnet resets periodically. Use a fresh game after a reset and isolate the old history. Never reissue XP using an index snapshot.
 
 Use [.env.example](../.env.example) as an inventory of server variables. Supply them through a protected process environment, outside the checkout. The application does not load environment files. Never prefix credentials with VITE_. Provide the following only after deployment approval.

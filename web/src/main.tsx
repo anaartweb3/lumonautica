@@ -27,10 +27,16 @@ import {
 	xlm,
 } from "./game.ts";
 import { Community } from "./Community.tsx";
-import type { Quote } from "./wallet.ts";
+import type { NetworkName, Quote } from "./wallet.ts";
+import { NetworkPicker } from "./NetworkPicker.tsx";
 const pages = ["Galaxy", "Guild", "Leaderboard", "Profile"] as const;
 type Page =
-	(typeof pages)[number] | "Planets" | "How to play" | "Wallet" | "Planet";
+	| (typeof pages)[number]
+	| "Planets"
+	| "How to play"
+	| "Wallet"
+	| "Planet"
+	| "Switch network";
 function Sheet({
 	title,
 	back,
@@ -73,11 +79,35 @@ function Sheet({
 	);
 }
 function App() {
+	const [mode, setMode] = useState<NetworkName>("Testnet");
+	const [paused, pause] = useState(false);
+	// Remount to keep all player data, dialogs and pending actions network-local.
+	return (
+		<Game
+			key={mode}
+			mode={mode}
+			setMode={setMode}
+			paused={paused}
+			pause={pause}
+		/>
+	);
+}
+function Game({
+	mode,
+	setMode,
+	paused,
+	pause,
+}: {
+	mode: NetworkName;
+	setMode: (mode: NetworkName) => void;
+	paused: boolean;
+	pause: (paused: boolean) => void;
+}) {
+	const readOnly = mode === "Mainnet";
 	const [preview, setPreview] = useState<number | null>(null);
 	const [reduced, reduce] = useState(
 		() => matchMedia("(prefers-reduced-motion: reduce)").matches,
 	);
-	const [paused, pause] = useState(false);
 	const moving = !reduced && !paused;
 	useEffect(() => {
 		const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -116,7 +146,7 @@ function App() {
 		show("Planet");
 		say("");
 	}
-	function logout() {
+	function clearSession() {
 		setPreview(null);
 		session.current++;
 		latest.current++;
@@ -125,14 +155,28 @@ function App() {
 		setQuote(null);
 		wait(false);
 		inspect("");
+		if (network?.contacts)
+			void fetch("/api/logout", {
+				method: "POST",
+				headers: { "X-Game": "1" },
+			}).catch(() => {});
+	}
+	function logout() {
+		clearSession();
 		show("Galaxy");
 		void import("./wallet.ts").then((w) => w.disconnect()).catch(() => {});
-		void fetch("/api/logout", {
-			method: "POST",
-			headers: { "X-Game": "1" },
-		}).catch(() => {});
+	}
+	function switchNetwork(target: NetworkName) {
+		if (target !== mode) {
+			clearSession();
+			setMode(target);
+		} else {
+			navigate("Galaxy");
+			say(`Varial confirmed ${mode}.`);
+		}
 	}
 	async function refresh(address: string, initial = false) {
+		if (readOnly) return;
 		const version = ++latest.current,
 			token = session.current;
 		try {
@@ -182,9 +226,13 @@ function App() {
 		}
 	}
 	const initialLoad = useEffectEvent(() => refresh("", true));
-	const changed = useEffectEvent(() => {
-		logout();
-		say("Wallet or network changed. Connect again on Testnet.");
+	const changed = useEffectEvent((reason: unknown) => {
+		// Varial's disconnect() acts on the newly selected account/network.
+		// Invalidate the old local session without revoking a different grant.
+		clearSession();
+		if (page === "Switch network") return;
+		show("Galaxy");
+		say(`Wallet disconnected. ${friendly(reason)}`);
 	});
 	useEffect(() => {
 		void initialLoad();
@@ -215,8 +263,8 @@ function App() {
 			if (document.hidden) return;
 			try {
 				await (await import("./wallet.ts")).assertWallet(wallet);
-			} catch {
-				if (token === session.current) changed();
+			} catch (reason) {
+				if (token === session.current) changed(reason);
 			}
 		};
 		const timer = setInterval(check, 3000);
@@ -227,7 +275,7 @@ function App() {
 		};
 	}, [wallet]);
 	async function perform(task: (token: number) => Promise<void>) {
-		if (busy) return;
+		if (busy || readOnly) return;
 		const token = session.current;
 		wait(true);
 		say("");
@@ -283,29 +331,39 @@ function App() {
 		});
 	}
 	const energy = status?.player.energy ?? 100;
-	const playable = !!network && online && !busy;
+	const playable = !readOnly && !!network && online && !busy;
 	const viewProfile = (a: string) => {
 		inspect(a);
 		show("Profile");
 	};
-	const start = (
+	const start = readOnly ? (
+		<button type="button" onClick={() => navigate("Switch network")}>
+			Switch network <Icon name="chevron" />
+		</button>
+	) : (
 		<button
 			type="button"
 			className="primary"
 			onClick={() => navigate("Wallet")}
 		>
-			{wallet ? "Register Lumonaut" : "Connect wallet"}
+			{!wallet
+				? "Connect wallet"
+				: network
+					? "Register Lumonaut"
+					: "View wallet"}
 			<Icon name="arrow" />
 		</button>
 	);
 	const offline = !online ? "Offline · Transactions paused" : null;
 	const pending = (
 		<div className="note">
-			{!connected
-				? "Checking Testnet…"
-				: !network
-					? "Testnet preview · Explore the map and quests. Registration opens when the contract is connected."
-					: null}
+			{readOnly
+				? "Mainnet preview · Explore the map and preview flights. Accounts, progress and transactions are disabled."
+				: !connected
+					? "Checking Testnet…"
+					: !network
+						? "Testnet preview · Explore the map and quests. Registration opens when the contract is connected."
+						: null}
 		</div>
 	);
 	return (
@@ -338,24 +396,35 @@ function App() {
 						</button>
 					))}
 				</nav>
-				<div
-					className="network"
-					title={
-						network ? "Stellar Testnet" : "Testnet preview · Mainnet disabled"
-					}
-				>
-					<i />
-					Testnet
-				</div>
 				<button
 					type="button"
-					className="primary connect"
-					aria-label={wallet ? "Wallet details" : "Connect wallet"}
-					onClick={() => navigate("Wallet")}
+					className="network"
+					data-network={mode}
+					title="Switch network"
+					aria-label={`Switch network, ${mode}`}
+					aria-haspopup="dialog"
+					disabled={busy || !!quote}
+					onClick={() => navigate("Switch network")}
 				>
-					<Icon name="wallet" />
-					<span>{wallet ? short(wallet) : "Connect wallet"}</span>
+					<i />
+					{mode}
+					<Icon name="chevron" size={14} />
 				</button>
+				{readOnly ? (
+					<div className="readonly">
+						<Icon name="lock" size={16} /> <span>Read only</span>
+					</div>
+				) : (
+					<button
+						type="button"
+						className="primary connect"
+						aria-label={wallet ? "Wallet details" : "Connect wallet"}
+						onClick={() => navigate("Wallet")}
+					>
+						<Icon name="wallet" />
+						<span>{wallet ? short(wallet) : "Connect wallet"}</span>
+					</button>
+				)}
 			</header>
 			{status && (
 				<button
@@ -382,7 +451,7 @@ function App() {
 				select={select}
 				list={() => navigate("Planets")}
 				help={() => navigate("How to play")}
-				scope={network?.contract ?? "local"}
+				scope={readOnly ? "mainnet-preview" : (network?.contract ?? "local")}
 			/>
 			{page !== "Galaxy" && (
 				<Sheet
@@ -394,6 +463,13 @@ function App() {
 					}
 				>
 					<section>
+						{page === "Switch network" && (
+							<NetworkPicker
+								active={mode}
+								connected={!!wallet}
+								onSelect={switchNetwork}
+							/>
+						)}
 						{page === "How to play" && (
 							<>
 								<h3>Discover Stellar Together.</h3>
@@ -426,19 +502,25 @@ function App() {
 								{!network && pending}
 							</>
 						)}
-						{page === "Wallet" && (
+						{page === "Wallet" && !readOnly && (
 							<>
 								{!network && pending}
-								<h3>Stellar Testnet</h3>
-								<p>
-									Mainnet is disabled. Testnet resets can erase progress. Use a
-									separate test account.
-								</p>
+								<h3>
+									{wallet
+										? "Varial connected · Stellar Testnet"
+										: "Connect on Stellar Testnet"}
+								</h3>
 								{!wallet ? (
 									<>
 										<p>
-											Connect the Varial desktop extension to access your
-											Lumonaut. Never share a secret key or recovery phrase.
+											In the Varial desktop extension, open{" "}
+											<strong>Settings → Network → Testnet</strong>. Select a
+											separate test account, then approve access to this site.
+										</p>
+										<p>
+											Connecting only shares your public address and network. No
+											XLM or signature is needed. Never share a secret key or
+											recovery phrase.
 										</p>
 										<button
 											type="button"
@@ -449,10 +531,23 @@ function App() {
 											<Icon name="wallet" />
 											Connect Varial
 										</button>
+										<button
+											type="button"
+											disabled={busy}
+											onClick={() => navigate("Switch network")}
+										>
+											Switch network <Icon name="chevron" />
+										</button>
 									</>
 								) : (
 									<>
 										<p>{wallet}</p>
+										{network && !status && (
+											<p>
+												Use a separate test account. Testnet resets can erase
+												progress.
+											</p>
+										)}
 										{network && !status && (
 											<form
 												onSubmit={(e) => {
@@ -534,6 +629,7 @@ function App() {
 							))}
 						{page === "Planet" && (
 							<PlanetSheet
+								readOnly={readOnly}
 								moving={moving}
 								preview={() => {
 									navigate("Galaxy");
@@ -555,25 +651,31 @@ function App() {
 						)}
 						{(page === "Guild" ||
 							page === "Leaderboard" ||
-							page === "Profile") && (
-							<Community
-								key={page + viewUser}
-								{...{
-									page,
-									viewUser,
-									viewProfile,
-									atlas,
-									status,
-									wallet,
-									network,
-									act,
-									playable,
-									say,
-									start,
-								}}
-							/>
-						)}
-						{network && (
+							page === "Profile") &&
+							(readOnly ? (
+								<>
+									{pending}
+									{start}
+								</>
+							) : (
+								<Community
+									key={page + viewUser}
+									{...{
+										page,
+										viewUser,
+										viewProfile,
+										atlas,
+										status,
+										wallet,
+										network,
+										act,
+										playable,
+										say,
+										start,
+									}}
+								/>
+							))}
+						{network && page !== "Switch network" && (
 							<button
 								type="button"
 								disabled={busy}

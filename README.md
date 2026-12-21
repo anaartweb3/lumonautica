@@ -20,6 +20,16 @@ npm run api
 
 Open [the local game](http://127.0.0.1:3100). For hot reload, run `npm run dev` in another terminal. Keep both servers on loopback. Fastify serves the built application. Vite is a development tool only.
 
+### Switching networks and connecting Varial
+
+Select the network button in the header to choose **Testnet** or **Mainnet**. The checkmark shows the active map. The status underneath reports the network detected in Varial. When they differ, open the extension and choose **Settings → Network** as described in the [Varial release notes](https://varialwallet.com/changelog). Lumonautica checks for the change automatically while the prompt is open. The extension SDK has no native network-switch prompt.
+
+You can also view the other map without connecting. Changing maps clears the current game session. Mainnet is a local read-only preview with no live data, account access, signing or transactions. A reload starts on Testnet.
+
+To connect on Testnet, choose a separate test account in Varial, select **Connect wallet → Connect Varial** and approve access to the site. Connecting checks the public address and the Stellar Testnet network. It requires no funding or transaction signature.
+
+The local preview can confirm a wallet connection without a deployed contract. Registration and on-chain actions remain unavailable until a separately approved Testnet deployment is configured.
+
 ## Verify the game
 
 Install the exact Rust toolchain from `rust-toolchain.toml`, Stellar CLI 30.1.0 and Docker. Run the following in order. The ledger test starts and stops standalone Stellar and PostgreSQL on random loopback ports. Linux x86-64 container digests are pinned. The first run downloads the official images.

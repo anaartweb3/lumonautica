@@ -14,6 +14,7 @@ import { Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 
 type Props = {
+	readOnly: boolean;
 	moving: boolean;
 	preview: () => void;
 	p: Planet;
@@ -28,6 +29,7 @@ type Props = {
 	start: ReactNode;
 };
 export function PlanetSheet({
+	readOnly,
 	moving,
 	preview,
 	p,
@@ -52,13 +54,15 @@ export function PlanetSheet({
 				</div>
 			</div>
 			<small style={theme(p.art)}>
-				{p.id
-					? p.id === 6
-						? "Technical · Preview"
-						: p.id === 7
-							? "Diplomatic · Preview"
-							: "Preview · travel available · no DApp quests yet"
-					: "Home port · Genesis quests"}
+				{readOnly
+					? "Mainnet · Map preview only"
+					: p.id
+						? p.id === 6
+							? "Technical · Preview"
+							: p.id === 7
+								? "Diplomatic · Preview"
+								: "Preview · travel available · no DApp quests yet"
+						: "Home port · Genesis quests"}
 			</small>
 			<p>{p.description}</p>
 			{!p.active && <p>Inactive · Travel remains available.</p>}
@@ -128,7 +132,7 @@ export function PlanetSheet({
 							<article key={q.id} className="box">
 								<small>
 									G0{q.id} · {["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
-									{stage}
+									{readOnly && q.active ? "Preview" : stage}
 								</small>
 								<h3>{q.name}</h3>
 								<p>

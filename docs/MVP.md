@@ -59,7 +59,7 @@ Keep navigation to Galaxy, Guild, Leaderboard and Profile. Use plain English by 
 
 Use one game contract deployment per network from the same reviewed code. Namespace every database record, cache key, verifier, RPC configuration and session by network and deployment. Use an explicit trusted network passphrase and contract ID. Never derive them solely from untrusted client parameters. Testnet has its own currency, progression, names, guilds and leaderboard. Never transfer achievements between networks.
 
-Make mainnet unmistakable before signing. Default first-time visitors to testnet as a proposed safety choice. Switching wallet, network or deployment cancels stale prompts, clears private data, invalidates the session and reloads authoritative state. Reject a wallet/network mismatch.
+Start on Testnet. The homepage network selector displays the active map and reports Varial's network separately. On a mismatch, prompt the user to switch in Varial and verify the network passphrase again while the prompt is open. A visitor can choose a map without connecting. The Mainnet option is an explicitly read-only local preview. Live Mainnet data, account access and signing remain disabled. Switching wallet, network or deployment cancels stale prompts, clears private data, invalidates the session and reloads the appropriate map. Reject wallet/network mismatches before any game action.
 
 One Lumonaut per authenticated wallet address per deployment. Registration is atomic, requires wallet authorization and initializes Genesis, level 1, 0 XP, 100 energy, no guild and Genesis visited. Reject repeated registration. Do not request private keys, seed phrases or custody.
 
