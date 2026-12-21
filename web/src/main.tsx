@@ -372,10 +372,13 @@ function Game({
 				<button
 					type="button"
 					className="brand"
+					aria-labelledby="brand-name"
+					aria-describedby="brand-slogan"
 					onClick={() => navigate("Galaxy")}
 				>
 					<img alt="" src="/mark.svg" />
-					Lumonautica
+					<span id="brand-name">Lumonautica</span>
+					<small id="brand-slogan">Discover Stellar Together</small>
 				</button>
 				<nav>
 					{pages.map((key) => (

@@ -164,6 +164,19 @@ try {
 		const button = (name: string) =>
 			page.getByRole("button", { name, exact: true });
 		page.setDefaultTimeout(4000);
+		const slogan = button("Lumonautica").getByText(
+			"Discover Stellar Together",
+			{
+				exact: true,
+			},
+		);
+		await slogan.waitFor();
+		const position = await slogan.boundingBox();
+		assert.ok(position && position.y >= 0);
+		assert.ok(
+			position.y + position.height <=
+				(await page.locator(".nav").evaluate((el) => el.clientHeight)),
+		);
 		const network = button("Switch network, Testnet");
 		await network.click();
 		await button("Mainnet").click();
@@ -175,6 +188,7 @@ try {
 		await button("Mainnet").click();
 		await button("View Mainnet without connecting").click();
 		await button("Switch network, Mainnet").waitFor();
+		assert.deepEqual(await slogan.boundingBox(), position);
 		assert.equal(await button("Connect wallet").count(), 0);
 		await button("Profile").click();
 		await page.getByText(/Mainnet preview/).waitFor();
@@ -215,6 +229,7 @@ try {
 		await genesis.focus();
 		await page.keyboard.press("+");
 		assert.equal(await page.locator("output").textContent(), "125%");
+		assert.deepEqual(await slogan.boundingBox(), position);
 		await page.keyboard.press("Home");
 		assert.equal(await page.locator("output").textContent(), "100%");
 		await page.mouse.move(width * 0.53, height * 0.52);
@@ -260,7 +275,9 @@ try {
 		await page.screenshot({ path: `test-results/moving-${width}.png` });
 		const overlaps = await page.evaluate(() => {
 			const elements = [
-				...document.querySelectorAll(".label,.float,.map-title,.world"),
+				...document.querySelectorAll(
+					".brand,.nav nav,.network,.connect,.label,.float,.map-title,.world",
+				),
 			].filter((n) => n.getBoundingClientRect().width);
 			const result: string[] = [];
 			for (const [i, a] of elements.entries()) {
@@ -300,6 +317,7 @@ try {
 		}
 		await button("Preview flight").click();
 		await page.locator(".craft.flying").waitFor();
+		assert.deepEqual(await slogan.boundingBox(), position);
 		assert.equal(await page.locator(".lit").count(), 2);
 		const craft = page.locator(".craft");
 		const start = await craft.boundingBox();
