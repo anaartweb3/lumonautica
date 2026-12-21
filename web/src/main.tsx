@@ -11,6 +11,7 @@ import {
 } from "react";
 import { PlanetSheet } from "./PlanetSheet.tsx";
 import { Galaxy } from "./Galaxy.tsx";
+import { theme } from "./Globe.tsx";
 import { Control, Icon } from "./Art.tsx";
 import {
 	type Act,
@@ -72,6 +73,18 @@ function Sheet({
 	);
 }
 function App() {
+	const [preview, setPreview] = useState<number | null>(null);
+	const [reduced, reduce] = useState(
+		() => matchMedia("(prefers-reduced-motion: reduce)").matches,
+	);
+	const [paused, pause] = useState(false);
+	const moving = !reduced && !paused;
+	useEffect(() => {
+		const media = matchMedia("(prefers-reduced-motion: reduce)");
+		const change = () => reduce(media.matches);
+		media.addEventListener("change", change);
+		return () => media.removeEventListener("change", change);
+	}, []);
 	const [atlas, setAtlas] = useState<Atlas>(local),
 		[network, setNetwork] = useState<Network | null>(null);
 	const [page, show] = useState<Page>("Galaxy"),
@@ -90,18 +103,21 @@ function App() {
 	const current = status?.location.planet ?? 0;
 	const p = atlas.planets[planet] ?? atlas.planets[0];
 	function navigate(panel: Page) {
+		setPreview(null);
 		show(panel);
 		inspect("");
 		say("");
 		setList(false);
 	}
 	function select(id: number) {
+		setPreview(null);
 		pick(id);
 		setList(page === "Planets");
 		show("Planet");
 		say("");
 	}
 	function logout() {
+		setPreview(null);
 		session.current++;
 		latest.current++;
 		setWallet("");
@@ -356,6 +372,10 @@ function App() {
 				</button>
 			)}
 			<Galaxy
+				preview={preview}
+				endPreview={() => setPreview(null)}
+				moving={moving}
+				toggleMotion={reduced ? undefined : () => pause(!paused)}
 				atlas={atlas}
 				status={status}
 				selected={page === "Planet" ? planet : null}
@@ -387,8 +407,10 @@ function App() {
 									Only your final stop counts as a visit.
 								</p>
 								<p>
-									Opening a preview awards no XP. The three launch quests end at
-									150 XP and level 2. Network fees can apply.
+									Choose any destination and select Preview flight to see its
+									route for free. Previews spend no energy and record no visits
+									or XP. The three launch quests end at 150 XP and level 2.
+									Network fees can apply.
 								</p>
 								<p>
 									Pan with arrow keys, zoom with + or −, and press Home to
@@ -491,6 +513,7 @@ function App() {
 									key={world.id}
 									type="button"
 									className="line"
+									style={theme(world.art)}
 									onClick={() => select(world.id)}
 								>
 									<img alt="" src={`/world-${world.art}.webp`} />
@@ -511,6 +534,11 @@ function App() {
 							))}
 						{page === "Planet" && (
 							<PlanetSheet
+								moving={moving}
+								preview={() => {
+									navigate("Galaxy");
+									setPreview(p.id);
+								}}
 								{...{
 									p,
 									atlas,

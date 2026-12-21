@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 const paths = {
+	play: "M6 4v16l13-8Z",
+	pause: "M8 5v14m8-14v14",
 	Galaxy:
 		"M15 12a3 3 0 1 1-3-3c5 0 7 3 6 7s-7 7-13 3M5 19C0 13 3 5 9 4m0 0c6-3 13 2 12 9",
 	Guild: "M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM12 7l-4 5 4 4 4-4Z",
@@ -91,6 +93,7 @@ export function Ship() {
 				</linearGradient>
 			</defs>
 			<path
+				className="exhaust"
 				d="M-7 25 0 77 7 25M-23 23l4 24 4-24M15 23l4 24 4-24"
 				fill="url(#burn)"
 			/>

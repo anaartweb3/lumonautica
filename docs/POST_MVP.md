@@ -6,6 +6,8 @@ Companion to [the MVP specification](MVP.md). This is a parking lot of ideas fro
 
 ## 1. Guild achievement collection
 
+Soroban and Meridian are already visitable technical and diplomatic previews in the MVP. Specialized missions, guild diplomacy and live events on those planets remain future ideas.
+
 Start here if guilds need a shared goal. Derive a read-only collection from indexed events. Show the remaining contributions and who helped, without creating a second currency.
 
 | Example | Qualifying condition |

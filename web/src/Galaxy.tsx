@@ -6,27 +6,44 @@ import {
 	type PointerEvent as ReactPointer,
 } from "react";
 import { type Atlas, type Status, shortest } from "./game.ts";
-import { Control, Icon, Ship } from "./Art.tsx";
+import { Globe, theme } from "./Globe.tsx";
+import { Spacecraft } from "./Spacecraft.tsx";
+import { Control, Icon } from "./Art.tsx";
 const desktop = [
-	[32, 51, 150],
-	[15, 26, 93],
-	[48, 19, 108],
-	[64, 48, 120],
-	[84, 25, 82],
-	[77, 76, 88],
+	[33, 44, 153],
+	[14, 26, 101],
+	[46, 16, 110],
+	[63, 43, 125],
+	[84, 24, 98],
+	[82, 66, 96],
+	[14, 65, 106],
+	[46, 72, 114],
 ];
 const mobile = [
-	[28, 42, 90],
-	[20, 18, 55],
-	[72, 16, 63],
-	[72, 53, 69],
-	[82, 34, 48],
-	[38, 72, 54],
+	[29, 41, 88],
+	[17, 17, 57],
+	[57, 15, 64],
+	[64, 46, 66],
+	[84, 28, 52],
+	[82, 68, 50],
+	[17, 68, 62],
+	[49, 73, 62],
 ];
+
+const stars = Array.from({ length: 54 }, (_, i) => ({
+	left: `${(i * 41.42) % 100}%`,
+	top: `${(i * i * 23.93 + 12) % 100}%`,
+	animationDelay: `-${(i * 2.35) % 6}s`,
+	animationDuration: `${3 + (i % 5)}s`,
+}));
 type Point = { x: number; y: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const home = { x: 0, y: 0, z: 1 };
 type Props = {
+	preview: number | null;
+	endPreview: () => void;
+	moving: boolean;
+	toggleMotion?: () => void;
 	atlas: Atlas;
 	status: Status | null;
 	selected: number | null;
@@ -36,6 +53,10 @@ type Props = {
 	scope: string;
 };
 export function Galaxy({
+	preview,
+	endPreview,
+	moving,
+	toggleMotion,
 	atlas,
 	status,
 	selected,
@@ -47,43 +68,25 @@ export function Galaxy({
 	const area = useRef<HTMLDivElement>(null);
 	const [size, resize] = useState({ w: innerWidth, h: innerHeight - 76 });
 	const { w, h } = size;
-	const small = w < 720;
+	const small = w <= 720 && h > w;
 	const [view, setView] = useState(home);
 	const [hover, setHover] = useState<number | null>(null);
 	const [drag, dragging] = useState(false);
 	const fingers = useRef(new Map<number, Point>());
 	const moved = useRef(false);
 	const current = status?.location.planet ?? 0;
-	const previous = useRef<number | null>(null);
-	const [waypoint, moveShip] = useState<number | null>(null);
-	const paths = atlas.paths;
-	const confirmed = status?.location.planet ?? null;
 	useEffect(() => {
-		const origin = previous.current;
-		previous.current = confirmed;
-		moveShip(null);
-		if (
-			origin === null ||
-			confirmed === null ||
-			origin === confirmed ||
-			matchMedia("(prefers-reduced-motion: reduce)").matches
-		)
-			return;
-		const stops = shortest(paths, origin, confirmed).slice(1);
-		const timers = stops.map((id, i) =>
-			setTimeout(() => moveShip(id), i * 640),
-		);
-		return () => {
-			for (const t of timers) clearTimeout(t);
-		};
-	}, [confirmed, paths]);
-	const target = selected ?? hover;
+		if (preview === null) return;
+		setView(home);
+		setHover(null);
+	}, [preview]);
+	const target = preview ?? selected ?? hover;
 	const path = target === null ? [] : shortest(atlas.paths, current, target);
 	const [newIds, setNew] = useState<number[]>([]);
 	useEffect(() => {
 		const key = `observed:${scope}`;
-		const old = Number(localStorage.getItem(key) ?? 6);
-		setNew(atlas.planets.slice(Math.max(6, old)).map((p) => p.id));
+		const old = Number(localStorage.getItem(key) ?? desktop.length);
+		setNew(atlas.planets.slice(Math.max(0, old)).map((p) => p.id));
 		localStorage.setItem(key, String(atlas.planets.length));
 	}, [atlas.planets, scope]);
 	function clamp(p: typeof home) {
@@ -127,7 +130,7 @@ export function Galaxy({
 			el.removeEventListener("wheel", wheel);
 		};
 	}, []);
-	function pointer(e: ReactPointer) {
+	function pointer(e: ReactPointer<HTMLDivElement>) {
 		const map = fingers.current;
 		const q = { x: e.clientX, y: e.clientY },
 			p = map.get(e.pointerId);
@@ -136,7 +139,20 @@ export function Galaxy({
 			map.set(e.pointerId, q);
 			return;
 		}
-		if (!p) return;
+		if (!p) {
+			if (moving && e.type === "pointermove" && e.pointerType === "mouse") {
+				const rect = e.currentTarget.getBoundingClientRect();
+				e.currentTarget.style.setProperty(
+					"--sx",
+					`${((q.x - rect.left) / w - 0.5) * -34}px`,
+				);
+				e.currentTarget.style.setProperty(
+					"--sy",
+					`${((q.y - rect.top) / h - 0.5) * -28}px`,
+				);
+			}
+			return;
+		}
 		if (e.type !== "pointermove") {
 			map.delete(e.pointerId);
 			if (!map.size) dragging(false);
@@ -155,13 +171,13 @@ export function Galaxy({
 	}
 	const pts = atlas.planets.map((p, i) => {
 		const [x, y, d] = (small ? mobile : desktop)[i] ?? [
-			10 + ((i - 6) % 6) * 15,
-			65 + Math.floor((i - 6) / 6) * 13,
+			10 + ((i - desktop.length) % 6) * 15,
+			65 + Math.floor((i - desktop.length) / 6) * 13,
 			53,
 		];
 		const scale = small
 			? Math.min(1.2, w / 390, h / 680)
-			: Math.max(0.63, Math.min(1.45, w / 1350, h / 780));
+			: Math.min(1.45, Math.max(0.56, w / 1350), h / 660);
 		return {
 			x: w / 2 + (x / 100 - 0.5) * w * view.z + view.x,
 			y: h / 2 + (y / 100 - 0.5) * h * view.z + view.y,
@@ -169,7 +185,7 @@ export function Galaxy({
 			p,
 		};
 	});
-	const focus = pts[waypoint ?? current];
+
 	const active = atlas.quests.filter((q) => q.active).length;
 	const remaining = status
 		? atlas.quests.filter(
@@ -178,9 +194,10 @@ export function Galaxy({
 		: active;
 	return (
 		<main
-			className={`galaxy${drag ? " dragging" : ""}`}
+			className={`galaxy${moving ? "" : " still"}${drag ? " dragging" : ""}`}
 			aria-label="Galaxy"
 			onKeyDown={(e) => {
+				if (e.key === "Escape") endPreview();
 				if (e.key === "+" || e.key === "=") zoom(1.25);
 				if (e.key === "-") zoom(0.8);
 				if (e.key === "Home") setView(home);
@@ -215,24 +232,43 @@ export function Galaxy({
 					if (!e.currentTarget.hasPointerCapture(e.pointerId)) pointer(e);
 				}}
 			>
+				<div
+					className="stars"
+					aria-hidden="true"
+					style={{ translate: `${view.x * 0.08}px ${view.y * 0.08}px` }}
+				>
+					{stars.map((star) => (
+						<i key={star.left} style={star} />
+					))}
+					<span className="meteor" />
+					<span className="meteor second" />
+				</div>
 				<svg className="lines" width="100%" height="100%" aria-hidden="true">
 					{pts.map(({ p, x, y }, i) =>
 						pts.map((b, j) => {
 							if (i >= j || !(atlas.paths[i] & (1 << j))) return null;
-							const lit = path.some(
+							const step = path.findIndex(
 								(a, k) =>
 									(a === i && path[k + 1] === j) ||
 									(a === j && path[k + 1] === i),
 							);
 							return (
-								<g key={`${p.id}-${b.p.id}`} className={lit ? "lit" : ""}>
+								<g
+									key={`${p.id}-${b.p.id}`}
+									className={
+										step < 0 ? "" : path[step] === i ? "lit" : "lit reverse"
+									}
+									style={theme(pts[target ?? 0]?.p.art ?? 0)}
+								>
 									<line x1={x} y1={y} x2={b.x} y2={b.y} />
-									<path
-										d="M-4 0 0-4 4 0 0 4Z"
-										style={{
-											transform: `translate(${(x + b.x) / 2}px,${(y + b.y) / 2}px)`,
-										}}
-									/>
+									{!(small && i === 0 && j === 6) && (
+										<path
+											d="M-4 0 0-4 4 0 0 4Z"
+											style={{
+												transform: `translate(${(x + b.x) / 2}px,${(y + b.y) / 2}px)`,
+											}}
+										/>
+									)}
 								</g>
 							);
 						}),
@@ -266,17 +302,17 @@ export function Galaxy({
 								: "") +
 							(p.id ? ", preview" : ", quests")
 						}
-						style={{ left: x, top: y, width: d, height: d }}
+						style={{ ...theme(p.art), left: x, top: y, width: d, height: d }}
 						onClick={(e) => {
 							if (!moved.current || !e.detail) select(p.id);
 						}}
 					>
-						<img
-							className="texture"
-							src={`/world-${p.art}.webp`}
-							alt=""
-							draggable="false"
-						/>
+						<Globe art={p.art} diameter={d} moving={moving} />
+						{[0, 3, 7].includes(p.art) && (
+							<span className={`orbit moon-${p.art}`} aria-hidden="true">
+								<i />
+							</span>
+						)}
 						<span className="reticle" />
 						<span className="label">
 							{p.name}
@@ -288,8 +324,22 @@ export function Galaxy({
 									</>
 								) : !p.active ? (
 									"Inactive"
+								) : p.id === hover &&
+									path.length > 1 &&
+									selected === null &&
+									preview === null ? (
+									<>
+										{path.length - 1} {path.length === 2 ? "hop" : "hops"} ·{" "}
+										{(path.length - 1) * 5} energy
+									</>
 								) : p.id ? (
-									"Preview"
+									p.id === 6 ? (
+										"Technical"
+									) : p.id === 7 ? (
+										"Diplomatic"
+									) : (
+										"Preview"
+									)
 								) : (
 									"Home port"
 								)}
@@ -297,18 +347,13 @@ export function Galaxy({
 						</span>
 					</button>
 				))}
-				{focus && (
-					<div
-						className="craft"
-						style={{
-							left: focus.x + focus.d * 0.65,
-							top: focus.y - focus.d * 0.5,
-							width: Math.max(27, focus.d * 0.34),
-						}}
-					>
-						<Ship />
-					</div>
-				)}
+				<Spacecraft
+					points={pts}
+					paths={atlas.paths}
+					moving={moving}
+					preview={preview}
+					current={status?.location.planet ?? null}
+				/>
 			</div>
 			<div className="map-title">
 				<h1>Stellar Galaxy</h1>
@@ -316,35 +361,65 @@ export function Galaxy({
 					{atlas.planets.length} planets <b>·</b> {active} active quests
 				</p>
 			</div>
-			<button type="button" className="float destination" onClick={list}>
+			{toggleMotion && (
+				<div className="float motion">
+					<Control
+						title={moving ? "Pause motion" : "Resume motion"}
+						icon={moving ? "pause" : "play"}
+						onClick={toggleMotion}
+					/>
+				</div>
+			)}
+			<button
+				type="button"
+				className="float destination"
+				aria-label="Planet list"
+				onClick={list}
+			>
 				<Icon name="list" />
 				Planet list
 			</button>
-			<button type="button" className="float log" onClick={() => select(0)}>
-				<span className="log-icon">
-					<Icon name="flag" size={23} />
-				</span>
-				<span>
-					<small>Mission log</small>
-					<strong>
-						{remaining === 0
-							? "Exploration complete"
-							: status?.earned.length
-								? "Claim your XP"
-								: status
-									? "Genesis quests"
-									: "Begin at Genesis"}
-					</strong>
-				</span>
-				<Icon name="chevron" />
-			</button>
-			<div className="hints">
-				<span>Drag to pan</span>
-				<i />
-				Scroll to zoom
-				<i />
-				Select a planet
-			</div>
+			{preview !== null ? (
+				<div
+					className="float log flight"
+					style={theme(pts[preview]?.p.art ?? 0)}
+				>
+					<Icon name="route" size={23} />
+					<span role="status">
+						<small>Flight preview</small>
+						<strong>{path.map((i) => pts[i].p.name).join(" → ")}</strong>
+					</span>
+					<Control title="End preview" icon="close" onClick={endPreview} />
+				</div>
+			) : (
+				<button type="button" className="float log" onClick={() => select(0)}>
+					<span className="log-icon">
+						<Icon name="flag" size={23} />
+					</span>
+					<span>
+						<small>Mission log</small>
+						<strong>
+							{remaining === 0
+								? "Exploration complete"
+								: status?.earned.length
+									? "Claim your XP"
+									: status
+										? "Genesis quests"
+										: "Begin at Genesis"}
+						</strong>
+					</span>
+					<Icon name="chevron" />
+				</button>
+			)}
+			{preview === null && (
+				<div className="hints">
+					<span>Drag to pan</span>
+					<i />
+					Scroll to zoom
+					<i />
+					Select a planet
+				</div>
+			)}
 			<div className="float tools">
 				<Control
 					title="Zoom out"

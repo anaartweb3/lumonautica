@@ -11,8 +11,11 @@ import {
 	claimState,
 } from "./game.ts";
 import { Icon } from "./Art.tsx";
+import { Globe, theme } from "./Globe.tsx";
 
 type Props = {
+	moving: boolean;
+	preview: () => void;
 	p: Planet;
 	atlas: Atlas;
 	status: Status | null;
@@ -25,6 +28,8 @@ type Props = {
 	start: ReactNode;
 };
 export function PlanetSheet({
+	moving,
+	preview,
 	p,
 	atlas,
 	status,
@@ -41,12 +46,18 @@ export function PlanetSheet({
 		energy = status?.player.energy ?? 100;
 	return (
 		<>
-			<div className="hero">
-				<img alt="" src={`/world-${p.art}.webp`} />
+			<div className="hero" style={theme(p.art)}>
+				<div className="portrait">
+					<Globe art={p.art} diameter={132} moving={moving} interactive />
+				</div>
 			</div>
-			<small>
+			<small style={theme(p.art)}>
 				{p.id
-					? "Preview · travel available · no DApp quests yet"
+					? p.id === 6
+						? "Technical · Preview"
+						: p.id === 7
+							? "Diplomatic · Preview"
+							: "Preview · travel available · no DApp quests yet"
 					: "Home port · Genesis quests"}
 			</small>
 			<p>{p.description}</p>
@@ -58,7 +69,7 @@ export function PlanetSheet({
 				</a>
 			)}
 			{hops > 0 && (
-				<div className="box">
+				<div className="box itinerary" style={theme(p.art)}>
 					<h3>{route.map((i) => atlas.planets[i].name).join(" → ")}</h3>
 					<p>
 						{hops} {hops === 1 ? "hop" : "hops"} · {5 * hops} energy ·{" "}
@@ -66,6 +77,10 @@ export function PlanetSheet({
 							? `${energy - 5 * hops} remaining${status ? "" : " from full"}`
 							: "Insufficient energy"}
 					</p>
+					<button type="button" className="simulate" onClick={preview}>
+						<Icon name={moving ? "play" : "route"} /> Preview flight
+					</button>
+					<div className="meta">No energy spent or visits recorded.</div>
 					{hops > 20 && (
 						<button
 							type="button"
@@ -121,7 +136,7 @@ export function PlanetSheet({
 									{q.id === 1
 										? "Joining requires level 2. Founding is available at level 1."
 										: q.id === 3 && status
-											? `${numberOfVisits(status)} / 5 destinations.`
+											? `${Math.min(5, numberOfVisits(status))} / 5 destinations.`
 											: ""}
 								</p>
 								<div className="meta">

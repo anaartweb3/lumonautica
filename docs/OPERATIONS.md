@@ -50,12 +50,16 @@ Substitute the following function and arguments after the final double dash. Che
 | `accept_admin` | Run with the proposed successor's signer. Check the new settings and config event. Fee destination stays unchanged. |
 | `configure_quest --id 1 --expected 1 --active true --xp 50 --energy 0` | Requires the current version. Previously earned entitlements retain their full original terms. |
 | `configure_planet --p "$PLANET_JSON"` | Pass the complete record with version incremented. Preserve Genesis and the permanent ID. Deactivation permits travel. |
-| `edit_edges --edges '[10,5,10,53,8,8]' --new null` | Each row is a bit mask. Bit j connects to planet j. Updates must be symmetric, connected and free of self-loops. |
+| `edit_edges --edges '[74,5,10,181,8,8,129,72]' --new null` | Each row is a bit mask. Bit j connects to planet j. Updates must be symmetric, connected and free of self-loops. |
 | `renew --keys '[]'` | Extend instance and code if below threshold. Supply up to 16 durable keys per batch to renew other records. Anyone can pay for renewal. |
 
 ### Content changes
 
-The seed order is Genesis, Soroswap, Blend, Aquarius, XOXNO and Reflx. The Rust constructor owns the published seed. The local visitor data in `web/src/game.ts` is compared with the initialized Wasm by the standalone test. New planets append a single ID with version 1 via the same edge edit that connects them. The current bounds are 24 nodes and eight neighbors per node. Set the display name, ASCII description, active flag, reviewed art index and an empty URL until an origin is verified. For example, append planet 6 linked to Genesis with masks `[74,5,10,53,8,8,1]`. Add deliberate positions in Galaxy.tsx, review narrow screens and test the free route and maximum ledger footprint before publishing. Changes to approved HTTPS origins require code review at both ends. Reflx has no approved external URL in this build.
+The seed order is Genesis, Soroswap, Blend, Aquarius, XOXNO, Reflx, Soroban and Meridian. The Rust constructor initializes a new contract. An upgrade preserves the existing graph. The standalone test compares the local visitor data in `web/src/game.ts` with the initialized Wasm.
+
+Each `edit_edges` addition appends a single ID with version 1 and connects it atomically. For an unchanged six-world fixture, append Soroban (ID and art 6) with masks `[74,5,10,53,8,8,1]`, then Meridian (ID and art 7) with the eight masks above. Inspect the current graph first to preserve any custom routes. The bounds are 24 nodes and eight neighbors per node. Set the display name, ASCII description, active flag, reviewed art index and an empty URL until an origin is verified. Reflx, Soroban and Meridian have no approved external URLs. Changes to approved HTTPS origins require code review at both ends.
+
+For new artwork, update the offline baker in `tools/atlas.cpp`, the palette and axis in `web/src/Globe.tsx` and both layouts in `web/src/Galaxy.tsx`. Run the baker with `--planets` to retain the sky. Include the surface texture, static poster and any foreground ring layer. Check reduced motion and animated views on narrow screens and desktop. Test the free route and maximum ledger footprint before publishing.
 
 The six fixed objectives use numeric IDs 1–6. Only G01–G03 can activate. Keep G02 and G03 active with combined XP of at least 100. Their combined claim cost is capped at 70 to preserve the original free route. A different graph can require regeneration. New objective types or quests need a reviewed upgrade with bounded evaluation, availability baselines and additional tests for prerequisites, evidence, replay, claim-time costs and entitlement preservation. Never treat a preview or link as adoption. See [future integrations](POST_MVP.md).
 

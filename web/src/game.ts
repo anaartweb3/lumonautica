@@ -68,27 +68,38 @@ export const origins = [
 	"https://aqua.network",
 	"https://xoxno.com",
 	"",
+	"",
+	"",
 ];
 export const local: Atlas = {
-	paths: [10, 5, 10, 53, 8, 8],
-	planets: ["Genesis", "Soroswap", "Blend", "Aquarius", "XOXNO", "Reflx"].map(
-		(name, id) => ({
-			id,
-			name,
-			art: id,
-			url: origins[id],
-			version: 1,
-			active: true,
-			description: [
-				"Home port of the Lumonauts. Begin your first exploration here.",
-				"A volcanic world representing the Stellar swap aggregator.",
-				"A ringed giant representing the lending protocol on Stellar.",
-				"A water world representing the decentralized exchange on Stellar.",
-				"A glacial frontier representing the Stellar money market.",
-				"An uncharted world at the edge of the constellation.",
-			][id],
-		}),
-	),
+	paths: [74, 5, 10, 181, 8, 8, 129, 72],
+	planets: [
+		"Genesis",
+		"Soroswap",
+		"Blend",
+		"Aquarius",
+		"XOXNO",
+		"Reflx",
+		"Soroban",
+		"Meridian",
+	].map((name, id) => ({
+		id,
+		name,
+		art: id,
+		url: origins[id],
+		version: 1,
+		active: true,
+		description: [
+			"Home port of the Lumonauts. Begin your first exploration here.",
+			"A volcanic world representing the Stellar swap aggregator.",
+			"A ringed giant representing the lending protocol on Stellar.",
+			"A water world representing the decentralized exchange on Stellar.",
+			"A glacial frontier representing the Stellar money market.",
+			"An uncharted world at the edge of the constellation.",
+			"The technical heart of the galaxy. Engineers build and test Stellar smart contracts beneath a lattice of electric blue light.",
+			"The diplomatic hub of the galaxy. Delegates from distant worlds gather in golden cities along the equator.",
+		][id],
+	})),
 	quests: [
 		"Create or join a guild",
 		"Visit your first external planet",
@@ -153,7 +164,7 @@ export function claimState(q: Quest, s: Status | null) {
 					: s.level < rule.min_level
 						? `Requires level ${rule.min_level}`
 						: q.id === 3 && count > 0
-							? `${count} / 5 visited`
+							? `${Math.min(5, count)} / 5 visited`
 							: "Available";
 	return { stage, rule, claimed, earned };
 }

@@ -126,7 +126,7 @@ fn identity_and_graph() {
     p.version += 1;
     c.configure_planet(&p);
     assert!(
-        c.try_edit_edges(&vec![&e, 10, 5, 10, 21, 8, 0], &None)
+        c.try_edit_edges(&vec![&e, 74, 5, 10, 149, 8, 0, 129, 72], &None)
             .is_err()
     );
     c.travel(&a, &vec![&e, 0, 3, 5]);
@@ -144,6 +144,39 @@ fn identity_and_graph() {
     c.travel(&a, &vec![&e, 0, 3]);
     assert_eq!(c.player(&a).unwrap().clock, 1800);
 }
+#[test]
+fn any_five_destinations_including_soroban_and_meridian() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let a = user(&c, "Nova");
+    let worlds = c.atlas().planets;
+    assert_eq!(worlds.len(), 8);
+    for (i, name) in [(6, "Soroban"), (7, "Meridian")] {
+        let mut p = worlds.get(i).unwrap();
+        assert_eq!(p.name, s(&e, name));
+        assert!(p.active && p.art == i && p.url.is_empty());
+        p.version += 1;
+        c.configure_planet(&p);
+        p.art = 8;
+        p.version += 1;
+        assert!(c.try_configure_planet(&p).is_err());
+    }
+    c.travel(&a, &vec![&e, 0, 6, 7]);
+    assert_eq!(c.status(&a).unwrap().location.visited, 1 | (1 << 7));
+    c.claim_xp(&a, &2);
+    c.travel(&a, &vec![&e, 7, 6]);
+    c.travel(&a, &vec![&e, 6, 7]);
+    c.travel(&a, &vec![&e, 7, 3]);
+    c.travel(&a, &vec![&e, 3, 2]);
+    assert!(c.try_claim_xp(&a, &3).is_err());
+    c.travel(&a, &vec![&e, 2, 1]);
+    c.claim_xp(&a, &3);
+    let st = c.status(&a).unwrap();
+    assert_eq!((st.player.energy, st.level, st.player.xp), (65, 2, 100));
+    c.travel(&a, &vec![&e, 1, 0, 3, 4]);
+    assert!(c.try_claim_xp(&a, &3).is_err());
+}
+
 #[test]
 fn walkthroughs_and_leadership() {
     let (e, id, _, r) = setup();
@@ -391,7 +424,7 @@ fn stale_edges_network_and_guild_identity() {
         c.try_create_guild(&b, &s(&e, "COMET"), &s(&e, ""), &true, &0, &r)
             .is_err()
     );
-    c.edit_edges(&vec![&e, 8, 4, 10, 53, 8, 8], &None);
+    c.edit_edges(&vec![&e, 72, 4, 10, 181, 8, 8, 129, 72], &None);
     assert!(c.try_travel(&a, &vec![&e, 0, 1]).is_err());
     assert_eq!(c.status(&a).unwrap().player.energy, 100);
     c.configure_quest(&1, &1, &false, &1000, &99);

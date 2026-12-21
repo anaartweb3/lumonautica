@@ -14,7 +14,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 
 - Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
 - Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
-- Launch with the six-node graph and only G01–G03 enabled. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Launch with the eight-node graph and only G01–G03 enabled. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
 - Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
 ### Success criteria
@@ -28,6 +28,10 @@ Read both files before coding. The owner approved the proposed defaults below wi
 ## 2. First session and interface
 
 ### Galaxy
+
+The eight worlds have distinct palettes. Genesis has blue oceans, Soroswap violet lava, Blend green rings, Aquarius pink storm bands, XOXNO multicolored ice and Reflx copper rings. Soroban is a technical world with blue circuitry. Meridian is a diplomatic world with golden cities. Use local surface maps on rotating globes, orbiting moons, star parallax and directional highlights. Allow pausing ambient motion. Provide static views for reduced motion and manual rotation in the planet detail view.
+
+Hover or focus a world to see the route. Select **Preview flight** to follow the ship through every hop. Keep the route visibly marked as a preview. This is a local visualization with no signing, spending, visit credit or changes to the confirmed location. Show confirmed travel only after ledger confirmation.
 
 Open directly on a full-screen interactive star map. Visitors can inspect public planets, routes, quest descriptions and real standings before connecting a wallet. A read-only visitor cannot submit actions. Start registered Lumonauts at Genesis. No fog of war, procedurally changing geography, planet level locks, mandatory guild membership or guild travel approvals.
 
@@ -129,7 +133,7 @@ Creation, payment, name reservation, leadership, membership and level initializa
 
 Store a predefined graph in Soroban. A planet has a permanent ID, name, description, DApp URL where applicable, adjacent IDs, active flag, version and visual metadata or a content-addressed metadata reference. Quests reference their planet ID. Keep large artwork off-chain. Use bounded strings and bounded adjacency lists. Validate metadata and HTTPS links against approved origins before publication and again when rendering.
 
-Proposed seed map, adjustable by admin. Each line is a two-way edge. Genesis is the permanent starting node.
+The seed map is adjustable by the administrator. Each line is a two-way edge. Genesis is the permanent starting node.
 
 ```text
 Genesis  — Soroswap
@@ -138,6 +142,9 @@ Soroswap — Blend
 Blend    — Aquarius
 Aquarius — XOXNO
 Aquarius — Reflx
+Genesis  — Soroban
+Soroban  — Meridian
+Meridian — Aquarius
 ```
 
 All Lumonauts may visit every planet, including inactive or preview locations. No Lumonaut or guild level gates on travel. Deactivation suspends new qualifying quest activity only. Keep the planet, connections, visit history and existing valid claims. No hard deletion or ID reuse.
@@ -164,7 +171,7 @@ The two level-1 travel objectives and their counting rules below are a **propose
 |---|---|---|---:|---:|---:|---|
 | G01 | Create or join a guild | Easy | 1 | 50 | 0 | First successful creation or admission. Joining itself requires level 2. |
 | G02 | Visit your first external planet | Easy | 1 | 50 | 0 | First arrival at any destination other than Genesis, including previews. |
-| G03 | Visit five different planets | Easy | 1 | 50 | 0 | Five distinct non-Genesis final destinations. All five are reachable in the seed map. |
+| G03 | Visit five different planets | Easy | 1 | 50 | 0 | Any five of the seven distinct non-Genesis final destinations, including Soroban and Meridian. |
 | G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | Inactive until a genuine integration is supported. A visit never satisfies it. |
 | G05 | Complete quests on three different planets | Medium | 3 | 150 | 0 | Inactive until reachable. Requires a claimed quest on Genesis and claimed quests on two distinct other planets. |
 | G06 | Complete five medium quests | Hard | 5 | 300 | 0 | Inactive until five distinct medium quests and level 5 are reachable. |

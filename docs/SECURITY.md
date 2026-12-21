@@ -33,8 +33,32 @@ The initial review checked direct registry metadata, publisher repositories and 
 
 Cargo metadata lists 34 packages with build scripts and 32 with procedural macros including platform-specific packages. Initial inspection covered the inventory and build-script process invocations, including compiler capability probes and a Git revision lookup. This is not a full source audit of every transitive macro. Resolve in isolation, compile offline and keep signing credentials unavailable throughout build and test. Review each subsequent transitive diff, license, publisher and provenance before merging. Protect the main branch and require separate operator approval for releases. No automated publishing job exists.
 
+## RustSec review on 21 December 2026
+
+**Release blocked.** The latest stable, non-yanked [Soroban SDK 30.1.0](https://crates.io/crates/soroban-sdk/30.1.0/dependencies) requires [host 30.0.1](https://crates.io/crates/soroban-env-host/30.0.1/dependencies). The published dependency ranges exclude both fixes. Cargo's targeted dry run resolved zero updates. All pins, lockfiles and security checks remain unchanged.
+
+| Advisory and remaining risk | Why the affected version is still locked |
+| --- | --- |
+| [RUSTSEC-2026-0387](https://rustsec.org/advisories/RUSTSEC-2026-0387.html) covers timing variability in `crypto-bigint 0.5.5`. RustSec recommends 0.7.9 or later because the first patched releases, 0.7.6 through 0.7.8, were yanked. | The host requires `elliptic-curve ^0.13.5`. The locked 0.13.8 requires `crypto-bigint ^0.5`. The published 0.7.12 falls outside that range. |
+| [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) covers incorrect arithmetic in the AVX-512 backend of `curve25519-dalek 4.1.3`. The fix is in 5.1.0. | The host already uses 5.1.0 directly. The host and SDK test utilities also depend on `ed25519-dalek 2.2.0`, which requires a separate 4.x copy. Both require 2.x and cannot accept the published `ed25519-dalek 3.0.0`. |
+
+Both flagged versions appear in the native host and test dependency tree. Neither appears in the locked `wasm32v1-none` normal or build dependencies. This check covers the local contract build only. It does not establish whether native code exercises the affected paths or assess validator software. Isolate builds and tests from signing credentials and use disposable local identities. Keep the full lockfile scan mandatory.
+
+Check new official SDK and host releases independently of the exact pins. To recheck the current resolution, run the following from the repository root.
+
+```sh
+cargo update --dry-run -p soroban-env-host@30.0.1 -p elliptic-curve@0.13.8 \
+  -p ed25519-dalek@2.2.0 -p crypto-bigint@0.5.5 -p curve25519-dalek@4.1.3
+cargo tree --locked -i crypto-bigint@0.5.5
+cargo tree --locked -i curve25519-dalek@4.1.3
+cargo tree --locked --target wasm32v1-none --edges normal,build
+bash tools/security.sh
+```
+
+When a compatible release or backport becomes available, review both SDK dependency declarations, update only the necessary exact pins and inspect the lockfile diff. Verify that both advisories clear in the unfiltered audit, rerun the full suite and compare two clean locked Wasm builds. Deployment requires separate approval.
+
 ## Outstanding checks
 
-- The full RustSec scan reports [RUSTSEC-2026-0387](https://rustsec.org/advisories/RUSTSEC-2026-0387.html) for crypto-bigint 0.5.5 and [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) for curve25519-dalek 4.1.3 through soroban-env-host 30.0.1. The locked Wasm normal dependency tree excludes both. Warnings also cover chrono and paste. The current compatible host resolution retains the flagged versions. Keep the release check failing until reviewed upstream updates resolve them. Never force incompatible cryptography upgrades or suppress the findings.
-- The two independent local build directories produced identical Wasm with SHA-256 `3cf54f5b837f4784fb647c69aa4da98adb6ebc93d70ee8cebc03da4f0842669a`. Run tools/build.sh from a clean commit to generate target/release-info with the source revision, Cargo metadata, guest dependency tree, npm CycloneDX inventory and asset hashes. Keep local absolute paths in Cargo metadata private. Verify hashes on a second machine and against deployed code before approval.
+- Track the two release blockers above and the unmaintained dependency warnings for [chrono](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) and [paste](https://rustsec.org/advisories/RUSTSEC-2024-0436.html). Never force incompatible cryptography upgrades or suppress findings.
+- Two independent local builds of the eight-planet contract produced identical Wasm with SHA-256 `e2845397125aecff91f55f6fa337ab912b8af4a2e0c1a72ff43373dab88074f3`. Run tools/build.sh from a clean commit to generate target/release-info with the source revision, Cargo metadata, guest dependency tree, npm CycloneDX inventory and asset hashes. Keep local absolute paths in Cargo metadata private. Verify hashes on a second machine and against deployed code before approval.
 - Local coverage includes contract invariants, real standalone Stellar transactions, a native payment and a same-Wasm upgrade, PostgreSQL replay and session privacy. A live Varial signature, public Testnet, a different-code upgrade, expired-entry restoration on a live network, encrypted backup restoration, external accessibility review and production load testing remain unverified. WalletConnect is deferred. The client exposes no Mainnet actions. No independent audit has been performed.

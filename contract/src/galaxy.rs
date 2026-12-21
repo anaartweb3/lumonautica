@@ -19,7 +19,7 @@ pub struct Location {
     pub visited: u32,
 }
 
-const SEED: [(&str, &str, &str); 6] = [
+const SEED: [(&str, &str, &str); 8] = [
     (
         "Genesis",
         "Home port of the Lumonauts. Begin your first exploration here.",
@@ -50,6 +50,16 @@ const SEED: [(&str, &str, &str); 6] = [
         "An uncharted world at the edge of the constellation.",
         "",
     ),
+    (
+        "Soroban",
+        "The technical heart of the galaxy. Engineers build and test Stellar smart contracts beneath a lattice of electric blue light.",
+        "",
+    ),
+    (
+        "Meridian",
+        "The diplomatic hub of the galaxy. Delegates from distant worlds gather in golden cities along the equator.",
+        "",
+    ),
 ];
 pub fn init(e: &Env) {
     for (i, (name, desc, url)) in SEED.iter().enumerate() {
@@ -65,7 +75,7 @@ pub fn init(e: &Env) {
         };
         put(e, &Key::Planet(id), &p);
     }
-    put(e, &Key::Graph, &vec![e, 10u32, 5, 10, 53, 8, 8]);
+    put(e, &Key::Graph, &vec![e, 74u32, 5, 10, 181, 8, 8, 129, 72]);
 }
 pub fn graph(e: &Env) -> Vec<u32> {
     need(e, &Key::Graph)
@@ -142,7 +152,7 @@ pub fn configure(e: &Env, p: Planet, new: bool) {
     text(e, &p.description, 180);
     assert_with_error!(
         e,
-        !p.name.is_empty() && (p.id != 0 || p.active) && p.art < 6,
+        !p.name.is_empty() && (p.id != 0 || p.active) && (p.art as usize) < SEED.len(),
         Error::Config
     );
     let expected = SEED.get(p.id as usize).map(|s| s.2).unwrap_or("");

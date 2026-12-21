@@ -157,6 +157,12 @@ assert.equal(
 await run(founder, "claim_xp", 1);
 await run(founder, "travel", [0, 1]);
 await run(founder, "claim_xp", 2);
+await run(founder, "travel", [1, 0, 6]);
+await run(founder, "travel", [6, 7]);
+assert.deepEqual((await read("status", addr(founder.publicKey()))).location, {
+	planet: 7,
+	visited: 195,
+});
 await run(explorer, "travel", [0, 1]);
 await run(explorer, "claim_xp", 2);
 for (const route of [

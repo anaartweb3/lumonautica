@@ -61,6 +61,14 @@ test("pending submissions require ledger reconciliation before another attempt",
 
 test("authored map, stable shortest paths and preview-only free route", () => {
 	const { paths, planets, quests } = local;
+	assert.equal(planets.length, 8);
+	assert.deepEqual(
+		planets.slice(6).map((p) => p.name),
+		["Soroban", "Meridian"],
+	);
+	assert.deepEqual(shortest(paths, 0, 6), [0, 6]);
+	assert.deepEqual(shortest(paths, 0, 7), [0, 3, 7]);
+	assert.deepEqual(shortest(paths, 6, 7), [6, 7]);
 	for (const a of planets)
 		for (const b of planets) {
 			const route = shortest(paths, a.id, b.id);

@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+
+// Art slots are permanent, even when a planet's display name is edited.
+const worlds = [
+	["#80e5ff", -0.24, 76],
+	["#c39aff", -0.24, 65],
+	["#72f590", -0.32, 48],
+	["#ff91c8", -0.24, 56],
+	["#84ffee", -0.24, 63],
+	["#ff9b69", 0.39, 43],
+	["#66caff", 0.21, 86],
+	["#ffda80", -0.24, 71],
+] as const;
+export const theme = (art: number) =>
+	({
+		"--accent": worlds[art]?.[0] ?? "#b8a2ff",
+	}) as CSSProperties;
+
+// Match the tilted axes and fixed light in tools/atlas.cpp. Projection and
+// shading are constant for a given viewport. Only longitude changes per frame.
+function renderer(
+	canvas: HTMLCanvasElement,
+	source: HTMLImageElement,
+	art: number,
+) {
+	const context = canvas.getContext("2d");
+	const map = document.createElement("canvas");
+	// Prefilter small planets to avoid shimmering as fine details rotate.
+	const size = canvas.width;
+	const w = Math.min(source.naturalWidth, size * 2);
+	const h = w / 2;
+	map.width = w;
+	map.height = h;
+	const input = map.getContext("2d");
+	if (!context || !input || !w || !h) return;
+	input.imageSmoothingQuality = "high";
+	input.drawImage(source, 0, 0, w, h);
+	const pixels = input.getImageData(0, 0, w, h).data;
+	const frame = context.createImageData(size, size);
+	const coordinates = new Uint32Array(size * size);
+	const light = new Float32Array(size * size);
+	const [, slope, period] = worlds[art];
+	const axis = Math.hypot(1, slope);
+	for (let i = 0; i < coordinates.length; i++) {
+		const x = (2 * ((i % size) + 0.5)) / size - 1,
+			y = (2 * (Math.floor(i / size) + 0.5)) / size - 1;
+		const r2 = x * x + y * y;
+		if (r2 >= 1) continue;
+		const z = Math.sqrt(1 - r2);
+		const u = (x + y * slope) / axis,
+			v = (y - x * slope) / axis;
+		const column = Math.round(w * (0.5 + Math.atan2(u, z) / (2 * Math.PI)));
+		const row = Math.min(h - 1, Math.round(h * (0.5 + Math.asin(v) / Math.PI)));
+		coordinates[i] = row * w + column;
+		const shadow = Math.hypot(u - 0.04, (v + 0.27 * z) * 4.6);
+		const ring =
+			(art === 2 || art === 5) && v < 0 && shadow > 1.18 && shadow < 1.9;
+		const sun = Math.max(0, 0.13 - 0.68 * x - 0.55 * y + 0.43 * z);
+		light[i] = 0.09 + Math.min(1, sun) ** 0.66 * (ring ? 0.495 : 0.99);
+		// Leave the illuminated atmospheric rim of the poster visible.
+		frame.data[i * 4 + 3] = 255 * Math.min(1, z * z * 9);
+	}
+	const out = frame.data;
+	return (time: number) => {
+		const shift = w + (time * w) / (period * 1000),
+			offset = Math.floor(shift) % w,
+			frac = shift % 1;
+		for (let i = 0; i < coordinates.length; i++) {
+			const k = light[i];
+			if (!k) continue;
+			const pos = coordinates[i],
+				col = ((pos % w) + offset) % w;
+			const a = (pos - (pos % w) + col) * 4,
+				b = col === w - 1 ? a + 4 - w * 4 : a + 4;
+			for (let j = 0; j < 3; j++)
+				out[i * 4 + j] =
+					(pixels[a + j] * (1 - frac) + pixels[b + j] * frac) * k +
+					(j === 2 ? 16 : 4);
+		}
+		context.putImageData(frame, 0, 0);
+	};
+}
+
+export function Globe({
+	art,
+	diameter,
+	moving,
+	interactive = false,
+}: {
+	art: number;
+	diameter: number;
+	moving: boolean;
+	interactive?: boolean;
+}) {
+	const canvas = useRef<HTMLCanvasElement>(null);
+	const angle = useRef(0);
+	const turn = useRef(0);
+	const repaint = useRef<(() => void) | null>(null);
+	const [turned, setTurned] = useState(false);
+	const live = moving || turned;
+	// Bound work even when zoomed, and avoid reprojecting on every wheel tick.
+	const size = diameter > 145 ? 288 : diameter > 78 ? 192 : 128;
+	useEffect(() => {
+		const node = canvas.current;
+		if (!live || !node || !worlds[art]) return;
+		node.width = size;
+		node.height = size;
+		let disposed = false,
+			visible = false,
+			handle = 0,
+			last = 0;
+		const image = new Image();
+		let draw: ReturnType<typeof renderer>;
+		function paint() {
+			draw?.(angle.current + turn.current);
+		}
+		function tick(now: number) {
+			if (!last || now - last >= 48) {
+				if (last) angle.current += Math.min(100, now - last);
+				last = now;
+				paint();
+			}
+			handle = requestAnimationFrame(tick);
+		}
+		function update() {
+			cancelAnimationFrame(handle);
+			last = 0;
+			if (visible && draw && moving && !document.hidden)
+				handle = requestAnimationFrame(tick);
+		}
+		const observer = new IntersectionObserver(([entry]) => {
+			visible = entry.isIntersecting;
+			update();
+		});
+		observer.observe(node);
+		document.addEventListener("visibilitychange", update);
+		image.src = `/surface-${art}.webp`;
+		void image
+			.decode()
+			.then(() => {
+				if (disposed) return;
+				draw = renderer(node, image, art);
+				repaint.current = paint;
+				paint();
+				update();
+			})
+			.catch(() => {
+				/* The static poster is always available. */
+			});
+		return () => {
+			disposed = true;
+			repaint.current = null;
+			cancelAnimationFrame(handle);
+			observer.disconnect();
+			document.removeEventListener("visibilitychange", update);
+		};
+	}, [art, live, moving, size]);
+	return (
+		<>
+			<span className="globe" aria-hidden="true">
+				<img
+					className="texture"
+					src={`/world-${art}.webp`}
+					alt=""
+					draggable="false"
+				/>
+				{live && (
+					<>
+						<canvas ref={canvas} />
+						{(art === 2 || art === 5) && (
+							<img
+								className="texture rings"
+								src={`/rings-${art}.webp`}
+								alt=""
+								draggable="false"
+							/>
+						)}
+					</>
+				)}
+			</span>
+			{interactive && (
+				<label className="rotation">
+					<input
+						aria-label="Rotate planet"
+						type="range"
+						min={-180}
+						max={180}
+						defaultValue={0}
+						step={2}
+						onChange={(event) => {
+							turn.current =
+								(event.currentTarget.valueAsNumber / 360) *
+								worlds[art][2] *
+								1000;
+							setTurned(true);
+							repaint.current?.();
+						}}
+					/>
+					<span>↔ Drag to rotate</span>
+				</label>
+			)}
+		</>
+	);
+}

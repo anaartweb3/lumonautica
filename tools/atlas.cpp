@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <vector>
 #include <random>
+#include <string>
 extern "C" size_t WebPEncodeRGBA(const uint8_t*,int,int,int,float,uint8_t**);
 extern "C" void WebPFree(void*);
 using namespace std;
@@ -51,60 +52,96 @@ struct Canvas{
   fwrite(webp,1,len,f);fclose(f);WebPFree(webp);
  }
 };
+// The same seamless longitude maps feed the live globe and the static poster.
+constexpr double pi=3.141592653589793;
+constexpr int width=1024, height=512;
+const C tint[]={
+ {50,193,255},{174,94,255},{65,255,140},{255,78,173},
+ {111,232,255},{255,101,46},{33,165,255},{255,201,87}
+};
+C terrain(int id,double u,double v){
+ double m=fbm(3*u+50*id,3*v);
+ double n=fbm(5*u+3*m,5*v+15*id+1.4*m,8,.61);
+ double f=fbm(u*24,v*24,6,.64),grain=noise(u*145,v*145);
+ double storm=fbm(u*2+1.9*m,v*6+1.4*n,8,.57);
+ if(id==0||id==7){
+  double land=fbm(3*u+1.8*n+42*id,3*v+1.4*m,8,.63)+.1*f;
+  double cloud=fbm(u*4+2*storm,v*6+1.1*m,8,.6)+.14*f;
+  C sea=mix({5,40,111},{21,206,227},.18+land*1.8+.38*n);
+  C ground=mix({11,88,85},{164,213,144},.45+land*.6+f*.9);
+  if(id==7){
+   sea=mix({65,27,42},{239,140,26},.39+land*1.55+.45*n);
+   ground=mix({179,88,10},{255,243,173},.6+f*.75+land*.8);
+   if(abs(v+.1*storm)<.09&&grain>.3)ground={255,255,210};
+  }
+  C col=mix(sea,ground,smooth((land-.075)*38));
+  return mix(col,id==7?C{255,249,199}:C{234,249,255},smooth((cloud-.04)*2.1)*.92);
+ }
+ if(id==1){
+  double rock=fbm(u*4+m*2,v*4+n*2,8,.63);
+  double lava=sat(1.45-abs(rock+.28*n)*21)*sat(.65+storm*2);
+  C col=mix({32,6,95},{169,72,255},.5+rock+.55*f+grain*.25);
+  return mix(col,{217,158,255},sat(.5+2*n)*sat(.5+f))+C{178,103,238}*lava;
+ }
+ if(id==4){
+  // Mineral strata fold from coral to ice blue through a broad opal belt.
+  double t=.5+.46*sin(4*u-3*v+1.5*m+.9*n+.28*f);
+  C col=t<.5?mix({255,61,125},{255,193,50},2*t):mix({60,250,231},{111,53,255},2*t-1);
+  col=mix(col,{255,245,249},smooth((.17-abs(t-.46))*5));
+  return col*(.85+.22*f+.11*grain);
+ }
+ if(id==6){
+  // Metallic plates and luminous printed traces following the meridians.
+  double x=(u+pi)*16/pi,y=(v+pi/2)*16/pi;
+  double a=abs(x-round(x)),b=abs(y-round(y));
+  double plate=noise(floor(x)+15,floor(y)+25);
+  double gap=min(a,b);
+  double track=min(abs(a-.085),abs(b-.085));
+  double node=hypot(a,b);
+  double power=.54+.42*sin(floor(x)*7+floor(y));
+  C metal=mix({3,13,51},{21,95,205},.55+.41*plate+.2*f+.15*n);
+  return metal*(gap<.052?.28:1)+C{57,219,255}*
+    (power*exp(-track*46)+sat(1-node*14)+.56*exp(-gap*14));
+ }
+ double s=v+.065*storm+.026*n;
+ double b=fbm(1.7*u+storm,s*19+20*id,6,.6)+.28*noise(u*3,s*145);
+ double t=.46+b*.54+storm*.67+n*.27+.15*f;
+ C col=mix({5,65,41},{90,247,116},t);
+ if(id==3)col=mix({115,0,80},{255,89,172},t);
+ if(id==5)col=mix({103,11,14},{255,112,34},t);
+ return mix(col,{254,246,232},smooth((t-.53)*2.1)*.83);
+}
 void planet(int id){
- // Unit spheres under a cold key light. Distorted coordinates follow the limb.
+ char path[80];
+ Canvas map(width,height);
+ for(int j=0;j<height;++j)for(int i=0;i<width;++i){
+  double u=(i-width*.5)*2*pi/width,v=(j-height*.5)*pi/height;
+  C c=terrain(id,u,v);
+  if(u>2.3)c=mix(c,terrain(id,u-2*pi,v),smooth((u-2.3)/(pi-2.3)));
+  map.pixel(i,j,c);
+ }
+ snprintf(path,sizeof path,"web/public/surface-%d.webp",id);map.save(path);
  bool ringed=id==2||id==5;
  double radius=300,extent=ringed?2.16:1.32;
  int w=int(2*radius*extent),h=792;
- Canvas img(w,h);
- C tint[]={ {50,193,255},{255,106,38},{208,151,255},{48,146,255},{120,255,231},{255,132,180} };
+ Canvas img(w,h),front(w,h);
+ double slope=id==2?-.32:id==5?.39:id==6?.21:-.24;
  for(int j=0;j<h;++j)for(int i=0;i<w;++i){
   double x=(i-w*.5)/radius,y=(j-h*.5)/radius,r=hypot(x,y);
   double z=sqrt(max(0.,1-r*r));
   double l=-.68*x-.55*y+.43*z;
-  double u=x/(.78+z)*1.8,v=y/(.78+z)*1.8;
   double glow=exp(-max(0.,r-1)*23);
   C col=tint[id];double alpha=glow*(.21+.68*sat(l+.2));
-  double slope=id==2?-.32:.39;
   double rx=(x+y*slope)/sqrt(1+slope*slope), ry=(y-x*slope)/sqrt(1+slope*slope);
   double rr=hypot(rx,ry*(id==2?4.6:6.5));
   if(r<=1){
-   double m=fbm(3*u+50*id,3*v);
-   double n=fbm(5*u+3*m,5*v+15*id+1.4*m,8,.61);
-   double f=fbm(u*24,v*24,6,.64),grain=noise(u*250,v*250);
-   double band=v+.29*u;
-   double storm=fbm(u*2+1.9*m,band*6+1.4*n,8,.57);
-   double lava=0;
-   if(id==0||id==4){
-    double land=fbm(3*u+1.8*n+42*id,3*v+1.4*m,8,.63)+.1*f;
-    double cloud=fbm(u*4+2*storm,v*6+1.1*m,8,.6)+.14*f;
-    C sea=mix({5,40,111},{21,206,227},.18+land*1.8+.38*n);
-    C ground=mix({11,88,85},{164,213,144},.45+land*.6+f*.9);
-    col=mix(sea,ground,smooth((land-.075)*38));
-    if(id==4){
-      col=mix({3,54,74},{143,255,224},.35+land+f*.53);
-      col=mix(col,{232,255,253},sat(land*1.6+.5*grain+.19));
-      col=col*(1-.64*exp(-abs(land+n*.17)*52));
-    }
-    col=mix(col,{234,249,255},smooth((cloud-.04)*2.1)*.92);
-    if(id==0&&land>.08&&land<.25&&noise(u*110,v*110)>.65)lava=.8;
-   }else if(id==1){
-    double rock=fbm(u*4+m*2,v*4+n*2,8,.63);
-    lava=sat(1.45-abs(rock+.28*n)*21)*sat(.65+storm*2);
-    col=mix({67,22,25},{255,136,54},.5+rock+.55*f+grain*.25);
-    col=mix(col,{255,214,129},sat(.5+2*n)*sat(.5+f));
-   }else{
-    double s=band+.065*storm+.026*n;
-    double b=fbm(1.7*u+storm,s*19+20*id,6,.6)+.28*noise(u*3,s*145);
-    double t=.46+b*.54+storm*.67+n*.27+.15*f;
-    if(id==2)col=mix({71,27,128},{240,156,246},t);
-    if(id==3)col=mix({10,32,144},{47,209,255},t);
-    if(id==5)col=mix({112,17,68},{255,122,134},t);
-    col=mix(col,{254,246,255},smooth((t-.53)*2.1)*.87);
-   }
+   int px=width/2+round(atan2(rx,z)*width/(2*pi));
+   int py=clamp(int(height/2+round(asin(clamp(ry,-1.,1.))*height/pi)),0,height-1);
+   const auto *c=&map.data[(py*width+px)*4];
    double sun=pow(sat(l+.13),.66);
-   if(ringed&&ry<0&&hypot(rx-.04,(ry+.27*z)*4.6)>1.18&&hypot(rx-.04,(ry+.27*z)*4.6)<1.9)sun*=.5;
-   col=col*(.065+.99*sun)+C{3,5,16} + C{255,142,40}*lava;
+   double shadow=hypot(rx-.04,(ry+.27*z)*4.6);
+   if(ringed&&ry<0&&shadow>1.18&&shadow<1.9)sun*=.5;
+   col=C{double(c[0]),double(c[1]),double(c[2])}*(.09+.99*sun)+C{3,5,16};
    col=col+tint[id]*(pow(1-z,2.4)*(.55+sat(l)*1.6))+C{159,212,255}*(pow(1-z,7)*sat(l+.3));
    alpha=1;
   }
@@ -114,17 +151,20 @@ void planet(int id){
    if(id==5)a*=.68;
    C rings=mix(tint[id],{255,245,233},.6+.35*noise(rr*33,3));
    if(rx>0&&ry<-.065&&ry>-.29)rings=rings*.44;
+   if(r<=1)front.pixel(i,j,rings,a);
    col=mix(col,rings,a/(a+alpha*(1-a)));alpha=a+alpha*(1-a);
   }
   img.pixel(i,j,col,alpha);
  }
- char path[80];snprintf(path,sizeof path,"web/public/world-%d.webp",id);img.save(path);
+ snprintf(path,sizeof path,"web/public/world-%d.webp",id);img.save(path);
+ if(ringed){snprintf(path,sizeof path,"web/public/rings-%d.webp",id);front.save(path);}
 }
-int main(){
+int main(int argc,char** argv){
  mt19937 rng(90423);
  auto rand01=[&](){return double(rng())/rng.max();};
  for(auto& row:grid)for(double& x:row)x=rand01()*2-1;
- for(int i=0;i<6;++i)planet(i);
+ for(int i=0;i<8;++i)planet(i);
+ if(argc==2 && string(argv[1])=="--planets")return 0;
  int w=2560,h=1600;Canvas sky(w,h);
  for(int j=0;j<h;++j)for(int i=0;i<w;++i){
   double u=double(i)/w,v=double(j)/h;

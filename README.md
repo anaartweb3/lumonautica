@@ -6,7 +6,9 @@ Lumonautica is a multiplayer exploration game built around the Stellar ecosystem
 
 ## Explore locally
 
-The default experience opens the Celestial Atlas in visitor mode. Select Genesis for the mission log or choose Reflx to see a two-hop journey through Aquarius. Pan by dragging or using the arrows, zoom with the wheel or + and −, and press Home to recenter. Planet list offers an alternative to the map.
+The Celestial Atlas opens in visitor mode. Select Genesis for the mission log or open Meridian and choose **Preview flight** to fly via Aquarius. Preview flights cost nothing and record no visits. Drag a globe in its detail view to rotate it, or focus the rotation control and use the arrow keys. The pause button stops motion. The map also respects the system reduced-motion setting.
+
+Pan by dragging or using the arrows, zoom with the wheel or + and −, and press Home to recenter. Planet list offers an alternative to the map.
 
 Use Linux or WSL with Node 24.24.0 and npm 11.21.3. No account, external service, payment or secret is needed for the preview.
 
@@ -39,6 +41,6 @@ The first command runs contract tests, creates a locked Wasm, installs the web d
 3. The second Lumonaut registers, visits Soroswap, claims G02, then visits Blend, Aquarius, XOXNO and Reflx. The final trip crosses Aquarius. Five distinct arrivals and six hops leave 70 energy before regeneration. Claiming G03 reaches level 2.
 4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. The test verifies the recipient balance, duplicate rejection, ownership transfer, same-code upgrade, events and indexed totals.
 
-The five DApps are previews. Only the game verifies exploration. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+All five DApps, technical Soroban and diplomatic Meridian are previews. G03 accepts any five distinct arrivals beyond Genesis. Only the game verifies exploration. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)
