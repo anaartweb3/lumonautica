@@ -6,7 +6,8 @@ import {
 	type Status,
 	type Guild,
 	type Player,
-	friendly,
+	problem,
+	type Feedback,
 	roles,
 	short,
 	threshold,
@@ -14,6 +15,7 @@ import {
 	notice,
 } from "./game.ts";
 import { Avatar, Icon } from "./Art.tsx";
+import { ErrorAlert } from "./Feedback.tsx";
 type Props = {
 	page: string;
 	viewUser: string;
@@ -24,7 +26,7 @@ type Props = {
 	network: Network | null;
 	act: Act;
 	playable: boolean;
-	say: (text: string) => void;
+	say: (message: Feedback) => void;
 	start: ReactNode;
 };
 type Row = {
@@ -83,7 +85,7 @@ function Contacts({
 			await (await import("./wallet.ts")).authenticate(viewer, request);
 			load(await request("contacts/read", { wallet: a }));
 		} catch (e) {
-			say(friendly(e));
+			say(problem(e, "Couldn’t load contact details"));
 		}
 	};
 	if (!contact)
@@ -115,7 +117,7 @@ function Contacts({
 					load(null);
 					say("Contact settings saved.");
 				} catch (e) {
-					say(friendly(e));
+					say(problem(e, "Couldn’t save contact details"));
 				}
 			}}
 		>
@@ -218,7 +220,12 @@ export function Community({
 		load(null);
 	}
 	const wait = failure ? (
-		<p>Live records are unavailable. Refresh to try again.</p>
+		<ErrorAlert
+			problem={{
+				title: "Live records unavailable",
+				detail: "Select Refresh from Testnet to try again.",
+			}}
+		/>
 	) : (
 		<p>Reading Testnet…</p>
 	);
@@ -315,7 +322,12 @@ export function Community({
 					</button>
 				))}
 				{failure ? (
-					<p>History incomplete.</p>
+					<ErrorAlert
+						problem={{
+							title: "History incomplete",
+							detail: "Refresh from Testnet to reload recent activity.",
+						}}
+					/>
 				) : (
 					<p>Only indexed events are shown.</p>
 				)}

@@ -219,7 +219,7 @@ export type Act = (method: Action, ...args: Arg[]) => void;
 export const errors = [
 	"",
 	"Choose a valid, unreserved name.",
-	"That name is taken.",
+	"That name is taken. Choose a different name. Changing capitalization won’t make it unique.",
 	"This wallet is registered.",
 	"Record unavailable.",
 	"Wait for more energy.",
@@ -240,15 +240,33 @@ export const errors = [
 	"Network mismatch.",
 	"Invalid input.",
 ];
+export type Problem = { title: string; detail: string; code?: string };
+export type Feedback = string | Problem;
+class GameNotice extends Error {
+	readonly title?: string;
+	readonly code?: string;
+	constructor(text: string, title?: string, code?: string) {
+		super(text);
+		this.name = "Notice";
+		this.title = title;
+		this.code = code;
+	}
+}
 export function friendly(reason: unknown) {
 	const m = String(reason).match(/Contract, #(\d+)/);
 	if (m) return errors[Number(m[1])] ?? "Contract rejected the action.";
-	return reason instanceof Error && reason.name === "Notice"
+	return reason instanceof GameNotice
 		? reason.message
 		: "Request failed. Check your connection and refresh.";
 }
-export function notice(text: string): never {
-	const err = new Error(text);
-	err.name = "Notice";
-	throw err;
+export function problem(reason: unknown, fallback: string): Problem {
+	const known = reason instanceof GameNotice ? reason : undefined;
+	return {
+		title: known?.title ?? fallback,
+		detail: friendly(reason),
+		code: known?.code,
+	};
+}
+export function notice(text: string, title?: string, code?: string): never {
+	throw new GameNotice(text, title, code);
 }

@@ -95,7 +95,10 @@ test("pending submissions require ledger reconciliation before another attempt",
 	assert.equal(store.size, 0);
 	pending();
 	status = "FAILED";
-	await assert.rejects(reconcile(n, account), /failed/);
+	await assert.rejects(reconcile(n, account), {
+		title: "Transaction failed on Testnet",
+		message: /no reason/,
+	});
 	pending();
 	status = "SUCCESS";
 	assert.equal(await reconcile(n, account), true);

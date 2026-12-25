@@ -1,7 +1,60 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Networks, StrKey } from "@stellar/stellar-sdk";
-import { connect, walletNetwork } from "../web/src/wallet.ts";
+import { Networks, StrKey, xdr } from "@stellar/stellar-sdk";
+import { connect, explainRejection, walletNetwork } from "../web/src/wallet.ts";
+import { problem } from "../web/src/game.ts";
+
+test("Testnet rejections include actionable, safe transaction or operation codes", () => {
+	function rejection(result?: xdr.TransactionResultResult) {
+		const errorResult =
+			result &&
+			new xdr.TransactionResult({
+				feeCharged: 0n,
+				result,
+				ext: xdr.TransactionResultExt.v0(),
+			});
+		try {
+			explainRejection({ status: "ERROR", errorResult });
+		} catch (err) {
+			return problem(err, "fallback");
+		}
+	}
+	const tx = xdr.TransactionResultResult;
+	for (const [result, hint] of [
+		[tx.txTooLate(), /expired/],
+		[tx.txBadSeq(), /Refresh from Testnet/],
+		[tx.txBadAuth(), /Varial/],
+		[tx.txInsufficientBalance(), /balance/],
+		[tx.txInsufficientFee(), /fee/],
+		[tx.txNoAccount(), /funding/],
+		[tx.txSorobanInvalid(), /estimate/],
+	] as const) {
+		const failure = rejection(result);
+		assert.equal(failure.title, "Testnet rejected the transaction");
+		assert.equal(failure.code, result.type);
+		assert.match(failure.detail, hint);
+	}
+	const inner =
+		xdr.InvokeHostFunctionResult.invokeHostFunctionInsufficientRefundableFee();
+	const op = xdr.OperationResult.opInner(
+		xdr.OperationResultTr.invokeHostFunction(inner),
+	);
+	assert.equal(rejection(tx.txFailed([op])).code, inner.type);
+	assert.match(rejection().detail, /no reason/);
+	assert.throws(
+		() => explainRejection({ status: "TRY_AGAIN_LATER" }),
+		(err) => {
+			const failure = problem(err, "fallback");
+			assert.equal(failure.code, "TRY_AGAIN_LATER");
+			assert.match(failure.detail, /Wait/);
+			return true;
+		},
+	);
+	assert.doesNotMatch(
+		problem(Error("private diagnostic"), "Error").detail,
+		/private diagnostic/,
+	);
+});
 
 const address = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(1));
 const testnet = { network: "TESTNET", networkPassphrase: Networks.TESTNET };

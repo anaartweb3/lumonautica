@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { NetworkName, WalletNetwork } from "./wallet.ts";
 import { Icon } from "./Art.tsx";
+import { ErrorAlert } from "./Feedback.tsx";
 
 type Props = {
 	active: NetworkName;
@@ -123,10 +124,16 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 					)}
 				</>
 			)}
-			<div className="note network-report" role="status">
-				<Icon name="wallet" />
-				{reported ? messages[reported] : "Checking Varial…"}
-			</div>
+			{reported === "Missing" || reported === "Unavailable" ? (
+				<ErrorAlert
+					problem={{ title: "Wallet unavailable", detail: messages[reported] }}
+				/>
+			) : (
+				<div className="note network-report" role="status">
+					<Icon name="wallet" />
+					{reported ? messages[reported] : "Checking Varial…"}
+				</div>
+			)}
 			{target && (
 				<>
 					<div className="row">

@@ -241,8 +241,9 @@ try {
 		await page.getByText("Visit five different planets").waitFor();
 		await page.keyboard.press("Escape");
 		await page.context().setOffline(true);
-		await page.getByText("Offline · Transactions paused").waitFor();
+		await page.getByRole("alert").getByText("You’re offline").waitFor();
 		await page.context().setOffline(false);
+		await page.getByRole("alert").waitFor({ state: "hidden" });
 		for (const name of ["Guild", "Leaderboard", "Profile", "Connect wallet"]) {
 			await button(name).first().click();
 			if (name === "Connect wallet") {
@@ -253,7 +254,7 @@ try {
 			}
 			await page.keyboard.press("Escape");
 		}
-		await button("Dismiss").click();
+		await button("Dismiss error").click();
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await page.mouse.move(1, 1);
 		await page.waitForFunction(
@@ -480,7 +481,8 @@ try {
 	);
 	await name.fill("Moon_42");
 	await register.click();
-	await page.getByText("That name is taken.").waitFor();
+	const alert = page.getByRole("alert");
+	await alert.getByText(/That name is taken/).waitFor();
 	assert.equal(
 		await page.locator("body").getAttribute("data-registration"),
 		"Moon_42",
@@ -488,6 +490,57 @@ try {
 	assert.deepEqual(failures, []);
 	console.log(
 		"Passed registration feedback, correction and contract rejection",
+	);
+	await click("Dismiss error");
+	assert.equal(await alert.count(), 0);
+	assert.equal(await name.inputValue(), "Moon_42");
+	await name.fill("FirstLumonaut");
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[667, 375],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await register.click();
+		await page.getByRole("timer").waitFor();
+		await click("Confirm in Varial");
+		await alert.getByText("Testnet rejected the transaction").waitFor();
+		assert.match(await alert.innerText(), /Refresh from Testnet/);
+		assert.match(await alert.innerText(), /Error code · txBadSeq/);
+		assert.equal(await name.inputValue(), "FirstLumonaut");
+		const refresh = await page
+			.getByRole("button", { name: "Refresh from Testnet" })
+			.boundingBox();
+		const header = await page.locator("dialog header").boundingBox();
+		const box = await alert.boundingBox();
+		assert.ok(
+			box &&
+				refresh &&
+				header &&
+				header.y + header.height <= refresh.y &&
+				refresh.y + refresh.height <= box.y &&
+				box.x >= 0 &&
+				box.x + box.width <= width &&
+				box.y + box.height <= height,
+		);
+		await page.screenshot({ path: `test-results/testnet-error-${width}.png` });
+		await click("Dismiss error");
+	}
+	await page.clock.install();
+	await register.click();
+	await page.getByRole("timer").waitFor();
+	await page.clock.fastForward(91_000);
+	await alert.getByText("Quote expired").waitFor();
+	assert.equal(
+		await page.getByRole("button", { name: "Confirm in Varial" }).count(),
+		0,
+	);
+	await click("Get new estimate");
+	await page.getByRole("timer").waitFor();
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed dismissible transaction alerts, quote expiry and fresh review",
 	);
 	await page.close();
 } finally {

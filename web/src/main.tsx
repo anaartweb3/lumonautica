@@ -15,6 +15,7 @@ import { Globe, theme } from "./Globe.tsx";
 import { Control, Icon } from "./Art.tsx";
 import {
 	type Act,
+	type Feedback,
 	type Network,
 	type Status,
 	local,
@@ -23,6 +24,7 @@ import {
 	threshold,
 	shortest,
 	friendly,
+	problem,
 	notice,
 	xlm,
 } from "./game.ts";
@@ -30,7 +32,12 @@ import { Community } from "./Community.tsx";
 import type { NetworkName, Quote } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
+import { FeedbackBanner, ErrorAlert } from "./Feedback.tsx";
 const pages = ["Galaxy", "Guild", "Leaderboard", "Profile"] as const;
+const offline = {
+	title: "You’re offline",
+	detail: "Reconnect to resume Testnet transactions.",
+};
 type Page =
 	| (typeof pages)[number]
 	| "Planets"
@@ -79,6 +86,53 @@ function Sheet({
 		</dialog>
 	);
 }
+function secondsLeft(expires: number) {
+	return Math.max(0, expires - Math.floor(Date.now() / 1000));
+}
+function QuoteApproval({
+	expires,
+	confirm,
+	renew,
+}: {
+	expires: number;
+	confirm: () => void;
+	renew: () => void;
+}) {
+	const [seconds, setSeconds] = useState(() => secondsLeft(expires));
+	useEffect(() => {
+		const timer = setInterval(() => {
+			const left = secondsLeft(expires);
+			setSeconds(left);
+			if (!left) clearInterval(timer);
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [expires]);
+	if (!seconds)
+		return (
+			<>
+				<ErrorAlert
+					problem={{
+						title: "Quote expired",
+						detail:
+							"Nothing was sent. Get a fresh estimate to review the fee again.",
+					}}
+				/>
+				<button type="button" className="primary" onClick={renew}>
+					<Icon name="refresh" /> Get new estimate
+				</button>
+			</>
+		);
+	return (
+		<>
+			<span className="quote-time" data-urgent={seconds <= 20} role="timer">
+				Approve in Varial within {seconds}s
+			</span>
+			<button type="button" className="primary" onClick={confirm}>
+				Confirm in Varial
+			</button>
+		</>
+	);
+}
 function App() {
 	const [mode, setMode] = useState<NetworkName>("Testnet");
 	const [paused, pause] = useState(false);
@@ -122,7 +176,7 @@ function Game({
 		[planet, pick] = useState(0),
 		[wallet, setWallet] = useState(""),
 		[status, setStatus] = useState<Status | null>(null);
-	const [msg, say] = useState(""),
+	const [msg, say] = useState<Feedback>(""),
 		[online, setOnline] = useState(navigator.onLine),
 		[busy, wait] = useState(false),
 		[quote, setQuote] = useState<Quote | null>(null);
@@ -202,7 +256,8 @@ function Game({
 				const sdk = await import("./wallet.ts");
 				if (address)
 					await sdk.reconcile(config, address).catch((err) => {
-						if (session.current === token) say(friendly(err));
+						if (session.current === token)
+							say(problem(err, "Couldn’t confirm the transaction"));
 					});
 				const [data, player] = await Promise.all([
 					sdk.read<Atlas>(config, "atlas"),
@@ -221,7 +276,10 @@ function Game({
 			}
 		} catch {
 			if (version === latest.current && !initial)
-				say("Live data unavailable. Reconnect and refresh.");
+				say({
+					title: "Live data unavailable",
+					detail: "Check your connection, then refresh from Testnet.",
+				});
 		} finally {
 			if (version === latest.current) ready(true);
 		}
@@ -233,7 +291,7 @@ function Game({
 		clearSession();
 		if (page === "Switch network") return;
 		show("Galaxy");
-		say(`Wallet disconnected. ${friendly(reason)}`);
+		say({ title: "Wallet disconnected", detail: friendly(reason) });
 	});
 	useEffect(() => {
 		void initialLoad();
@@ -275,7 +333,10 @@ function Game({
 			window.removeEventListener("focus", check);
 		};
 	}, [wallet]);
-	async function perform(task: (token: number) => Promise<void>) {
+	async function perform(
+		task: (token: number) => Promise<void>,
+		failure: string,
+	) {
 		if (busy || readOnly) return;
 		const token = session.current;
 		wait(true);
@@ -283,7 +344,7 @@ function Game({
 		try {
 			await task(token);
 		} catch (err) {
-			if (token === session.current) say(friendly(err));
+			if (token === session.current) say(problem(err, failure));
 		} finally {
 			if (token === session.current) wait(false);
 		}
@@ -298,17 +359,22 @@ function Game({
 		await refresh(address);
 	}
 	const act: Act = (method, ...args) =>
-		void perform(async (token) => {
-			if (!network || !wallet || !online)
-				return notice("Connect on Testnet to continue.");
-			say("Simulating on Testnet…");
-			const sdk = await import("./wallet.ts");
-			const result = await sdk.prepare(network, wallet, method, args);
-			if (token === session.current) {
-				say("");
-				setQuote(result);
-			}
-		});
+		void perform(
+			async (token) => {
+				if (!network || !wallet || !online)
+					return notice("Connect on Testnet to continue.");
+				say("Simulating on Testnet…");
+				const sdk = await import("./wallet.ts");
+				const result = await sdk.prepare(network, wallet, method, args);
+				if (token === session.current) {
+					say("");
+					setQuote(result);
+				}
+			},
+			method === "register"
+				? "Couldn’t start registration"
+				: "Couldn’t prepare transaction",
+		);
 	function confirm() {
 		if (!quote || !network) return;
 		const q = quote;
@@ -329,7 +395,7 @@ function Game({
 			if (q.method === "travel" || q.method === "register") show("Galaxy");
 			if (q.method === "create_guild" || q.method === "leave") show("Galaxy");
 			await refresh(wallet);
-		});
+		}, "Transaction not confirmed");
 	}
 	const energy = status?.player.energy ?? 100;
 	const playable = !readOnly && !!network && online && !busy;
@@ -355,7 +421,13 @@ function Game({
 			<Icon name="arrow" />
 		</button>
 	);
-	const offline = !online ? "Offline · Transactions paused" : null;
+	const feedback = (
+		<FeedbackBanner
+			floating={page === "Galaxy"}
+			message={online ? msg : offline}
+			dismiss={online ? () => say("") : undefined}
+		/>
+	);
 	const pending = (
 		<div className="note">
 			{readOnly
@@ -530,7 +602,9 @@ function Game({
 											type="button"
 											disabled={busy || !online}
 											className="primary"
-											onClick={() => perform(connect)}
+											onClick={() =>
+												perform(connect, "Couldn’t connect to Varial")
+											}
 										>
 											<Icon name="wallet" />
 											Connect Varial
@@ -652,18 +726,17 @@ function Game({
 							<button
 								type="button"
 								disabled={busy}
-								onClick={() => refresh(wallet)}
+								onClick={() => {
+									say("");
+									void refresh(wallet);
+								}}
 							>
 								<Icon name="refresh" />
 								Refresh from Testnet
 							</button>
 						)}
 					</section>
-					{(offline || msg) && (
-						<div className="message" role="status">
-							{offline ?? msg}
-						</div>
-					)}
+					{feedback}
 				</Sheet>
 			)}
 			{quote && (
@@ -705,20 +778,18 @@ function Game({
 							</p>
 						)}
 						<p>Estimated network fee · {xlm(quote.fee)} test XLM</p>
-						<button type="button" className="primary" onClick={confirm}>
-							Confirm in Varial
-						</button>
+						<QuoteApproval
+							expires={Number(quote.tx.timeBounds?.maxTime)}
+							confirm={confirm}
+							renew={() => {
+								setQuote(null);
+								act(quote.method, ...quote.args);
+							}}
+						/>
 					</section>
 				</Sheet>
 			)}
-			{page === "Galaxy" && (offline || msg) && (
-				<div role="status" className="toast float">
-					{offline ?? msg}
-					{!offline && (
-						<Control title="Dismiss" icon="close" onClick={() => say("")} />
-					)}
-				</div>
-			)}
+			{page === "Galaxy" && feedback}
 		</>
 	);
 }

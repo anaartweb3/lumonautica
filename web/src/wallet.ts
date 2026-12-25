@@ -203,6 +203,80 @@ export function checkAuth(
 }
 const storageKey = (n: Network, a: string) =>
 	`pending:testnet:${n.contract}:${a}`;
+
+// Show SDK result codes, never a signed envelope or untrusted RPC error text.
+function transactionFailure(
+	title: string,
+	result?: xdr.TransactionResult,
+): never {
+	const tx = result?.result;
+	if (!tx)
+		notice(
+			"Testnet gave no reason. Select Refresh from Testnet to check your progress before trying again.",
+			title,
+		);
+	const op = tx.type === "txFailed" ? tx.results[0] : undefined;
+	let code: string = tx.type;
+	if (op?.type === "opInner" && op.tr.type === "invokeHostFunction")
+		code = op.tr.invokeHostFunctionResult.type;
+	else if (op && op.type !== "opInner") code = op.type;
+	let hint: string;
+	switch (code) {
+		case "txTooLate":
+			hint = "The quote expired. Request a fresh estimate.";
+			break;
+		case "txTooEarly":
+			hint = "Check your device clock and request a fresh estimate.";
+			break;
+		case "txBadSeq":
+			hint =
+				"Another transaction may have changed your account. Select Refresh from Testnet before trying again.";
+			break;
+		case "txBadAuth":
+		case "txBadAuthExtra":
+		case "opBadAuth":
+			hint =
+				"Signature check failed. Verify the account and Testnet network in Varial.";
+			break;
+		case "txNoAccount":
+		case "opNoAccount":
+			hint = "Account not found. Check your Testnet address and funding.";
+			break;
+		case "txInsufficientBalance":
+			hint =
+				"Not enough spendable test XLM. Check your balance and minimum reserve.";
+			break;
+		case "txInsufficientFee":
+		case "invokeHostFunctionInsufficientRefundableFee":
+			hint =
+				"The fee was too low. Wait a few seconds and request a fresh estimate.";
+			break;
+		case "txSorobanInvalid":
+		case "invokeHostFunctionResourceLimitExceeded":
+			hint =
+				"The transaction didn’t meet Testnet’s contract limits. Request a new estimate. If this repeats, report the code below.";
+			break;
+		case "invokeHostFunctionEntryArchived":
+			hint = "Contract storage needs restoration. Contact the administrator.";
+			break;
+		default:
+			hint = "Refresh your game state. If this repeats, report the error code.";
+	}
+	notice(hint, title, code);
+}
+
+export function explainRejection(
+	result: Pick<rpc.Api.SendTransactionResponse, "status" | "errorResult">,
+): never {
+	if (result.status === "TRY_AGAIN_LATER")
+		notice(
+			"Wait a few seconds, then select Refresh from Testnet to check for pending activity.",
+			"Testnet couldn’t queue this transaction",
+			result.status,
+		);
+	transactionFailure("Testnet rejected the transaction", result.errorResult);
+}
+
 export async function reconcile(n: Network, a: string) {
 	const key = storageKey(n, a);
 	const saved = localStorage.getItem(key);
@@ -213,6 +287,7 @@ export async function reconcile(n: Network, a: string) {
 		if (result.latestLedgerCloseTime <= expires)
 			notice(
 				"Confirmation pending. Refresh to check the ledger before retrying.",
+				"Waiting for confirmation",
 			);
 		localStorage.removeItem(key);
 		notice(
@@ -221,7 +296,7 @@ export async function reconcile(n: Network, a: string) {
 	}
 	localStorage.removeItem(key);
 	if (result.status === "FAILED")
-		notice("Transaction failed on Testnet. No game progress was applied.");
+		transactionFailure("Transaction failed on Testnet", result.resultXdr);
 	return true;
 }
 export async function prepare(
@@ -270,13 +345,19 @@ export async function submit(
 	say: (msg: string) => void,
 ) {
 	const expires = Number(q.tx.timeBounds?.maxTime);
-	if (Date.now() >= expires * 1000)
-		notice("Quote expired. Review a new estimate.");
+	if (!Number.isSafeInteger(expires) || Date.now() >= expires * 1000)
+		notice("Nothing was sent. Request a fresh estimate.", "Quote expired");
 	say("Waiting for Varial…");
 	const signed = await sign(q.tx, a);
 	if (!current()) return;
 	await verify(n);
 	if (!current()) return;
+	// Wallet approval and Wasm verification can outlast the reviewed time bound.
+	if (Date.now() >= expires * 1000)
+		notice(
+			"Nothing was sent. Request a fresh estimate and approve it in Varial before it expires.",
+			"Quote expired during approval",
+		);
 	const id = hex(signed.hash());
 	const key = storageKey(n, a);
 	if (localStorage.getItem(key))
@@ -288,23 +369,27 @@ export async function submit(
 		.catch(() =>
 			notice(
 				"Submission uncertain. Refresh to check the ledger before retrying.",
+				"Confirmation unavailable",
 			),
 		);
 	if (result.status === "ERROR" || result.status === "TRY_AGAIN_LATER") {
 		localStorage.removeItem(key);
-		notice("Transaction rejected by Testnet. Refresh and retry.");
+		explainRejection(result);
 	}
 	for (let i = 0; i < 20 && current(); i++) {
 		await new Promise((done) => setTimeout(done, 1500));
 		const state = await server.getTransaction(id);
-		if (state.status !== "NOT_FOUND") {
-			localStorage.removeItem(key);
-			if (state.status !== "SUCCESS")
-				notice("Transaction failed on Testnet. No game progress was applied.");
-			return;
-		}
+		if (state.status === "NOT_FOUND") continue;
+		if (state.status !== "SUCCESS" && state.status !== "FAILED") break;
+		localStorage.removeItem(key);
+		if (state.status === "FAILED")
+			transactionFailure("Transaction failed on Testnet", state.resultXdr);
+		return;
 	}
-	notice("Still pending. Refresh to reconcile before retrying.");
+	notice(
+		"Refresh from Testnet to check your progress before trying again.",
+		"Waiting for confirmation",
+	);
 }
 export async function authenticate(
 	a: string,

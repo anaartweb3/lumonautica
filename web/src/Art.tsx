@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 const paths = {
+	warning:
+		"M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v4.5M12 17h.01",
 	play: "M6 4v16l13-8Z",
 	pause: "M8 5v14m8-14v14",
 	Galaxy:
