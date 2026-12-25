@@ -43,6 +43,7 @@ type Page =
 	| "Planets"
 	| "How to play"
 	| "Wallet"
+	| "Connecting"
 	| "Registration complete"
 	| "Planet"
 	| "Switch network";
@@ -180,7 +181,9 @@ function Game({
 		[planet, pick] = useState(0),
 		[wallet, setWallet] = useState(""),
 		[registeredName, setRegisteredName] = useState(""),
-		[status, setStatus] = useState<Status | null>(null);
+		// Only a successful lookup returning null should offer registration.
+		[profile, setProfile] = useState<Status | null>();
+	const status = profile ?? null;
 	const [msg, say] = useState<Feedback>(""),
 		[online, setOnline] = useState(navigator.onLine),
 		[busy, wait] = useState(false),
@@ -191,6 +194,7 @@ function Game({
 	const session = useRef(0),
 		latest = useRef(0);
 	const current = status?.location.planet ?? 0;
+	const panel = page === "Connecting" ? "Wallet" : page;
 	const welcoming = page === "Registration complete";
 	const p = atlas.planets[planet] ?? atlas.planets[0];
 	function navigate(panel: Page) {
@@ -213,7 +217,7 @@ function Game({
 		latest.current++;
 		setWallet("");
 		setRegisteredName("");
-		setStatus(null);
+		setProfile(undefined);
 		setQuote(null);
 		wait(false);
 		inspect("");
@@ -279,7 +283,8 @@ function Game({
 				}
 				setNetwork(config);
 				setAtlas(data);
-				setStatus(player ?? null);
+				setProfile(address ? (player ?? null) : undefined);
+				return player;
 			}
 		} catch {
 			if (version === latest.current && !initial)
@@ -357,13 +362,20 @@ function Game({
 		}
 	}
 	async function connect(token: number) {
+		show("Connecting");
 		say("Waiting for Varial…");
-		const address = await (await import("./wallet.ts")).connect();
-		if (token !== session.current) return;
-		setWallet(address);
-		say("");
-		show("Wallet");
-		await refresh(address);
+		let next: Page = "Wallet";
+		try {
+			const address = await (await import("./wallet.ts")).connect();
+			if (token !== session.current) return;
+			setWallet(address);
+			say("");
+			if (await refresh(address)) next = "Galaxy";
+		} finally {
+			// A slow profile read must not close a panel the player opened manually.
+			if (token === session.current)
+				show((open) => (open === "Connecting" ? next : open));
+		}
 	}
 	const act: Act = (method, ...args) =>
 		void perform(
@@ -433,7 +445,7 @@ function Game({
 		>
 			{!wallet
 				? "Connect wallet"
-				: network && !registeredName
+				: network && profile === null && !registeredName
 					? "Register Lumonaut"
 					: "View wallet"}
 			<Icon name="arrow" />
@@ -549,9 +561,9 @@ function Game({
 			/>
 			{page !== "Galaxy" && (
 				<Sheet
-					key={page + planet}
+					key={panel + planet}
 					success={welcoming}
-					title={page === "Planet" ? p.name : page}
+					title={panel === "Planet" ? p.name : panel}
 					close={() => show("Galaxy")}
 					back={
 						page === "Planet" && viaList ? () => navigate("Planets") : undefined
@@ -605,7 +617,7 @@ function Game({
 								{!network && pending}
 							</>
 						)}
-						{page === "Wallet" && !readOnly && (
+						{panel === "Wallet" && !readOnly && (
 							<>
 								{!network && pending}
 								<h3>
@@ -644,17 +656,19 @@ function Game({
 											Switch network <Icon name="chevron" />
 										</button>
 									</>
+								) : page === "Connecting" ? (
+									<p role="status">Checking your Lumonaut on Testnet…</p>
 								) : (
 									<>
 										<p>{wallet}</p>
-										{network && !status && !registeredName && (
+										{network && profile === null && !registeredName && (
 											<p>
 												Use a separate test account. Testnet resets can erase
 												progress.
 											</p>
 										)}
 										{network &&
-											!status &&
+											profile === null &&
 											(registeredName ? (
 												<p>
 													{registeredName} is registered. Refresh from Testnet

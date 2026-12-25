@@ -582,12 +582,67 @@ try {
 	await page.keyboard.press("Escape");
 	await click("Wallet details");
 	await click("Disconnect");
+	const wallet = page.getByRole("dialog", { name: "Wallet" });
+	const openProfile = wallet.getByRole("button", { name: "Open profile" });
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+	]) {
+		await page.setViewportSize({ width, height });
+		await page.reload({ waitUntil: "networkidle" });
+		await click("Connect wallet");
+		await click("Connect Varial");
+		await page.locator(".hud").waitFor();
+		assert.equal(await page.getByRole("dialog").count(), 0);
+		assert.match(await page.locator(".hud").innerText(), /Lv\. 1/);
+		await page.screenshot({ path: `test-results/reconnect-${width}.png` });
+		await click("Wallet details");
+		await openProfile.waitFor();
+		assert.equal(await register.count(), 0);
+		await click("Refresh from Testnet");
+		await openProfile.waitFor();
+		await click("Disconnect");
+	}
+	// A manual wallet visit during the connection must survive a late response.
 	await click("Connect wallet");
+	let release!: () => void;
+	const hold = new Promise<void>((done) => {
+		release = done;
+	});
+	await page.route(
+		`${url}/api/config`,
+		async (route) => {
+			await hold;
+			await route.fallback();
+		},
+		{ times: 1 },
+	);
 	await click("Connect Varial");
-	await page.getByRole("button", { name: "Open profile" }).waitFor();
-	assert.equal(await welcome.count(), 0);
+	await wallet.getByText(/Checking your Lumonaut/).waitFor();
 	assert.equal(await register.count(), 0);
+	await page.keyboard.press("Escape");
+	await click("Wallet details");
+	assert.equal(await register.count(), 0);
+	release();
+	await openProfile.waitFor();
+	assert.equal(await welcome.count(), 0);
+	await click("Disconnect");
+	await click("Connect wallet");
+	await page.route(
+		`${url}/api/config`,
+		(route) => route.fulfill({ status: 503 }),
+		{ times: 1 },
+	);
+	await click("Connect Varial");
+	await wallet.getByRole("alert").getByText("Live data unavailable").waitFor();
+	assert.equal(await register.count(), 0);
+	await click("Refresh from Testnet");
+	await openProfile.waitFor();
+	console.log(
+		"Passed registered reconnect and manual wallet access during a slow lookup",
+	);
 
+	await page.evaluate(() => sessionStorage.removeItem("fixture-player"));
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.reload({ waitUntil: "networkidle" });
 	await click("Connect wallet");

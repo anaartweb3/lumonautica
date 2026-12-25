@@ -64,7 +64,9 @@ Start on Testnet. The homepage network selector displays the active map and repo
 
 One Lumonaut per authenticated wallet address per deployment. Registration is atomic, requires wallet authorization and initializes Genesis, level 1, 0 XP, 100 energy, no guild and Genesis visited. Reject repeated registration. Do not request private keys, seed phrases or custody.
 
-After Testnet confirms registration, welcome the Lumonaut by name in a dismissible dialog. Show level, XP and energy from the confirmed profile and offer a direct link to Genesis quests. If the profile read lags, allow a refresh without asking the player to register again. Connecting an existing account does not replay the welcome.
+After Testnet confirms registration, welcome the Lumonaut by name in a dismissible dialog. Show level, XP and energy from the confirmed profile and offer a direct link to Genesis quests. If the profile read lags, allow a refresh without asking the player to register again.
+
+On reconnect, return registered players to the galaxy once Testnet confirms their profile. Keep the wallet open for new players to register. Opening the wallet manually always gives access to account details and the profile without replaying the welcome.
 
 | Data | Rule |
 |---|---|

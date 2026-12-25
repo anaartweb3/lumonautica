@@ -10,13 +10,18 @@ import {
 } from "../../web/src/game.ts";
 export * from "../../web/src/wallet.ts";
 
-let registered: Status | null = null;
+// Keep the simulated player across reloads in this test tab only.
+const playerKey = "fixture-player";
 
 // Keep the real connection flow with the Varial fixture, but never contact RPC.
 export async function read(_: Network, method: string) {
 	if (method === "atlas") return local;
-	if (method === "status")
-		return document.body.dataset.delayProfile ? null : registered;
+	if (method === "status") {
+		const saved = sessionStorage.getItem(playerKey);
+		return saved && !document.body.dataset.delayProfile
+			? (JSON.parse(saved) as Status)
+			: null;
+	}
 	throw Error("Unexpected read");
 }
 
@@ -46,7 +51,7 @@ export async function prepare(
 // No wallet prompt or broadcast. Only the in-memory test bundle uses this fixture.
 export async function submit() {
 	if (document.body.dataset.confirmRegistration) {
-		registered = {
+		const registered: Status = {
 			player: {
 				name: String(document.body.dataset.registration),
 				xp: "0",
@@ -62,6 +67,7 @@ export async function submit() {
 			earned: [],
 			claimed: [],
 		};
+		sessionStorage.setItem(playerKey, JSON.stringify(registered));
 		return;
 	}
 	explainRejection({
