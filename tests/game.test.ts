@@ -10,9 +10,52 @@ import {
 } from "@stellar/stellar-sdk";
 import { encode, checkAuth, reconcile } from "../web/src/wallet.ts";
 import { server } from "../web/src/chain.ts";
-import { shortest, threshold, local, xlm } from "../web/src/game.ts";
+import {
+	shortest,
+	threshold,
+	local,
+	lumonautNameError,
+	xlm,
+} from "../web/src/game.ts";
 import { deployment } from "../api/config.ts";
 import { application } from "../api/app.ts";
+
+test("Lumonaut names follow the contract's ASCII, length and reservation rules", () => {
+	for (const name of [
+		"A_1",
+		"123",
+		"___",
+		"First_Lumonaut",
+		"admin_1",
+		"A".repeat(30),
+	]) {
+		assert.equal(lumonautNameError(name), "");
+	}
+	assert.match(lumonautNameError(""), /Enter/);
+	assert.match(lumonautNameError("ab"), /at least 3/);
+	assert.match(lumonautNameError("A".repeat(31)), /30/);
+	for (const name of [
+		"First Lumonaut",
+		" Leading",
+		"End ",
+		"Tab\tHere",
+		"No\u00a0Break",
+	])
+		assert.match(lumonautNameError(name), /Spaces/);
+	for (const symbol of ["-", "@", ".", "Ž", "🚀"])
+		assert.ok(lumonautNameError(`Sky${symbol}9`).includes(symbol));
+	assert.match(lumonautNameError("Moon\u200b"), /hidden/);
+	for (const reserved of [
+		"Admin",
+		"ADMINISTRATOR",
+		"support",
+		"LumoNautica",
+		"Stellar",
+		"system",
+		"moderator",
+	])
+		assert.match(lumonautNameError(reserved), /reserved/);
+});
 
 test("pending submissions require ledger reconciliation before another attempt", async (t) => {
 	const n = {

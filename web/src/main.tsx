@@ -29,6 +29,7 @@ import {
 import { Community } from "./Community.tsx";
 import type { NetworkName, Quote } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
+import { RegistrationForm } from "./RegistrationForm.tsx";
 const pages = ["Galaxy", "Guild", "Leaderboard", "Profile"] as const;
 type Page =
 	| (typeof pages)[number]
@@ -552,40 +553,7 @@ function Game({
 											</p>
 										)}
 										{network && !status && (
-											<form
-												onSubmit={(e) => {
-													e.preventDefault();
-													act(
-														"register",
-														String(
-															new FormData(e.currentTarget).get("username"),
-														),
-													);
-												}}
-											>
-												<label>
-													Permanent Lumonaut name
-													<input
-														required
-														name="username"
-														minLength={3}
-														maxLength={30}
-														pattern="[A-Za-z0-9_]{3,30}"
-														placeholder="Letters, digits or underscore"
-													/>
-												</label>
-												<p>
-													Your address, name, location and game activity will be
-													public on-chain.
-												</p>
-												<button
-													type="submit"
-													className="primary"
-													disabled={!playable}
-												>
-													Register Lumonaut
-												</button>
-											</form>
+											<RegistrationForm act={act} playable={playable} />
 										)}
 										{status && (
 											<button type="button" onClick={() => navigate("Profile")}>

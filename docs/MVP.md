@@ -66,7 +66,7 @@ One Lumonaut per authenticated wallet address per deployment. Registration is at
 
 | Data | Rule |
 |---|---|
-| Username | Unique per deployment, up to 30 characters. Proposed 3–30 ASCII letters, digits and underscore, reserved-name list, case-insensitive uniqueness, original spelling displayed, immutable for MVP. Reject ambiguous whitespace and invalid characters. Reserve the normalized key atomically. |
+| Username | Permanent and unique per deployment. Allow 3–30 ASCII letters, digits or underscores. Show the rules and explain invalid input beside the field. Offer an optional correction for spaces. Reserve admin, administrator, support, lumonautica, stellar, system and moderator. Check uniqueness and reserved names without regard to case while preserving the original spelling. Reserve the normalized key atomically on-chain. |
 | Avatar | Deterministically generate locally from the wallet address using a stable versioned algorithm and original or licensed visual assets. No upload or external avatar request. |
 | Public | Wallet address, username, generated avatar, guild membership and roles, membership history, achievements, XP and level. Disclose that on-chain locations and activity are public before registration. |
 | Private | Optional Telegram and Discord usernames, editable and removable by their owner. Store off-chain only. Make visibility to the current guild explicit and clear sharing on exit or removal until the Lumonaut opts in again. |

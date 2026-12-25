@@ -145,6 +145,32 @@ export function threshold(level: number) {
 	return 50n * BigInt(level) * BigInt(level - 1);
 }
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-5)}`;
+// Mirror normalize(..., false) in contract/src/state.rs. Availability is checked on-chain.
+const reservedNames = new Set([
+	"admin",
+	"administrator",
+	"support",
+	"lumonautica",
+	"stellar",
+	"system",
+	"moderator",
+]);
+export function lumonautNameError(name: string) {
+	if (!name) return "Enter a Lumonaut name.";
+	if (/\s/.test(name))
+		return "Spaces aren’t allowed. Remove them or use an underscore (_).";
+	const invalid = name.match(/[^A-Za-z0-9_]/u);
+	if (invalid) {
+		if (/\p{C}|\p{M}/u.test(invalid[0]))
+			return "Remove hidden characters or accents.";
+		return `“${invalid[0]}” isn’t allowed. Use a letter from A to Z, a digit or _.`;
+	}
+	if (name.length < 3) return "Use at least 3 characters.";
+	if (name.length > 30) return "Shorten your name to 30 characters or fewer.";
+	if (reservedNames.has(name.toLowerCase()))
+		return "That name is reserved. Choose a different name.";
+	return "";
+}
 export const roles = ["Unaffiliated", "Member", "Moderator", "Leader"];
 export const numberOfVisits = (s: Status) =>
 	s.location.visited.toString(2).split("1").length - 2;

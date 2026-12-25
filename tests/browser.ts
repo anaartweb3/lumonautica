@@ -350,7 +350,10 @@ try {
 		build: { write: false },
 		logLevel: "error",
 		resolve: {
-			alias: { "@stellar/varial-sdk": resolve("tests/fixtures/varial.ts") },
+			alias: {
+				"@stellar/varial-sdk": resolve("tests/fixtures/varial.ts"),
+				"./wallet.ts": resolve("tests/fixtures/wallet.ts"),
+			},
 		},
 	});
 	const result = Array.isArray(built) ? built[0] : built;
@@ -428,10 +431,65 @@ try {
 		0,
 	);
 	assert.deepEqual(failures, []);
-	await page.close();
 	console.log(
 		"Passed network change detection, read-only isolation and connected preview profile",
 	);
+	await page.route(`${url}/api/config`, (route) =>
+		route.fulfill({
+			json: { contract: "fixture", hash: "0".repeat(64), contacts: false },
+		}),
+	);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.reload({ waitUntil: "networkidle" });
+	await click("Connect wallet");
+	await click("Connect Varial");
+	const name = page.getByRole("textbox", { name: "Permanent Lumonaut name" });
+	const register = page.getByRole("button", { name: "Register Lumonaut" });
+	const error = page.locator("#name-error");
+	await name.waitFor();
+	assert.equal(await error.innerText(), "");
+	await register.click();
+	assert.match(await error.innerText(), /Enter/);
+	assert.ok(await name.evaluate((el) => el === document.activeElement));
+	await name.fill("First Lumonaut");
+	assert.match(await error.innerText(), /Spaces/);
+	assert.equal(await name.getAttribute("aria-invalid"), "true");
+	assert.ok(await register.isDisabled());
+	await name.press("Enter");
+	assert.equal(await name.inputValue(), "First Lumonaut");
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+	]) {
+		await page.setViewportSize({ width, height });
+		await page.screenshot({ path: `test-results/registration-${width}.png` });
+	}
+	await click("Use First_Lumonaut");
+	assert.equal(await name.inputValue(), "First_Lumonaut");
+	assert.equal(await name.getAttribute("aria-invalid"), "false");
+	assert.equal(await error.innerText(), "");
+	assert.ok(await register.isEnabled());
+	await name.fill("aDmIn");
+	assert.match(await error.innerText(), /reserved/);
+	await name.fill("A".repeat(31));
+	assert.equal((await name.inputValue()).length, 31);
+	assert.match(await error.innerText(), /30/);
+	assert.equal(
+		await page.locator("body").getAttribute("data-registration"),
+		null,
+	);
+	await name.fill("Moon_42");
+	await register.click();
+	await page.getByText("That name is taken.").waitFor();
+	assert.equal(
+		await page.locator("body").getAttribute("data-registration"),
+		"Moon_42",
+	);
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed registration feedback, correction and contract rejection",
+	);
+	await page.close();
 } finally {
 	await browser.close();
 	await app.close();
