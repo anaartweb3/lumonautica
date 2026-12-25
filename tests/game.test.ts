@@ -239,6 +239,7 @@ test("deployment configuration fails closed, local API has no public records", a
 		/frame-ancestors 'none'/,
 	);
 	assert.equal((await app.inject("/api/rank/players")).statusCode, 404);
+	assert.equal((await app.inject("/api/planets/0/visitors")).statusCode, 404);
 	assert.equal((await app.inject("/.env")).statusCode, 404);
 	await app.close();
 });

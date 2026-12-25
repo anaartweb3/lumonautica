@@ -1,6 +1,12 @@
 import Fastify from "fastify";
 import type { Pool } from "pg";
-import { history, rankings, roster, type Deployment } from "./store.ts";
+import {
+	history,
+	planetVisitors,
+	rankings,
+	roster,
+	type Deployment,
+} from "./store.ts";
 import { assets } from "./static.ts";
 import { privateRoutes, type Privacy } from "./privacy.ts";
 export function application(
@@ -54,6 +60,16 @@ export function application(
 	if (live) {
 		const { pool, n, auth } = live;
 		if (auth) privateRoutes(app, pool, n, auth, origin);
+		app.get<{ Params: { id: string } }>(
+			"/api/planets/:id/visitors",
+			async (req, reply) => {
+				const { id } = req.params;
+				// The contract supports up to 24 planets, starting at Genesis (0).
+				if (!/^(?:0|[1-9]\d?)$/.test(id) || Number(id) >= 24)
+					return reply.code(400).send();
+				return planetVisitors(pool, n, Number(id));
+			},
+		);
 		app.get<{
 			Params: { group: string };
 			Querystring: { offset?: string; q?: string; own?: string };

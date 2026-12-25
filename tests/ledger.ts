@@ -21,7 +21,12 @@ import { addr, hex, u32, asJson } from "../web/src/chain.ts";
 import { checkAuth, encode } from "../web/src/wallet.ts";
 import { type Action, type Arg, local } from "../web/src/game.ts";
 import { decode, sync } from "../api/indexer.ts";
-import { database, initialize, rankings } from "../api/store.ts";
+import {
+	database,
+	initialize,
+	planetVisitors,
+	rankings,
+} from "../api/store.ts";
 const port = process.env.LOCAL_LEDGER_PORT;
 if (!port || !/^\d+$/.test(port)) throw Error("Local ledger port required");
 const url = `http://127.0.0.1:${port}`;
@@ -216,6 +221,13 @@ if (process.env.ISOLATED_PG_URL) {
 		await initialize(pool);
 		await sync(pool, n, rpcServer);
 		assert.equal(await sync(pool, n, rpcServer), false);
+		const visits = await Promise.all(
+			local.planets.map((p) => planetVisitors(pool, n, p.id)),
+		);
+		assert.deepEqual(
+			visits.map((row) => row.visitors),
+			[2, 2, 1, 1, 1, 1, 1, 1],
+		);
 		const board = await rankings(
 			pool,
 			n,
@@ -232,5 +244,5 @@ if (process.env.ISOLATED_PG_URL) {
 	}
 }
 console.log(
-	"Passed local payment, both paths, one-time awards, guild level and event decoding",
+	"Passed local payment, both paths, one-time awards, guild level, event decoding and unique visitors",
 );

@@ -51,6 +51,10 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			tx: "local",
 			at: "2026-01-01T00:00:00Z",
 		});
+		const visits = (id: number) => app.inject(`/api/planets/${id}/visitors`);
+		assert.equal((await visits(0)).json(), null);
+		assert.equal((await visits(-1)).statusCode, 400);
+		assert.equal((await visits(24)).statusCode, 400);
 		const events = [
 			item(
 				"player",
@@ -70,6 +74,11 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			item("guild", [1, "Test team", 2, 1, false], 3),
 			item("role", [wallet, 1, "Test team", 3], 4),
 			item("request", [viewer, 1, 0, true], 5),
+			item("visit", [wallet, 0], 6),
+			item("visit", [viewer, 0], 7),
+			item("visit", [wallet, 4], 8),
+			item("visit", [wallet, 4], 9),
+			item("travel", [wallet, 0, 4, 10, [0, 3, 4]], 10),
 		];
 		await Promise.all([
 			persist(pool, n, 123, 123, events),
@@ -81,8 +90,15 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 					scope(n),
 				])
 			).rows[0].count,
-			"6",
+			String(events.length),
 		);
+		assert.deepEqual((await visits(0)).json(), {
+			ledger: "123",
+			stale: false,
+			visitors: 2,
+		});
+		assert.equal((await visits(4)).json().visitors, 1);
+		assert.equal((await visits(3)).json().visitors, 0);
 		await assert.rejects(persist(pool, n, 125, 126, []));
 		const board = await rankings(pool, n, "players", 0, "", wallet);
 		assert.equal(board.own.rank, 1);
@@ -106,7 +122,20 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			(await rankings(pool, other, "players", 0, "", "")).rows.length,
 			0,
 		);
-		await persist(pool, other, 122, 123, events);
+		await persist(pool, other, 122, 123, [
+			...events,
+			item("visit", [viewer, 4], 11),
+		]);
+		assert.equal((await visits(4)).json().visitors, 1);
+		await pool.query(
+			"UPDATE checkpoints SET touched=now()-interval '1 minute' WHERE scope=$1",
+			[scope(n)],
+		);
+		assert.deepEqual((await visits(4)).json(), {
+			ledger: "123",
+			stale: true,
+			visitors: 1,
+		});
 		assert.deepEqual(
 			(await rankings(pool, other, "players", 0, "", wallet)).rows,
 			board.rows,

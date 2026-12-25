@@ -34,6 +34,7 @@ export async function initialize(pool: pg.Pool) {
  scope text NOT NULL,ledger bigint NOT NULL, id text NOT NULL, tx text NOT NULL, at timestamptz NOT NULL,
  kind text NOT NULL,data jsonb NOT NULL, PRIMARY KEY(scope,tx,id),UNIQUE(scope,id));
  CREATE INDEX IF NOT EXISTS by_kind ON game_events(scope,kind,(data->>0),ledger DESC,id DESC);
+ CREATE INDEX IF NOT EXISTS visits_by_planet ON game_events(scope,(data->>1),(data->>0)) WHERE kind='visit';
  CREATE TABLE IF NOT EXISTS checkpoints(scope text PRIMARY KEY, ledger bigint NOT NULL, touched timestamptz NOT NULL DEFAULT now());
  CREATE TABLE IF NOT EXISTS contacts(scope text NOT NULL,wallet text NOT NULL,box bytea NOT NULL,PRIMARY KEY(scope,wallet));
  CREATE OR REPLACE VIEW current_players AS SELECT DISTINCT ON(scope,data->>0)
@@ -123,6 +124,17 @@ export async function rankings(
 		[key, q, offset, own],
 	);
 	return result.rows[0] ?? { rows: [], stale: true, ledger: n.first - 1 };
+}
+export async function planetVisitors(pool: pg.Pool, n: Deployment, id: number) {
+	// Read the first-visit events and their checkpoint in the same snapshot.
+	const result = await pool.query(
+		`SELECT ledger, touched<now()-interval '30 seconds' AS stale,
+		 (SELECT count(DISTINCT data->>0)::int FROM game_events
+		  WHERE scope=$1 AND kind='visit' AND data->>1=$2) AS visitors
+		 FROM checkpoints WHERE scope=$1 AND ledger >= $3`,
+		[scope(n), String(id), n.first],
+	);
+	return result.rows[0] ?? null;
 }
 export async function roster(pool: pg.Pool, n: Deployment, id: number) {
 	const result = await pool.query(

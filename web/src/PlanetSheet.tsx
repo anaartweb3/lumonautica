@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
 	type Act,
 	type Network,
@@ -13,6 +13,62 @@ import {
 import { Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
+
+type Count = { visitors: number; stale: boolean };
+
+function VisitorCount({ p, network }: { p: Planet; network: Network | null }) {
+	const [count, setCount] = useState<Count | string>("Loading…");
+	useEffect(() => {
+		if (!network) return;
+		const controller = new AbortController();
+		async function load() {
+			const response = await fetch(`/api/planets/${p.id}/visitors`, {
+				cache: "no-store",
+				signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+			});
+			if (!response.ok) throw Error();
+			const data: Count | null = await response.json();
+			if (controller.signal.aborted) return;
+			if (data === null) return setCount("Waiting for the first update.");
+			if (
+				!Number.isSafeInteger(data.visitors) ||
+				data.visitors < 0 ||
+				typeof data.stale !== "boolean"
+			)
+				throw Error();
+			setCount(data);
+		}
+		void load().catch(() => {
+			if (!controller.signal.aborted) setCount("Count unavailable.");
+		});
+		return () => controller.abort();
+	}, [network, p.id]);
+
+	if (!network) return null;
+	return (
+		<div
+			className="planet-visitors"
+			style={theme(p.art)}
+			role="status"
+			aria-atomic="true"
+		>
+			<Icon name="visitors" size={21} />
+			<div>
+				Unique visitors
+				<span className="visitor-detail">
+					{typeof count === "string"
+						? count
+						: count.stale
+							? "Testnet updates delayed"
+							: "Each Testnet wallet counts once."}
+				</span>
+			</div>
+			<strong>
+				{typeof count === "string" ? "—" : count.visitors.toLocaleString()}
+			</strong>
+		</div>
+	);
+}
 
 type Props = {
 	readOnly: boolean;
@@ -69,6 +125,7 @@ export function PlanetSheet({
 						: "Home port · Genesis quests"}
 			</small>
 			<p>{p.description}</p>
+			{!readOnly && <VisitorCount key={p.id} p={p} network={network} />}
 			{!p.active && <p>Inactive · Travel remains available.</p>}
 			{p.url && p.url === origins[p.id] && (
 				<a href={p.url} target="_blank" rel="noopener noreferrer">

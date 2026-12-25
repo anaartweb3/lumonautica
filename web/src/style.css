@@ -1950,6 +1950,38 @@ dialog[open]::backdrop {
 .rotation:hover span {
 	color: white;
 }
+.planet-visitors {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 11px 15px;
+	border-radius: 13px;
+	background: linear-gradient(
+		105deg,
+		color-mix(in srgb, var(--accent) 10%, transparent),
+		#aab1ff08
+	);
+	font-size: 14px;
+	font-weight: 600;
+}
+.planet-visitors svg,
+.planet-visitors strong {
+	flex: none;
+	color: var(--accent);
+}
+.visitor-detail {
+	display: block;
+	margin-top: 3px;
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 1.4;
+	color: #c1c7df;
+}
+.planet-visitors strong {
+	margin-left: auto;
+	font: 700 22px / 1.2 var(--heading);
+	font-variant-numeric: tabular-nums;
+}
 .itinerary {
 	background: linear-gradient(
 		105deg,

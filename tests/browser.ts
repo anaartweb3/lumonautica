@@ -203,6 +203,7 @@ try {
 		assert.equal(await page.locator(".world canvas").count(), 0);
 		await button("Soroban, preview").click();
 		await page.getByText("Technical · Preview").waitFor();
+		assert.equal(await page.locator(".planet-visitors").count(), 0);
 		const rotation = page.getByRole("slider", { name: "Rotate planet" });
 		await rotation.press("ArrowRight");
 		assert.equal(await rotation.inputValue(), "2");
@@ -391,6 +392,10 @@ try {
 	await click("Guild");
 	await page.getByText(/Mainnet preview/).waitFor();
 	await page.keyboard.press("Escape");
+	await click("Genesis, starting planet, quests");
+	await page.getByRole("dialog", { name: "Genesis" }).waitFor();
+	assert.equal(await page.locator(".planet-visitors").count(), 0);
+	await page.keyboard.press("Escape");
 	assert.deepEqual(requests, []);
 	await click("Switch network, Mainnet");
 	await click("Testnet");
@@ -442,8 +447,78 @@ try {
 			json: { contract: "fixture", hash: "0".repeat(64), contacts: false },
 		}),
 	);
+	await page.route(`${url}/api/planets/*/visitors`, (route) => {
+		const id = new URL(route.request().url()).pathname.split("/")[3];
+		return route.fulfill({
+			json: { ledger: "123", stale: false, visitors: id === "0" ? 2 : 0 },
+		});
+	});
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.reload({ waitUntil: "networkidle" });
+	// Visitor data is public, optional, and scoped to the selected destination.
+	const visitors = page.locator(".planet-visitors");
+	const total = visitors.locator("strong");
+	await click("Genesis, starting planet, quests");
+	await total.filter({ hasText: /^2$/ }).waitFor();
+	await page.keyboard.press("Escape");
+	await click("Planet list");
+	await page.getByRole("dialog").getByText("XOXNO").click();
+	await visitors.getByText("Unique visitors").waitFor();
+	await total.filter({ hasText: /^0$/ }).waitFor();
+	const planetUrl = `${url}/api/planets/4/visitors`;
+	await page.route(planetUrl, (route) => route.fulfill({ json: null }), {
+		times: 1,
+	});
+	await click("Refresh from Testnet");
+	await visitors.getByText("Waiting for the first update.").waitFor();
+	assert.equal(await total.innerText(), "—");
+	await page.route(planetUrl, (route) => route.fulfill({ status: 503 }), {
+		times: 1,
+	});
+	await click("Refresh from Testnet");
+	await visitors.getByText("Count unavailable.").waitFor();
+	assert.equal(await total.innerText(), "—");
+	assert.ok(
+		await page.getByRole("button", { name: "Preview flight" }).isEnabled(),
+	);
+	await page.route(
+		planetUrl,
+		(route) =>
+			route.fulfill({
+				json: { ledger: "124", stale: true, visitors: 1 },
+			}),
+		{ times: 1 },
+	);
+	await click("Refresh from Testnet");
+	await visitors.getByText("Testnet updates delayed").waitFor();
+	assert.equal(await total.innerText(), "1");
+	await page.route(
+		planetUrl,
+		(route) =>
+			route.fulfill({
+				json: { ledger: "125", stale: false, visitors: 2 },
+			}),
+		{ times: 1 },
+	);
+	await click("Refresh from Testnet");
+	await visitors.getByText("Each Testnet wallet counts once.").waitFor();
+	assert.equal(await total.innerText(), "2");
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		assert.ok(
+			await visitors.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/visitors-${width}.png` });
+	}
+	await page.keyboard.press("Escape");
+	await page.setViewportSize({ width: 1440, height: 900 });
+	console.log(
+		"Passed public planet counts, empty and delayed indexes, and recovery",
+	);
 	await click("Connect wallet");
 	await click("Connect Varial");
 	const name = page.getByRole("textbox", { name: "Permanent Lumonaut name" });

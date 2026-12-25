@@ -84,6 +84,7 @@ Schema 1 has no outstanding migration. Its only supported conversion is an ident
 | Request | Contract |
 |---|---|
 | GET /api/config | Public network deployment metadata and contacts availability, or null in the local preview. |
+| GET /api/planets/{id}/visitors | Public count of distinct wallets in this deployment's indexed `visit` events for the planet. Returns `visitors`, `ledger` and `stale`, or null before the first checkpoint. A checkpoint untouched for over 30 seconds marks the count as delayed. |
 | GET /api/rank/players or /api/rank/guilds | Query offset, q and own. Returns ledger, stale, rows and optional own rank. The client displays 20 rows and uses row 21 as the next-page signal. Equal scores share rank. Stable tie-breaks use wallet or numeric guild ID. |
 | GET /api/guild/{id} | Indexed member roles and current applications. Contract state remains authoritative. |
 | GET /api/history/{wallet} | Most recent 100 membership and role events with immutable ID, name snapshot and ledger time. Full events remain in PostgreSQL. |

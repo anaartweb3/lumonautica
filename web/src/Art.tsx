@@ -10,6 +10,8 @@ const paths = {
 	Leaderboard:
 		"M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3c0 6 2 7 4 7m10-7h4c0 6-2 7-4 7m-5 3v6m-5 0h10",
 	Profile: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0",
+	visitors:
+		"M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 21a7 6 0 0 1 14 0M16 4a4 4 0 0 1 0 8m2 3a6 6 0 0 1 4 6",
 	wallet:
 		"M20 9V7H5a2 2 0 0 1 0-4h13v4M3 5v14a2 2 0 0 0 2 2h15v-5M21 11h-5a2 2 0 0 0 0 4h5Z",
 	list: "M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1",
