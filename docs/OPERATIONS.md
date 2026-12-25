@@ -2,7 +2,9 @@
 
 *Discover Stellar Together.*
 
-The [MVP](MVP.md) defines the game. The [README](../README.md) covers the visitor preview and local judge walkthrough. This guide describes a future owner-approved Testnet instance. No deployment address has been supplied. All server processes bind to loopback. Start with local services and no paid accounts.
+The [MVP](MVP.md) defines the game. The [README](../README.md) covers the visitor preview and local judge walkthrough. A local instance can use an approved Testnet deployment independently of the visitor site. The API binds to loopback.
+
+The [Vercel configuration](../web/vercel.json) serves a static visitor site with a null response at `/api/config`. Visitors can explore the map and connect Varial. Live Testnet gameplay needs a configured API and browser access to the approved Testnet RPC. For a shared instance, serve the built site and its API under one HTTPS origin, with the appropriate connection policy for Testnet RPC. Keep PostgreSQL and the indexer private. Each tester needs only the site and their own Testnet wallet. Publishing the shared instance requires separate approval.
 
 ## Configuration and launch
 
@@ -86,7 +88,7 @@ Schema 1 has no outstanding migration. Its only supported conversion is an ident
 | GET /api/config | Public network deployment metadata and contacts availability, or null in the local preview. |
 | GET /api/planets/{id}/visitors | Public count of distinct wallets in this deployment's indexed `visit` events for the planet. Returns `visitors`, `ledger` and `stale`, or null before the first checkpoint. A checkpoint untouched for over 30 seconds marks the count as delayed. |
 | GET /api/rank/players or /api/rank/guilds | Query offset, q and own. Returns ledger, stale, rows and optional own rank. The client displays 20 rows and uses row 21 as the next-page signal. Equal scores share rank. Stable tie-breaks use wallet or numeric guild ID. |
-| GET /api/guild/{id} | Indexed member roles and pending applications with current player levels. Requests are oldest first. `appliedAt` comes from the ledger close time of each active request. The Guild badge uses this same response and hides when `stale` indicates a checkpoint over 30 seconds old. Contract state remains authoritative. |
+| GET /api/guild/{id} | Indexed member roles, current levels, pending applications ordered oldest first and the current leadership offer recipient (`offer`, otherwise null). `appliedAt` is the ledger close time of each active request. Both Guild badges use this response and hide when `stale` indicates a checkpoint over 30 seconds old. Contract state remains authoritative. |
 | GET /api/history/{wallet} | Most recent 100 membership and role events with immutable ID, name snapshot and ledger time. Full events remain in PostgreSQL. |
 | POST /api/challenge | JSON wallet address. Returns challenge and serverKey plus an HttpOnly challenge cookie. |
 | POST /api/session | JSON signed challenge in the signed field. A successful response rotates the cookie. |

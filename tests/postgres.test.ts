@@ -265,6 +265,48 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		]);
 		assert.deepEqual((await roster(pool, n, 1)).requests, []);
 		assert.equal((await roster(pool, other, 1)).requests.length, 1);
+		// In one ledger the event ID decides which offer is current. Changing
+		// roles preserves an offer, leaving and rejoining invalidates it.
+		let nextId = 18;
+		const guildEvent = (kind: string, ...data: unknown[]) => ({
+			...item(kind, data, nextId++),
+			ledger: 128,
+		});
+		const checkOffer = async (target: string | null, ...batch: Entry[]) => {
+			await persist(pool, n, 128, 128, batch);
+			const guild = (await app.inject("/api/guild/1")).json();
+			assert.equal(guild.offer, target);
+		};
+		await checkOffer(
+			third,
+			guildEvent(
+				"player",
+				third,
+				{ name: "TestC", xp: "100", guild: 1, generation: 2 },
+				2,
+			),
+			guildEvent("role", third, 1, "Test team", 1),
+			guildEvent("offer", 1, third),
+			guildEvent("role", third, 1, "Test team", 2),
+			guildEvent("offer", 2, viewer),
+		);
+		assert.equal((await roster(pool, other, 1)).offer, null);
+		await checkOffer(null, guildEvent("offer", 1, null));
+		await checkOffer(
+			null,
+			guildEvent("offer", 1, third),
+			guildEvent("role", third, 1, "Test team", 0),
+			guildEvent("left", third, 1, "Test team", wallet),
+			guildEvent("role", third, 1, "Test team", 1),
+			guildEvent(
+				"player",
+				third,
+				{ name: "TestC", xp: "100", guild: 1, generation: 4 },
+				2,
+			),
+		);
+		await checkOffer(third, guildEvent("offer", 1, third));
+		await checkOffer(null, guildEvent("leader", 1, "Test team", wallet, third));
 	} finally {
 		await app.close();
 		await pool.end();

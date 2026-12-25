@@ -261,25 +261,31 @@ function Game({
 	const session = useRef(0),
 		latest = useRef(0);
 	const current = status?.location.planet ?? 0;
-	const reviewer =
-		!readOnly &&
-		wallet &&
-		status?.player.guild &&
-		(status.role === 3 || status.role === 2)
-			? `${wallet}:${status.player.generation}`
-			: "";
-	const managedRoster = useRoster(
+	const guildId = !readOnly && wallet && status ? status.player.guild : 0;
+	const ownRoster = useRoster(
 		network,
-		reviewer && status ? status.player.guild : 0,
-		reviewer,
+		guildId,
+		guildId && status ? `${wallet}:${status.player.generation}` : "",
 	);
+	const notifications =
+		online && !syncIssue && ownRoster.data?.stale === false
+			? ownRoster.data
+			: null;
+	const leadershipOffer =
+		(status?.role === 1 || status?.role === 2) &&
+		notifications?.offer === wallet;
 	const applicationCount =
-		online && !syncIssue && !managedRoster.data?.stale
-			? (managedRoster.data?.requests.length ?? 0)
+		status?.role === 3 || status?.role === 2
+			? (notifications?.requests.length ?? 0)
 			: 0;
-	const applicationLabel = applicationCount
-		? `${applicationCount} pending guild application${applicationCount === 1 ? "" : "s"}`
-		: undefined;
+	const guildLabel =
+		[
+			leadershipOffer && "Leadership offered to you",
+			applicationCount > 0 &&
+				`${applicationCount} pending guild application${applicationCount === 1 ? "" : "s"}`,
+		]
+			.filter(Boolean)
+			.join(" · ") || undefined;
 	const panel = page === "Connecting" ? "Wallet" : page;
 	const creatingGuild = page === "Create guild";
 	const activeTab = visits.length
@@ -692,15 +698,24 @@ function Game({
 							type="button"
 							key={key}
 							aria-current={activeTab === key ? "page" : undefined}
-							aria-description={key === "Guild" ? applicationLabel : undefined}
-							title={key === "Guild" ? applicationLabel : undefined}
+							aria-description={key === "Guild" ? guildLabel : undefined}
+							title={key === "Guild" ? guildLabel : undefined}
 							onClick={() => navigate(key)}
 						>
 							<Icon name={key} size={19} />
 							{key}
-							{key === "Guild" && applicationCount > 0 && (
-								<span className="application-badge" aria-hidden="true">
-									{applicationCount > 99 ? "99+" : applicationCount}
+							{key === "Guild" && guildLabel && (
+								<span className="guild-badges" aria-hidden="true">
+									{leadershipOffer && (
+										<span className="leadership-badge">
+											<Icon name="crown" size={14} />
+										</span>
+									)}
+									{applicationCount > 0 && (
+										<span className="application-badge">
+											{applicationCount > 99 ? "99+" : applicationCount}
+										</span>
+									)}
 								</span>
 							)}
 						</button>
@@ -989,7 +1004,7 @@ function Game({
 												status,
 												wallet,
 												network,
-												managedRoster,
+												ownRoster,
 												act,
 												playable,
 												say,

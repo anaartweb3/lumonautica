@@ -1189,12 +1189,19 @@ try {
 		level: 4,
 		appliedAt: "2026-12-25T18:24:00Z",
 	};
-	const guildIndex = { members: indexed, requests: [applicant], stale: false };
+	const guildIndex = {
+		members: indexed,
+		requests: [applicant],
+		stale: false,
+		offer: null as string | null,
+	};
 	await page.route(`${url}/api/guild/7`, (route) =>
 		route.fulfill({ json: guildIndex }),
 	);
 	const badge = page.locator(".application-badge");
+	const crown = page.locator(".leadership-badge");
 	const applications = page.getByRole("list", { name: "Pending applications" });
+	const guildResponse = page.waitForResponse(`${url}/api/guild/7`);
 	await click("Refresh from Testnet");
 	await page.keyboard.press("Escape");
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -1202,7 +1209,6 @@ try {
 	await page.evaluate(() => {
 		document.body.dataset.holdRead = "7";
 	});
-	const guildResponse = page.waitForResponse(`${url}/api/guild/7`);
 	await click("Guild");
 	const roster = page.getByRole("list", { name: "Roster" });
 	const profiles = roster.getByRole("button");
@@ -1490,12 +1496,71 @@ try {
 	guildIndex.requests.push(applicant);
 	await page.clock.fastForward(20_000);
 	await badge.waitFor();
+	// A moderator can receive both badges. Keep the application count separate.
+	const offerTo = async (target: string | null) => {
+		guildIndex.offer = target;
+		await page.evaluate((offer) => {
+			const guild = JSON.parse(document.body.dataset.fixtureGuild ?? "null");
+			document.body.dataset.fixtureGuild = JSON.stringify({ ...guild, offer });
+		}, target);
+		await page.clock.fastForward(20_000);
+	};
+	await page.keyboard.press("Escape");
+	await offerTo(self);
+	await crown.waitFor();
+	assert.equal(await badge.textContent(), "1");
+	assert.equal(
+		await guildTab.getAttribute("aria-description"),
+		"Leadership offered to you · 1 pending guild application",
+	);
+	for (const [width, height] of [
+		[1440, 900],
+		[768, 1024],
+		[320, 640],
+		[390, 844],
+	]) {
+		await page.setViewportSize({ width, height });
+		assert.ok(await crown.locator("svg").isVisible());
+		const left = await crown.boundingBox(),
+			right = await badge.boundingBox();
+		assert.ok(left && right && left.x + left.width <= right.x);
+		await page.screenshot({ path: `test-results/guild-offer-${width}.png` });
+	}
+	await guildTab.click();
+	const accept = guildDialog.getByRole("button", { name: "Accept leadership" });
+	await accept.waitFor();
+	await page.screenshot({ path: "test-results/guild-offer-panel.png" });
+	guildIndex.stale = true;
+	await page.clock.fastForward(20_000);
+	await crown.waitFor({ state: "detached" });
+	assert.equal(await badge.count(), 0);
+	guildIndex.stale = false;
+	await page.clock.fastForward(20_000);
+	await crown.waitFor();
 	await changeRole(1);
 	await badge.waitFor({ state: "detached" });
 	assert.equal(await applications.count(), 0);
 	await roster.waitFor();
 	assert.equal(await toggles.count(), 0);
 	assert.equal(await actions.count(), 0);
+	await crown.waitFor();
+	assert.equal(
+		await guildTab.getAttribute("aria-description"),
+		"Leadership offered to you",
+	);
+	await offerTo(member);
+	await crown.waitFor({ state: "detached" });
+	await accept.waitFor({ state: "detached" });
+	await offerTo(self);
+	await crown.waitFor();
+	await accept.waitFor();
+	await offerTo(null);
+	await crown.waitFor({ state: "detached" });
+	await accept.waitFor({ state: "detached" });
+	assert.equal(await guildTab.getAttribute("aria-description"), null);
+	console.log(
+		"Passed recipient-only leadership offers, simultaneous applications, stale updates, reassignment and cancellation",
+	);
 	console.log(
 		"Passed compact roster, keyboard controls, profile return and role-specific member actions",
 	);

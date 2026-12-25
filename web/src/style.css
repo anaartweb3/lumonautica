@@ -162,24 +162,41 @@ svg {
 	color: #ccbcff;
 	background: linear-gradient(to top, #9179ff19, transparent 70%);
 }
-.application-badge {
+.guild-badges {
 	position: absolute;
 	right: -4px;
-	top: calc(50% - 26px);
+	top: calc(50% - 28px);
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	pointer-events: none;
+}
+.leadership-badge,
+.application-badge {
 	display: grid;
 	place-items: center;
 	min-width: 18px;
 	height: 18px;
-	padding: 0 4px;
 	border-radius: 12px;
+	box-shadow: 0 0 0 2px #0b0d1e;
+}
+.leadership-badge {
+	width: 20px;
+	height: 20px;
+	color: #391e02;
+	background: linear-gradient(145deg, #fff1b1, #ffbb55);
+}
+.leadership-badge svg {
+	stroke-width: 2.4;
+}
+.application-badge {
+	padding: 0 4px;
 	background: #70efd5;
 	color: #081b23;
-	box-shadow: 0 0 0 2px #0b0d1e;
 	font-size: 11px;
 	font-weight: 750;
 	line-height: 1;
 	font-variant-numeric: tabular-nums;
-	pointer-events: none;
 }
 .nav nav button[aria-current]:after {
 	content: "";
@@ -1112,6 +1129,16 @@ dialog:has(.welcome, .reward)::backdrop {
 	object-fit: cover;
 	border-radius: 12px;
 }
+.leadership-offer {
+	background: linear-gradient(115deg, #ffc96112, #ffb13e05);
+	border-color: #ffce794d;
+}
+.leadership-offer h3 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: #ffda92;
+}
 .roster,
 .roster li {
 	display: grid;
@@ -1411,7 +1438,7 @@ label {
 		.nav nav {
 			left: 52%;
 		}
-		.nav nav svg {
+		.nav nav button > svg {
 			display: none;
 		}
 		.map-title {
@@ -1479,10 +1506,14 @@ label {
 		font-size: 11px;
 		padding: 0 3px;
 	}
-	.application-badge {
+	.guild-badges {
 		right: auto;
 		left: calc(50% + 6px);
 		top: calc(50% - 23px);
+	}
+	.guild-badges:has(.leadership-badge + .application-badge) {
+		left: calc(50% - 30px);
+		gap: 20px;
 	}
 	.nav nav button[aria-current]:after {
 		top: 0;

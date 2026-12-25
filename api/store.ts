@@ -137,6 +137,8 @@ export async function planetVisitors(pool: pg.Pool, n: Deployment, id: number) {
 	return result.rows[0] ?? null;
 }
 export async function roster(pool: pg.Pool, n: Deployment, id: number) {
+	// A new offer (including cancellation), acceptance or archive supersedes
+	// earlier offers. A recipient who leaves and rejoins loses the old offer.
 	const result = await pool.query(
 		`
  WITH last AS (SELECT DISTINCT ON(kind,data->>0) kind,data,at,ledger,id FROM game_events WHERE scope=$1
@@ -148,8 +150,16 @@ export async function roster(pool: pg.Pool, n: Deployment, id: number) {
    WHERE (kind='role' AND p.guild=$2::int AND data->>3!='0') OR
     (kind='request' AND data->>3='true' AND p.guild=0 AND data->>2=p.generation::text)
    ORDER BY last.ledger,last.id
+ ), transfer AS (
+   SELECT kind,data->>1 AS target,ledger,id FROM game_events
+   WHERE scope=$1 AND kind IN ('offer','leader','archive') AND data->>0=$2
+   ORDER BY ledger DESC,id DESC LIMIT 1
  )
  SELECT touched<now()-interval '30 seconds' AS stale,
+  (SELECT t.target FROM transfer t WHERE t.kind='offer'
+    AND EXISTS (SELECT 1 FROM entries WHERE kind='role' AND wallet=t.target AND role IN (1,2))
+    AND NOT EXISTS (SELECT 1 FROM game_events e WHERE e.scope=$1 AND e.kind='left'
+      AND e.data->>0=t.target AND e.data->>1=$2 AND (e.ledger,e.id)>(t.ledger,t.id))) AS offer,
   coalesce((SELECT json_agg(entries) FROM entries),'[]') AS entries
  FROM checkpoints WHERE scope=$1`,
 		[scope(n), String(id)],
@@ -165,6 +175,7 @@ export async function roster(pool: pg.Pool, n: Deployment, id: number) {
 	return {
 		members: rows.filter((r) => r.kind === "role"),
 		requests: rows.filter((r) => r.kind === "request"),
+		offer: result.rows[0]?.offer ?? null,
 		stale: result.rows[0]?.stale ?? true,
 	};
 }

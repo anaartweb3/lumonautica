@@ -25,7 +25,7 @@ type Props = {
 	status: Status | null;
 	wallet: string;
 	network: Network | null;
-	managedRoster: ReturnType<typeof useRoster>;
+	ownRoster: ReturnType<typeof useRoster>;
 	act: Act;
 	playable: boolean;
 	say: (message: Feedback) => void;
@@ -48,12 +48,17 @@ type Membership = {
 type Roster = {
 	members: Membership[];
 	requests: (Membership & { appliedAt: string | null })[];
+	offer: string | null;
 	stale: boolean;
 };
 
-// The Guild badge and the moderator's panel share one indexed response.
-export function useRoster(network: Network | null, id: number, reviewer = "") {
-	const scope = network && id ? `${network.contract}:${id}:${reviewer}` : "";
+// Only poll the connected player's own guild. The panel and menu share the response.
+export function useRoster(
+	network: Network | null,
+	id: number,
+	membership = "",
+) {
+	const scope = network && id ? `${network.contract}:${id}:${membership}` : "";
 	const [result, setResult] = useState<{
 		scope: string;
 		data: Roster | null;
@@ -66,7 +71,7 @@ export function useRoster(network: Network | null, id: number, reviewer = "") {
 		const controller = new AbortController();
 		let reading = false;
 		async function read() {
-			if (reading || (reviewer && document.hidden)) return;
+			if (reading || (membership && document.hidden)) return;
 			reading = true;
 			try {
 				if (!navigator.onLine) throw Error();
@@ -83,7 +88,7 @@ export function useRoster(network: Network | null, id: number, reviewer = "") {
 					setResult((previous) => ({
 						scope,
 						data:
-							reviewer && previous?.scope === scope && previous.data
+							membership && previous?.scope === scope && previous.data
 								? { ...previous.data, stale: true }
 								: null,
 					}));
@@ -92,8 +97,8 @@ export function useRoster(network: Network | null, id: number, reviewer = "") {
 			}
 		}
 		void read();
-		const timer = reviewer ? setInterval(read, 20000) : undefined;
-		if (reviewer) document.addEventListener("visibilitychange", read);
+		const timer = membership ? setInterval(read, 20000) : undefined;
+		if (membership) document.addEventListener("visibilitychange", read);
 		window.addEventListener("online", read);
 		return () => {
 			controller.abort();
@@ -101,7 +106,7 @@ export function useRoster(network: Network | null, id: number, reviewer = "") {
 			document.removeEventListener("visibilitychange", read);
 			window.removeEventListener("online", read);
 		};
-	}, [network, scope, id, reviewer]);
+	}, [network, scope, id, membership]);
 	return { id, data: result?.scope === scope ? result.data : undefined };
 }
 
@@ -384,13 +389,16 @@ export function Community({
 	status,
 	wallet,
 	network,
-	managedRoster,
+	ownRoster,
 	act,
 	playable,
 	say,
 	start,
 }: Props) {
-	const [guild, setGuild] = useState<Guild | null>(null);
+	const [snapshot, setSnapshot] = useState<{
+		guild: Guild;
+		indexedOffer: string | null;
+	} | null>(null);
 	const [player, setPlayer] = useState<Status | null>(
 			viewUser && viewUser !== wallet ? null : status,
 		),
@@ -405,10 +413,11 @@ export function Community({
 	const [failure, failed] = useState(false);
 	const a = viewUser || wallet,
 		own = a === wallet;
-	const mine = !!status && chosen === status.player.guild && !!chosen;
-	const managed = chosen === managedRoster.id;
-	const selectedRoster = useRoster(network, managed ? 0 : chosen);
-	const detail = (managed ? managedRoster : selectedRoster).data;
+	const mine = !!status && chosen === ownRoster.id && !!chosen;
+	const selectedRoster = useRoster(network, mine ? 0 : chosen);
+	const detail = (mine ? ownRoster : selectedRoster).data;
+	// Recheck the contract if the indexed offer changes while the panel is open.
+	const indexedOffer = mine ? (detail?.offer ?? null) : null;
 	useEffect(() => {
 		if (!network) return;
 		let active = true;
@@ -428,8 +437,8 @@ export function Community({
 				}
 			} else if (chosen) {
 				const sdk = await import("./wallet.ts");
-				const g = await sdk.read<Guild>(network, "guild", chosen);
-				if (active) setGuild(g);
+				const guild = await sdk.read<Guild>(network, "guild", chosen);
+				if (active) setSnapshot({ guild, indexedOffer });
 			} else {
 				const data = await request(
 					`rank/${group}?${new URLSearchParams({ offset: String(offset), q: query, own: group === "players" ? wallet : String(status?.player.guild ?? 0) })}`,
@@ -443,10 +452,22 @@ export function Community({
 		return () => {
 			active = false;
 		};
-	}, [page, network, chosen, query, offset, group, wallet, a, own, status]);
+	}, [
+		page,
+		network,
+		chosen,
+		query,
+		offset,
+		group,
+		wallet,
+		a,
+		own,
+		status,
+		indexedOffer,
+	]);
 	function browse() {
 		choose(0);
-		setGuild(null);
+		setSnapshot(null);
 		load(null);
 	}
 	const wait =
@@ -595,7 +616,7 @@ export function Community({
 			</>
 		);
 	if (chosen) {
-		if (!guild || guild.id !== chosen || !detail)
+		if (!snapshot || snapshot.guild.id !== chosen || !detail)
 			return (
 				<>
 					{wait}
@@ -605,9 +626,10 @@ export function Community({
 				</>
 			);
 		const { members, requests: applications } = detail;
-		const g = guild,
+		const g = snapshot.guild,
+			offer = snapshot.indexedOffer === indexedOffer ? g.offer : undefined,
 			leader = mine && status.role === 3,
-			mod = mine && managed,
+			mod = mine && (status.role === 2 || leader),
 			applied = applications.some((r) => r.wallet === wallet);
 		const roster = sortedRoster(g, members, wallet, status);
 		return (
@@ -659,6 +681,24 @@ export function Community({
 												: "Apply to join"}
 									</button>
 								))}
+						{mine && !leader && offer === wallet && (
+							<div className="box leadership-offer">
+								<h3>
+									<Icon name="crown" size={20} /> Leadership offer
+								</h3>
+								<p>
+									You’ve been offered leadership of {g.name}. If you accept, the
+									current leader becomes a member.
+								</p>
+								<button
+									type="button"
+									disabled={!playable}
+									onClick={() => act("accept_leadership", chosen)}
+								>
+									Accept leadership
+								</button>
+							</div>
+						)}
 						{mod && detail.stale && (
 							<p role="status">
 								Application updates delayed. Showing the last indexed records.
@@ -726,7 +766,7 @@ export function Community({
 								>
 									Switch to {g.open ? "applications" : "open enrollment"}
 								</button>
-								{g.offer && (
+								{offer && (
 									<button
 										type="button"
 										onClick={() => act("offer_leadership", chosen, null)}
@@ -735,14 +775,6 @@ export function Community({
 									</button>
 								)}
 							</>
-						)}
-						{g.offer === wallet && (
-							<button
-								type="button"
-								onClick={() => act("accept_leadership", chosen)}
-							>
-								Accept leadership
-							</button>
 						)}
 						<Roster
 							key={`${chosen}:${wallet}:${status?.role}`}
