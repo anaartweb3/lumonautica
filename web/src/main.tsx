@@ -36,6 +36,7 @@ import type { NetworkName, Quote, TransactionStage } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
 import {
+	confirmations,
 	FeedbackBanner,
 	ErrorAlert,
 	TransactionProgress,
@@ -531,7 +532,7 @@ function Game({
 				show("Registration complete");
 			} else {
 				report("syncing");
-				say("Confirmed on Testnet.");
+				say(`${confirmations[q.method]} · Testnet`);
 				if (
 					q.method === "travel" ||
 					q.method === "create_guild" ||
@@ -588,6 +589,7 @@ function Game({
 			<TransactionProgress
 				key={stage.name}
 				stage={stage.name}
+				confirmation={typeof msg === "string" ? msg : ""}
 				since={stage.since}
 				moving={moving}
 				floating={page === "Galaxy"}

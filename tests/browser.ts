@@ -817,6 +817,7 @@ try {
 	await quote.getByText(/By application · Approval required/).waitFor();
 	await click("Confirm in Varial");
 	await alert.getByText("Testnet rejected the transaction").waitFor();
+	assert.equal(await page.getByText("Guild created · Testnet").count(), 0);
 	assert.equal(await guildName.inputValue(), "First Guild");
 	assert.equal(await description.inputValue(), draft);
 	assert.ok(await approval.isChecked());
@@ -862,11 +863,6 @@ try {
 	};
 	const reward = page.getByRole("dialog", { name: "XP claimed" });
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.locator(".log").click();
-	await offerReward(2);
-	await page.evaluate(() => {
-		document.body.dataset.stepTransaction = "yes";
-	});
 	const progress = page.locator(".tx-progress");
 	const nextStage = async () => {
 		await page
@@ -876,6 +872,25 @@ try {
 			window.dispatchEvent(new Event("fixture-next-stage")),
 		);
 	};
+	await click("Guild");
+	await click("Create guild");
+	await guildName.fill("First Guild");
+	await review.click();
+	await page.evaluate(() => {
+		document.body.dataset.confirmGuild = "yes";
+	});
+	await click("Confirm in Varial");
+	await progress.getByText("Guild created · Testnet").waitFor();
+	await nextStage();
+	await page
+		.locator(".toast.float")
+		.filter({ hasText: "Guild created · Testnet" })
+		.waitFor();
+	await page.locator(".log").click();
+	await offerReward(2);
+	await page.evaluate(() => {
+		document.body.dataset.stepTransaction = "yes";
+	});
 	await click("Claim XP");
 	await progress.getByText("Preparing transaction").waitFor();
 	await nextStage();
@@ -1054,9 +1069,17 @@ try {
 	await click("Refresh from Testnet");
 	await page.keyboard.press("Escape");
 	await page.setViewportSize({ width: 1440, height: 900 });
+	// The index can answer first. Wait for on-chain membership before showing a roster.
+	await page.evaluate(() => {
+		document.body.dataset.holdRead = "7";
+	});
+	const guildResponse = page.waitForResponse(`${url}/api/guild/7`);
 	await click("Guild");
 	const roster = page.getByRole("list", { name: "Roster" });
 	const profiles = roster.getByRole("button");
+	await guildResponse;
+	assert.equal(await roster.count(), 0);
+	await nextStage();
 	await roster.waitFor();
 	assert.deepEqual(await profiles.allTextContents(), [
 		"VegaMemberLv. 10",
@@ -1083,9 +1106,34 @@ try {
 	);
 	await profiles.filter({ hasText: "W".repeat(30) }).click();
 	await profile.getByText(self, { exact: true }).waitFor();
+	await profile.getByText("Only indexed events are shown.").waitFor();
+	await page.keyboard.press("Escape");
+	await click("Guild");
+	// Hold both public reads to prove they start together and can finish independently.
+	await page.evaluate((address) => {
+		document.body.dataset.holdRead = address;
+	}, leader);
+	const historyUrl = `${url}/api/history/${leader}`;
+	let releaseHistory!: () => void;
+	const pending = new Promise<void>((resolve) => {
+		releaseHistory = resolve;
+	});
+	await page.route(historyUrl, async (route) => {
+		await pending;
+		await route.fulfill({ status: 503 });
+	});
+	const historyRequest = page.waitForRequest(historyUrl);
+	await profiles.filter({ hasText: "Zulu" }).click();
+	await historyRequest;
+	await nextStage();
+	await profile.getByText(leader, { exact: true }).waitFor();
+	await profile.getByText("Reading guild history…").waitFor();
+	releaseHistory();
+	await profile.getByText("History incomplete").waitFor();
+	assert.ok(await profile.getByText(leader, { exact: true }).isVisible());
 	assert.deepEqual(failures, []);
 	console.log(
-		"Passed guild roster levels, alphabetical ties, delayed indexing and member profiles",
+		"Passed guild roster levels, alphabetical ties, parallel reads and delayed or unavailable history",
 	);
 	await page.close();
 } finally {

@@ -35,7 +35,11 @@ function nextStage() {
 }
 
 // Keep the real connection flow with the Varial fixture, but never contact RPC.
-export async function read(_: Network, method: string) {
+export async function read(_: Network, method: string, key?: string | number) {
+	if (key !== undefined && document.body.dataset.holdRead === String(key)) {
+		delete document.body.dataset.holdRead;
+		await nextStage();
+	}
 	if (method === "guild" && document.body.dataset.fixtureGuild)
 		return JSON.parse(document.body.dataset.fixtureGuild);
 	if (method === "atlas")
@@ -109,7 +113,7 @@ export async function prepare(
 // No wallet prompt or broadcast. Only the in-memory test bundle uses this fixture.
 export async function submit(
 	_: Network,
-	_address: string,
+	address: string,
 	quote: Quote,
 	_current: () => boolean,
 	report: (stage: TransactionStage) => void,
@@ -124,6 +128,11 @@ export async function submit(
 			report(stage);
 			await nextStage();
 		}
+	}
+	if (quote.method === "create_guild" && document.body.dataset.confirmGuild) {
+		// Hold the next profile refresh after a successful submission.
+		document.body.dataset.holdRead = address;
+		return;
 	}
 	if (quote.method === "claim_xp" && document.body.dataset.confirmClaim) {
 		const saved = sessionStorage.getItem(playerKey);

@@ -201,7 +201,7 @@ export function Community({
 	const [player, setPlayer] = useState<Status | null>(
 			viewUser && viewUser !== wallet ? null : status,
 		),
-		[history, setHistory] = useState<Timeline[]>([]);
+		[history, setHistory] = useState<Timeline[] | null>(null);
 	const [board, load] = useState<Board | null>(null),
 		[group, setGroup] = useState(page === "Guild" ? "guilds" : "players");
 	const [query, search] = useState(""),
@@ -221,14 +221,21 @@ export function Community({
 			if (page === "Profile" && !chosen) {
 				if (!a) return;
 				const sdk = await import("./wallet.ts");
+				// Start the public history read now, but let the profile appear independently.
+				const timeline = request(`history/${a}`).catch(() => null);
 				const p = own ? status : await sdk.read<Status>(network, "status", a);
 				if (active) setPlayer(p);
-				const result = await request(`history/${a}`);
-				if (active) setHistory(result);
+				const result = await timeline;
+				if (active) {
+					if (result) setHistory(result);
+					else failed(true);
+				}
 			} else if (chosen) {
 				const sdk = await import("./wallet.ts");
-				const g = await sdk.read<Guild>(network, "guild", chosen);
-				const detail = await request(`guild/${chosen}`);
+				const [g, detail] = await Promise.all([
+					sdk.read<Guild>(network, "guild", chosen),
+					request(`guild/${chosen}`),
+				]);
 				if (active) {
 					setGuild(g);
 					setMembers(detail.members);
@@ -343,7 +350,7 @@ export function Community({
 					</div>
 				))}
 				<h3>Guild history</h3>
-				{history.map((h, i) => (
+				{history?.map((h, i) => (
 					<button
 						type="button"
 						className="line"
@@ -363,7 +370,11 @@ export function Community({
 						}}
 					/>
 				) : (
-					<p>Only indexed events are shown.</p>
+					<p>
+						{history
+							? "Only indexed events are shown."
+							: "Reading guild history…"}
+					</p>
 				)}
 				{network.contacts &&
 					wallet &&

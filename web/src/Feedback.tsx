@@ -4,6 +4,7 @@ import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
 import type { TransactionStage } from "./wallet.ts";
 import {
+	type Action,
 	type Feedback,
 	type Planet,
 	type Problem,
@@ -11,6 +12,24 @@ import {
 	type Status,
 	threshold,
 } from "./game.ts";
+
+export const confirmations = {
+	register: "Registration confirmed",
+	travel: "Flight complete",
+	claim_xp: "XP claimed",
+	create_guild: "Guild created",
+	join: "Guild joined",
+	apply: "Guild application sent",
+	withdraw_request: "Application withdrawn",
+	approve: "Member admitted",
+	reject: "Application declined",
+	change_role: "Member role updated",
+	remove: "Member removed",
+	leave: "You left the guild",
+	recruitment: "Recruitment updated",
+	offer_leadership: "Leadership offer updated",
+	accept_leadership: "Leadership accepted",
+} satisfies Record<Action, string>;
 
 const stages = {
 	checking: [
@@ -39,11 +58,13 @@ const secondsSince = (start: number) =>
 
 export function TransactionProgress({
 	stage,
+	confirmation,
 	since,
 	moving,
 	floating,
 }: {
 	stage: TransactionStage;
+	confirmation: string;
 	since: number;
 	moving: boolean;
 	floating: boolean;
@@ -72,7 +93,9 @@ export function TransactionProgress({
 				/>
 			</span>
 			<div role="status" aria-atomic="true">
-				<strong>{title}</strong>
+				<strong>
+					{stage === "syncing" && confirmation ? confirmation : title}
+				</strong>
 				{slow
 					? "Still checking for confirmation. No need to sign again."
 					: detail}
