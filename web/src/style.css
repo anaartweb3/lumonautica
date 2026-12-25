@@ -715,6 +715,26 @@ label,
 	bottom: 0;
 	border-radius: 0;
 }
+.sync-delay {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 16px;
+	background: #281f26;
+	border-bottom: 1px solid #ffc98140;
+	font-size: 13px;
+	line-height: 1.45;
+	color: #efdbcb;
+}
+.sync-delay strong {
+	display: block;
+	color: #ffce8b;
+	font-size: 14px;
+}
+.sync-delay .control {
+	margin: -6px -8px -6px auto;
+	flex: none;
+}
 dialog:has(.welcome) {
 	inset: 0;
 	margin: auto;

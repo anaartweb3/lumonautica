@@ -38,6 +38,12 @@ const offline = {
 	title: "You’re offline",
 	detail: "Reconnect to resume Testnet transactions.",
 };
+async function readConfig(): Promise<Network | null> {
+	const res = await fetch("/api/config", { cache: "no-store" });
+	if (!res.ok || !res.headers.get("content-type")?.includes("application/json"))
+		throw res;
+	return res.json();
+}
 type Page =
 	| (typeof pages)[number]
 	| "Planets"
@@ -185,6 +191,7 @@ function Game({
 		[profile, setProfile] = useState<Status | null>();
 	const status = profile ?? null;
 	const [msg, say] = useState<Feedback>(""),
+		[syncIssue, setSyncIssue] = useState<Feedback>(""),
 		[online, setOnline] = useState(navigator.onLine),
 		[busy, wait] = useState(false),
 		[quote, setQuote] = useState<Quote | null>(null);
@@ -213,6 +220,7 @@ function Game({
 	}
 	function clearSession() {
 		setPreview(null);
+		setSyncIssue("");
 		session.current++;
 		latest.current++;
 		setWallet("");
@@ -241,21 +249,37 @@ function Game({
 			say(`Varial confirmed ${mode}.`);
 		}
 	}
-	async function refresh(address: string, initial = false) {
+	async function refresh(
+		address: string,
+		trigger: "initial" | "background" | "manual" = "manual",
+	) {
 		if (readOnly) return;
 		const version = ++latest.current,
 			token = session.current;
+		let source = "Game server";
+		// Retry independent reads only. Never replay reconciliation or a wallet action.
+		async function load<T>(read: () => Promise<T>) {
+			try {
+				return await read();
+			} catch (error) {
+				if (
+					trigger !== "background" ||
+					version !== latest.current ||
+					(error instanceof Response && error.status < 500) ||
+					(error instanceof Error && error.name === "Notice")
+				)
+					throw error;
+				await new Promise((resolve) => setTimeout(resolve, 1500));
+				if (version !== latest.current || !navigator.onLine || document.hidden)
+					throw error;
+				return read();
+			}
+		}
 		try {
-			const res = await fetch("/api/config", { cache: "no-store" });
-			if (
-				!res.ok ||
-				!res.headers.get("content-type")?.includes("application/json")
-			)
-				throw Error();
-			const config = (await res.json()) as Network | null;
+			const config = await load(readConfig);
 			if (version !== latest.current) return;
 			if (
-				!initial &&
+				trigger !== "initial" &&
 				network &&
 				(network.contract !== config?.contract || network.hash !== config?.hash)
 			) {
@@ -265,16 +289,21 @@ function Game({
 			}
 			if (config) {
 				const sdk = await import("./wallet.ts");
+				source = "Testnet";
 				if (address)
 					await sdk.reconcile(config, address).catch((err) => {
-						if (session.current === token)
+						if (version === latest.current && session.current === token)
 							say(problem(err, "Couldn’t confirm the transaction"));
 					});
+				if (version !== latest.current) return;
 				const [data, player] = await Promise.all([
-					sdk.read<Atlas>(config, "atlas"),
-					address ? sdk.read<Status | null>(config, "status", address) : null,
+					load(() => sdk.read<Atlas>(config, "atlas")),
+					address
+						? load(() => sdk.read<Status | null>(config, "status", address))
+						: null,
 				]);
 				if (version !== latest.current) return;
+				setSyncIssue("");
 				if (player && status && player.player.xp !== status.player.xp) {
 					const delta = player.level - status.level;
 					say(
@@ -286,17 +315,25 @@ function Game({
 				setProfile(address ? (player ?? null) : undefined);
 				return player;
 			}
+			setSyncIssue("");
 		} catch {
-			if (version === latest.current && !initial)
-				say({
+			if (version !== latest.current || trigger === "initial") return;
+			if (trigger === "background") {
+				setSyncIssue(`${source} sync delayed`);
+			} else {
+				setSyncIssue({
 					title: "Live data unavailable",
-					detail: "Check your connection, then refresh from Testnet.",
+					detail:
+						source === "Testnet"
+							? "Couldn’t read the latest game state from Stellar Testnet. Refresh from Testnet to try again."
+							: "Couldn’t load the game server configuration. Check the server and try again.",
 				});
+			}
 		} finally {
 			if (version === latest.current) ready(true);
 		}
 	}
-	const initialLoad = useEffectEvent(() => refresh("", true));
+	const initialLoad = useEffectEvent(() => refresh("", "initial"));
 	const changed = useEffectEvent((reason: unknown) => {
 		// Varial's disconnect() acts on the newly selected account/network.
 		// Invalidate the old local session without revoking a different grant.
@@ -321,7 +358,8 @@ function Game({
 		};
 	}, []);
 	const updateLedger = useEffectEvent(() => {
-		if (network && !busy && !quote && !document.hidden) void refresh(wallet);
+		if (network && online && !busy && !quote && !document.hidden)
+			void refresh(wallet, "background");
 	});
 	useEffect(() => {
 		const timer = setInterval(updateLedger, 60000);
@@ -451,11 +489,32 @@ function Game({
 			<Icon name="arrow" />
 		</button>
 	);
+	const delayed = online && typeof syncIssue === "string" && syncIssue && (
+		<div
+			role="status"
+			className={page === "Galaxy" ? "sync-delay float toast" : "sync-delay"}
+		>
+			<Icon name="refresh" />
+			<span>
+				<strong>{syncIssue}</strong>
+				Showing the last confirmed data. Retrying automatically.
+			</span>
+			<Control
+				title="Dismiss sync notice"
+				icon="close"
+				onClick={() => setSyncIssue("")}
+			/>
+		</div>
+	);
 	const feedback = (
 		<FeedbackBanner
 			floating={page === "Galaxy"}
-			message={online ? msg : offline}
-			dismiss={online ? () => say("") : undefined}
+			message={
+				!online
+					? offline
+					: msg || (typeof syncIssue === "string" ? "" : syncIssue)
+			}
+			dismiss={online ? () => (msg ? say("") : setSyncIssue("")) : undefined}
 		/>
 	);
 	const pending = (
@@ -569,6 +628,7 @@ function Game({
 						page === "Planet" && viaList ? () => navigate("Planets") : undefined
 					}
 				>
+					{delayed}
 					<section>
 						{welcoming && (
 							<Welcome
@@ -839,7 +899,7 @@ function Game({
 					</section>
 				</Sheet>
 			)}
-			{page === "Galaxy" && feedback}
+			{page === "Galaxy" && (msg ? feedback : delayed || feedback)}
 		</>
 	);
 }

@@ -34,6 +34,8 @@ The eight worlds have distinct palettes. Genesis has blue oceans, Soroswap viole
 
 Hover or focus a world to see the route. Select **Preview flight** to follow the ship through every hop. Keep the route visibly marked as a preview. This is a local visualization with no signing, spending, visit credit or changes to the confirmed location. Show confirmed travel only after ledger confirmation.
 
+Background refreshes run independently of flight previews. Retry a transient background read once. If data remains unavailable, keep the last confirmed state visible, indicate delayed sync and clear that notice on recovery. Show explicit errors for failed manual refreshes. Never automatically repeat a signature request or transaction submission.
+
 Open directly on a full-screen interactive star map. Visitors can inspect public planets, routes, quest descriptions and real standings before connecting a wallet. A read-only visitor cannot submit actions. Start registered Lumonauts at Genesis. No fog of war, procedurally changing geography, planet level locks, mandatory guild membership or guild travel approvals.
 
 Use a dark, legible sky, distinctive planet silhouettes, restrained animation and a visible ship at the confirmed Lumonaut location. Keep labels readable at different zoom levels. Use a fixed authored layout per network. Decorative stars have no gameplay meaning. Show newly added planets with a short reveal on first observation, with a static alternative for reduced motion.

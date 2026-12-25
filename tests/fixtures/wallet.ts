@@ -17,6 +17,12 @@ const playerKey = "fixture-player";
 export async function read(_: Network, method: string) {
 	if (method === "atlas") return local;
 	if (method === "status") {
+		const fixture = document.body.dataset;
+		fixture.statusReads = String(Number(fixture.statusReads ?? 0) + 1);
+		if (Number(fixture.failReads) > 0) {
+			fixture.failReads = String(Number(fixture.failReads) - 1);
+			throw new TypeError("Simulated RPC interruption");
+		}
 		const saved = sessionStorage.getItem(playerKey);
 		return saved && !document.body.dataset.delayProfile
 			? (JSON.parse(saved) as Status)

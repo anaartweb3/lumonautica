@@ -635,11 +635,87 @@ try {
 	);
 	await click("Connect Varial");
 	await wallet.getByRole("alert").getByText("Live data unavailable").waitFor();
+	assert.match(
+		await wallet.getByRole("alert").innerText(),
+		/game server configuration/,
+	);
 	assert.equal(await register.count(), 0);
 	await click("Refresh from Testnet");
 	await openProfile.waitFor();
+	assert.equal(await alert.count(), 0);
 	console.log(
 		"Passed registered reconnect and manual wallet access during a slow lookup",
+	);
+
+	await page.keyboard.press("Escape");
+	const soroban = page.getByRole("dialog", { name: "Soroban" });
+	const delay = page
+		.getByRole("status")
+		.filter({ hasText: "Testnet sync delayed" });
+	const reads = () =>
+		page.evaluate(() => Number(document.body.dataset.statusReads));
+	const waitForReads = (count: number) =>
+		page.waitForFunction(
+			(n) => Number(document.body.dataset.statusReads) >= n,
+			count,
+		);
+	const originalReads = await reads();
+	await click("Soroban, preview");
+	await click("Preview flight");
+	await click("Soroban, preview");
+	assert.equal(await reads(), originalReads);
+	assert.equal(await alert.count(), 0);
+	// Fail a periodic read while in flight. Its retry finishes on the reopened planet.
+	await click("Preview flight");
+	await page.evaluate(() => {
+		document.body.dataset.failReads = "1";
+	});
+	await page.clock.fastForward(60_000);
+	await waitForReads(originalReads + 1);
+	await click("Soroban, preview");
+	await page.clock.fastForward(1600);
+	await waitForReads(originalReads + 2);
+	assert.equal(await alert.count(), 0);
+	assert.equal(await delay.count(), 0);
+	await soroban.getByText("Genesis → Soroban").waitFor();
+	assert.match(await soroban.innerText(), /95 remaining/);
+	// A longer outage is visible without becoming a failed travel alert.
+	await page.evaluate(() => {
+		document.body.dataset.failReads = "2";
+	});
+	await page.clock.fastForward(60_000);
+	await waitForReads(originalReads + 3);
+	await page.clock.fastForward(1600);
+	await delay.waitFor();
+	assert.equal(await alert.count(), 0);
+	assert.equal(await reads(), originalReads + 4);
+	assert.match(await page.locator(".hud").innerText(), /100 · Genesis/);
+	await page.screenshot({ path: "test-results/soroban-delayed.png" });
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.screenshot({ path: "test-results/soroban-delayed-desktop.png" });
+	await page.clock.fastForward(60_000);
+	await delay.waitFor({ state: "hidden" });
+	assert.equal(await reads(), originalReads + 5);
+	await soroban.getByText("Genesis → Soroban").waitFor();
+	// A foreground refresh still reports a read failure. It supersedes any queued retry.
+	await page.evaluate(() => {
+		document.body.dataset.failReads = "2";
+	});
+	await page.clock.fastForward(60_000);
+	await waitForReads(originalReads + 6);
+	await click("Refresh from Testnet");
+	await alert.getByText(/Couldn’t read the latest game state/).waitFor();
+	await page.clock.fastForward(2000);
+	assert.equal(await reads(), originalReads + 7);
+	await click("Refresh from Testnet");
+	await alert.waitFor({ state: "hidden" });
+	assert.equal(await reads(), originalReads + 8);
+	assert.equal(
+		await page.locator("body").getAttribute("data-registration"),
+		null,
+	);
+	console.log(
+		"Passed Soroban preview, read retry, delayed sync and automatic recovery",
 	);
 
 	await page.evaluate(() => sessionStorage.removeItem("fixture-player"));
