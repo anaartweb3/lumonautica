@@ -827,8 +827,15 @@ function Game({
 								<p>
 									Choose any destination and select Preview flight to see its
 									route for free. Previews spend no energy and record no visits
-									or XP. The three launch quests end at 150 XP and level 2.
-									Network fees can apply.
+									or XP. Network fees can apply.
+								</p>
+								<p>
+									Active quests offer{" "}
+									{atlas.quests.reduce(
+										(total, q) => total + (q.active ? q.xp : 0),
+										0,
+									)}{" "}
+									XP in total. Claim your rewards in the Genesis mission log.
 								</p>
 								<p>
 									Pan with arrow keys, zoom with + or −, and press Home to

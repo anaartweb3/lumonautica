@@ -98,12 +98,11 @@ impl Game {
         players::refresh(&mut player, time);
         let mut earned = Vec::new(&e);
         let mut claimed = Vec::new(&e);
-        for id in 1..=6 {
-            if let Some(q) = get(&e, &Key::Earned(a.clone(), id)) {
-                earned.push_back(q)
-            }
+        for id in 1..=quests::ALL_PLANETS {
             if let Some(q) = get(&e, &Key::Claim(a.clone(), id)) {
                 claimed.push_back(q)
+            } else if let Some(q) = quests::pending(&e, &a, id) {
+                earned.push_back(q)
             }
         }
         Some(Status {
@@ -123,7 +122,7 @@ impl Game {
             planets.push_back(galaxy::planet(&e, id))
         }
         let mut quests = Vec::new(&e);
-        for id in 1..=6 {
+        for id in 1..=quests::ALL_PLANETS {
             quests.push_back(quests::read(&e, id))
         }
         Atlas {
@@ -270,15 +269,22 @@ impl Game {
         e.deployer()
             .update_current_contract(soroban_sdk::ContractExecutable::Wasm(hash));
     }
-    // A future release must keep Settings readable and explicitly implement each new transition.
-    // V1 supports only the identical bootstrap layout with a zero schema marker.
+    // Both the bootstrap and schema 1 use the original six-quest layout.
     pub fn migrate(e: Env, from: u32) {
         let mut s = raw(&e);
         s.admin.require_auth();
         assert_with_error!(
             &e,
-            s.network == e.ledger().network_id() && s.schema == from && from == 0 && SCHEMA == 1,
+            s.network == e.ledger().network_id()
+                && s.schema == from
+                && matches!(from, 0 | 1)
+                && SCHEMA == 2,
             Error::Version
+        );
+        quests::add_all_planets(&e);
+        e.storage().instance().set(
+            &Key::AtlasAtMigration,
+            &(galaxy::graph(&e).len(), e.ledger().timestamp()),
         );
         s.schema = SCHEMA;
         event(&e, "migrate", (from, SCHEMA, s.release));

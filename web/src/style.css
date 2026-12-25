@@ -838,7 +838,12 @@ dialog:has(.welcome, .reward)::backdrop {
 	font-size: 14px;
 	font-weight: 600;
 }
-.reward progress {
+.planet-progress {
+	display: grid;
+	gap: 7px;
+	color: #94f5dc;
+}
+:is(.reward, .planet-progress) progress {
 	display: block;
 	width: 100%;
 	height: 9px;
@@ -849,13 +854,13 @@ dialog:has(.welcome, .reward)::backdrop {
 	background: #2a3050;
 	--fill: linear-gradient(90deg, #916cff, #71e9ff);
 }
-.reward progress::-webkit-progress-bar {
+:is(.reward, .planet-progress) progress::-webkit-progress-bar {
 	background: transparent;
 }
-.reward progress::-webkit-progress-value {
+:is(.reward, .planet-progress) progress::-webkit-progress-value {
 	background: var(--fill);
 }
-.reward progress::-moz-progress-bar {
+:is(.reward, .planet-progress) progress::-moz-progress-bar {
 	background: var(--fill);
 }
 .reward > [role="status"] {

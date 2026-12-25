@@ -183,6 +183,34 @@ export function PlanetSheet({
 
 const filterKey = "lumonautica:hideCompleted";
 
+function PlanetProgress({
+	planets,
+	visited,
+}: {
+	planets: Planet[];
+	visited: number;
+}) {
+	const remaining = planets.filter((p) => !(visited & (1 << p.id)));
+	const count = planets.length - remaining.length;
+	return (
+		<div className="planet-progress">
+			<strong>
+				{count} / {planets.length} planets visited
+			</strong>
+			<progress
+				aria-label="Planets visited"
+				value={count}
+				max={planets.length}
+			/>
+			{remaining.length > 0 && (
+				<span className="meta">
+					Still to visit · {remaining.map((p) => p.name).join(", ")}
+				</span>
+			)}
+		</div>
+	);
+}
+
 function MissionLog({
 	atlas,
 	status,
@@ -263,6 +291,12 @@ function MissionLog({
 									? `${Math.min(5, numberOfVisits(status))} / 5 destinations.`
 									: ""}
 						</p>
+						{q.id === 7 && q.active && status && !claimed && !earned && (
+							<PlanetProgress
+								planets={atlas.planets}
+								visited={status.location.visited}
+							/>
+						)}
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>

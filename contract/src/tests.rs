@@ -178,6 +178,111 @@ fn any_five_destinations_including_soroban_and_meridian() {
 }
 
 #[test]
+fn all_planets_counts_landings_and_pays_once() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let a = user(&c, "Voyager");
+    let g = create(&c, &a, "Trailblazers", true);
+    let atlas = c.atlas();
+    let q = atlas.quests.get(6).unwrap();
+    assert_eq!(
+        (q.id, q.xp, q.energy, q.min_level, q.difficulty),
+        (7, 100, 0, 1, 2)
+    );
+    assert!(q.active && matches!(q.objective, quests::Objective::AllPlanets));
+    assert!(c.try_configure_quest(&7, &1, &true, &101, &0).is_err());
+    assert!(c.try_configure_quest(&7, &1, &false, &100, &0).is_err());
+    c.travel(&a, &vec![&e, 0, 1]);
+    c.travel(&a, &vec![&e, 1, 2]);
+    c.travel(&a, &vec![&e, 2, 3]);
+    c.travel(&a, &vec![&e, 3, 4]);
+    c.travel(&a, &vec![&e, 4, 3, 5]);
+    c.travel(&a, &vec![&e, 5, 3, 7, 6]); // Passing through Meridian is not a landing.
+    c.travel(&a, &vec![&e, 6, 0]);
+    assert_eq!(c.status(&a).unwrap().location.visited, 127);
+    assert!(c.try_claim_xp(&a, &7).is_err());
+    e.ledger().set_timestamp(33);
+    c.travel(&a, &vec![&e, 0, 6, 7]);
+    c.travel(&a, &vec![&e, 7, 6]);
+    let before = c.status(&a).unwrap();
+    let earned = before.earned.get(3).unwrap();
+    assert_eq!((earned.rule.id, earned.evidence, earned.at), (7, 255, 33));
+    assert_eq!(before.player.xp, 0);
+    assert!(c.mock_auths(&[]).try_claim_xp(&a, &7).is_err());
+    c.claim_xp(&a, &7);
+    c.travel(&a, &vec![&e, 6, 7]);
+    assert!(c.try_claim_xp(&a, &7).is_err());
+    let after = c.status(&a).unwrap();
+    assert_eq!(after.player.energy, before.player.energy - 5);
+    assert_eq!(
+        (after.player.xp, after.level, c.guild(&g).score),
+        (100, 2, 2)
+    );
+    assert_eq!((after.earned.len(), after.claimed.len()), (3, 1));
+    assert_eq!(after.claimed.first().unwrap().rule.id, 7);
+}
+
+#[test]
+fn migration_honors_completed_maps_without_awarding_incomplete_ones() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let prior = user(&c, "Pioneer");
+    let partial = user(&c, "Scout");
+    for a in [&prior, &partial] {
+        explore(&c, a);
+        c.travel(a, &vec![&e, 5, 3, 7]);
+    }
+    c.travel(&prior, &vec![&e, 7, 6]);
+    e.as_contract(&id, || {
+        let mut old = raw(&e);
+        old.schema = 1;
+        e.storage().instance().set(&Key::Settings, &old);
+        remove(&e, &Key::Quest(7));
+        remove(&e, &Key::Earned(prior.clone(), 7));
+    });
+    e.ledger().set_timestamp(40);
+    assert!(c.try_status(&prior).is_err());
+    assert!(c.mock_auths(&[]).try_migrate(&1).is_err());
+    assert!(c.try_migrate(&0).is_err());
+    c.migrate(&1);
+    assert!(c.try_migrate(&1).is_err());
+    assert_eq!(c.settings().schema, 2);
+    assert!(c.try_claim_xp(&partial, &7).is_err());
+    let st = c.status(&prior).unwrap();
+    assert_eq!(
+        (st.player.xp, st.claimed.len(), st.earned.len()),
+        (100, 2, 1)
+    );
+    let q = st.earned.first().unwrap();
+    assert_eq!((q.rule.id, q.at, q.evidence), (7, 40, 255));
+
+    // Expanding the map preserves earlier earnings and changes the target for others.
+    let mut p = c.atlas().planets.get(1).unwrap();
+    p.id = 8;
+    p.url = s(&e, "");
+    let edges = vec![&e, 330, 5, 10, 181, 8, 8, 129, 72, 1];
+    let new = Some(p);
+    assert!(c.try_edit_edges(&edges, &new).is_err());
+    e.ledger().set_timestamp(41);
+    c.edit_edges(&edges, &new);
+    c.travel(&partial, &vec![&e, 7, 6]);
+    assert!(c.try_claim_xp(&partial, &7).is_err());
+    c.travel(&partial, &vec![&e, 6, 0, 8]);
+    assert_eq!(
+        c.status(&partial).unwrap().earned.first().unwrap().evidence,
+        511
+    );
+    c.claim_xp(&partial, &7);
+    c.claim_xp(&prior, &7);
+    c.travel(&prior, &vec![&e, 6, 0, 8]);
+    assert!(c.try_claim_xp(&prior, &7).is_err());
+    let st = c.status(&prior).unwrap();
+    assert_eq!(st.player.xp, 200);
+    assert!(st.earned.is_empty());
+    assert_eq!(st.claimed.get(2).unwrap().evidence, 255);
+}
+
+#[test]
 fn walkthroughs_and_leadership() {
     let (e, id, _, r) = setup();
     let c = free(&e, &id, &r);
@@ -401,6 +506,7 @@ fn schema_guard_migration_preserves_awards_and_renewal() {
         let mut old = raw(&e);
         old.schema = 0;
         e.storage().instance().set(&Key::Settings, &old);
+        remove(&e, &Key::Quest(7));
     });
     assert!(c.try_claim_xp(&a, &2).is_err());
     assert!(c.try_migrate(&1).is_err());

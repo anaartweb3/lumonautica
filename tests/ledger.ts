@@ -40,6 +40,16 @@ for (let attempt = 0; attempt < 50; attempt++) {
 }
 assert.equal((await rpcServer.getNetwork()).passphrase, pass);
 const wasm = await readFile("target/wasm32v1-none/release/lumonautica.wasm");
+// Optional compatibility run against the exact previous release, on Standalone only.
+const legacy =
+	process.env.TEST_SCHEMA1 === "1"
+		? await readFile("target/quest-check/schema1.wasm")
+		: null;
+if (legacy)
+	assert.equal(
+		hex(hash(legacy)),
+		"e2845397125aecff91f55f6fa337ab912b8af4a2e0c1a72ff43373dab88074f3",
+	);
 const admin = Keypair.random(),
 	founder = Keypair.random(),
 	explorer = Keypair.random();
@@ -105,11 +115,12 @@ const existing = await rpcServer.getLedgerEntries(
 if (!existing.entries.length)
 	await signed(admin, Operation.createStellarAssetContract({ asset: native }));
 await signed(admin, Operation.uploadContractWasm({ wasm }));
+if (legacy) await signed(admin, Operation.uploadContractWasm({ wasm: legacy }));
 const owner = admin.publicKey();
 const deployed = await signed(
 	admin,
 	Operation.createCustomContract({
-		wasmHash: hash(wasm),
+		wasmHash: hash(legacy ?? wasm),
 		address: new Address(owner),
 		constructorArgs: [
 			addr(owner),
@@ -142,8 +153,9 @@ assert.deepEqual(atlas.paths, local.paths);
 assert.deepEqual(atlas.planets, local.planets);
 assert.deepEqual(
 	atlas.quests.map(({ objective: _, ...q }: Record<string, unknown>) => q),
-	local.quests,
+	legacy ? local.quests.slice(0, 6) : local.quests,
 );
+assert.equal(atlas.settings.schema, legacy ? 1 : 2);
 async function run(a: Keypair, method: Action, ...args: Arg[]) {
 	const values = encode(method, a.publicKey(), args);
 	await signed(a, game.call(method, ...values), (auth) =>
@@ -196,13 +208,40 @@ assert.deepEqual(
 	).slice(0, 3),
 	[1, 1, 1],
 );
+await run(explorer, "travel", [5, 3, 7]);
+const claimAll = game.call("claim_xp", addr(explorer.publicKey()), u32(7));
+await assert.rejects(simulate(explorer, claimAll), /Contract, #9/);
+await run(explorer, "travel", [7, 6]);
 await signed(admin, game.call("offer_admin", addr(founder.publicKey())));
 await signed(founder, game.call("accept_admin"));
 await signed(founder, game.call("upgrade", u32(1), nativeToScVal(hash(wasm))));
+if (legacy) {
+	const migration = game.call("migrate", u32(1));
+	await signed(founder, migration);
+	await assert.rejects(simulate(founder, migration), /Contract, #19/);
+	console.info("Confirmed schema 1 to 2 migration");
+}
 assert.equal((await read("settings")).release, 2);
-assert.equal(
-	(await read("status", addr(explorer.publicKey()))).player.xp,
-	"150",
+assert.equal((await read("settings")).schema, 2);
+const ready = await read("status", addr(explorer.publicKey()));
+assert.equal(ready.player.xp, "150");
+assert.equal(ready.earned.length, 1);
+assert.deepEqual(
+	[ready.earned[0].rule.id, ready.earned[0].rule.xp, ready.earned[0].evidence],
+	[7, 100, 255],
+);
+await run(explorer, "claim_xp", 7);
+await assert.rejects(simulate(explorer, claimAll), /Contract, #10/);
+const finished = await read("status", addr(explorer.publicKey()));
+assert.deepEqual(
+	[
+		finished.player.xp,
+		finished.level,
+		finished.player.energy,
+		finished.claimed.length,
+		finished.earned.length,
+	],
+	["250", 2, 55, 4, 0],
 );
 await assert.rejects(
 	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(1))),
@@ -213,7 +252,9 @@ const evs = await rpcServer.getEvents({
 	filters: [{ type: "contract", contractIds: [id] }],
 });
 const events = evs.events.map((e) => decode(n, e));
-assert.equal(events.filter((x) => x.kind === "claim").length, 5);
+assert.equal(events.filter((x) => x.kind === "claim").length, 6);
+assert.equal(events.filter((x) => x.kind === "earned").length, 6);
+assert.equal(events.filter((x) => x.kind === "migrate").length, legacy ? 1 : 0);
 assert.equal(events.filter((x) => x.kind === "upgrade").length, 1);
 if (process.env.ISOLATED_PG_URL) {
 	const pool = database(process.env.ISOLATED_PG_URL);
@@ -226,7 +267,7 @@ if (process.env.ISOLATED_PG_URL) {
 		);
 		assert.deepEqual(
 			visits.map((row) => row.visitors),
-			[2, 2, 1, 1, 1, 1, 1, 1],
+			[2, 2, 1, 1, 1, 1, 2, 2],
 		);
 		const board = await rankings(
 			pool,
@@ -236,7 +277,7 @@ if (process.env.ISOLATED_PG_URL) {
 			"",
 			explorer.publicKey(),
 		);
-		assert.equal(board.own.score, 150);
+		assert.equal(board.own.score, 250);
 		assert.equal(board.rows.length, 2);
 		assert.equal((await rankings(pool, n, "guilds", 0, "", "1")).own.score, 4);
 	} finally {

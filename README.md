@@ -51,7 +51,9 @@ Playwright needs a matching Chromium build in the environment running the tests.
 1. Inspect the map, planet list, travel costs and mission log before connecting. Open the leaderboard. An unconfigured deployment has no standings.
 2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, claims G01, visits Soroswap and claims G02. The guild reaches level 2.
 3. The second Lumonaut registers, visits Soroswap, claims G02, then visits Blend, Aquarius, XOXNO and Reflx. The final trip crosses Aquarius. Five distinct arrivals and six hops leave 70 energy before regeneration. Claiming G03 reaches level 2.
-4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. The test verifies the recipient balance, duplicate rejection, ownership transfer, same-code upgrade, events and indexed totals.
+4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. Fly through Aquarius to Meridian, then land on Soroban to finish the map. Claim G07 for 100 XP. The test checks 250 total XP, 55 remaining energy before regeneration, the recipient balance, duplicate rejection, ownership transfer, a same-code upgrade, events and indexed totals.
+
+To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and claims G07 without another flight.
 
 All five DApps, technical Soroban and diplomatic Meridian are previews. G03 accepts any five distinct arrivals beyond Genesis. Only the game verifies exploration. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
 

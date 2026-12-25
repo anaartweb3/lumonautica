@@ -14,7 +14,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 
 - Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
 - Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
-- Launch with the eight-node graph and only G01–G03 enabled. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Launch with the eight-node graph and G01–G03 and G07 enabled. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
 - Keep CI and the general release gate strict. A manual Testnet deployment may use the [reviewed native RustSec exception](SECURITY.md#testnet-only-exception) for the exact locked build. This does not authorize deployment.
 - Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
@@ -182,7 +182,7 @@ Each quest has a never-reused ID, version, planet ID, name, description, difficu
 
 ### Genesis catalog
 
-The two level-1 travel objectives and their counting rules below are a **proposed onboarding adjustment** for preview-only launch. All six entries are defined at Genesis. Inactive objectives are informational and clearly excluded from available completion totals.
+All seven quests are defined at Genesis. The mission log counts active quests only and shows the remaining destinations for G07. A connected game uses the catalog returned by its contract. Schema 1 has six quests until the approved upgrade and migration to schema 2.
 
 | ID | Quest | Difficulty | Min level | XP | Energy | Launch condition |
 |---|---|---|---:|---:|---:|---|
@@ -192,14 +192,17 @@ The two level-1 travel objectives and their counting rules below are a **propose
 | G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | Inactive until a genuine integration is supported. A visit never satisfies it. |
 | G05 | Complete quests on three different planets | Medium | 3 | 150 | 0 | Inactive until reachable. Requires a claimed quest on Genesis and claimed quests on two distinct other planets. |
 | G06 | Complete five medium quests | Hard | 5 | 300 | 0 | Inactive until five distinct medium quests and level 5 are reachable. |
+| G07 | Visit all planets | Medium | 1 | 100 | 0 | Register at Genesis and land on every other planet in the map, including previews. |
 
 For G05 use the quest's home planet, independent of where the Lumonaut claimed it. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
 
-**Free route walkthrough.** Register at Genesis with 100 energy. Travel to Soroswap and claim G02 for 50 XP. Visit Blend, Aquarius and XOXNO in separate journeys. Travel from XOXNO through Aquarius to Reflx in one transaction. Six edges across five journeys consume 30 energy. With no regeneration the Lumonaut has 70 left. Claim G03 for 100 cumulative XP and level 2. Join an open guild for free, then claim G01 for 150 cumulative XP. The guild receives a level contribution of 2. No external asset exchange is required.
+G07 counts each final destination once. Flying through a planet, previewing a route or opening a planet panel gives no credit. Genesis counts on registration. The reward becomes claimable once, from anywhere, with no guild requirement. Players who already covered the map at migration qualify immediately. Later map additions expand the target for unfinished players and preserve earned and claimed rewards.
 
-**Founder route.** At level 1 create a guild, confirm the fee, then claim G01 for 50 XP. Travel to Soroswap and claim G02 to reach level 2. The guild starts at level 1 and becomes level 2. Later G03 gives the same 150 XP ceiling. Paying does not buy exclusive XP.
+**Free route walkthrough.** Register at Genesis with 100 energy. Travel to Soroswap and claim G02 for 50 XP. Visit Blend, Aquarius and XOXNO in separate journeys. Travel from XOXNO through Aquarius to Reflx in one transaction. Six edges across five journeys consume 30 energy. With no regeneration the Lumonaut has 70 left. Claim G03 for 100 cumulative XP and level 2. Join an open guild for free, then claim G01 for 150 cumulative XP. The guild receives a level contribution of 2. Travel from Reflx through Aquarius to Meridian, then land on Soroban. Claim G07 to finish with 250 XP and 55 energy before regeneration. No external asset exchange is required.
 
-With these three active quests the prototype ends at level 2. Show an honest completion state. Demonstrate higher levels, costs and difficulties in isolated automated fixtures. Never seed fake Lumonaut achievements into a public deployment. Re-run a reachability check after graph or quest edits, including a no-creation-fee route to level 2. Do not enable a quest whose prerequisites depend on its own reward.
+**Founder route.** At level 1 create a guild, confirm the fee, then claim G01 for 50 XP. Travel to Soroswap and claim G02 to reach level 2. The guild starts at level 1 and becomes level 2. Complete G03 and G07 to reach the same 250 XP ceiling. Paying does not buy exclusive XP.
+
+With these four active quests the prototype ends at level 2. Level 3 requires 300 XP. Show an honest completion state. Demonstrate higher levels, costs and difficulties in isolated automated fixtures. Never seed fake Lumonaut achievements into a public deployment. Re-run a reachability check after graph or quest edits, including a no-creation-fee route to level 2. Do not enable a quest whose prerequisites depend on its own reward.
 
 ### Manual Claim XP
 
@@ -270,7 +273,7 @@ Apply these controls during development, CI and release. A passing checklist is 
 
 1. Resolve implementation questions. Approve design, web stack, wallet, operational costs and initial configuration. Confirm the preview-only free path and exact creation fee recipient per network.
 2. Implement the contract and deterministic tests. Prove the two onboarding paths, role rules, fee atomicity and one-time XP before polishing the UI.
-3. Deploy to testnet with owner approval. Seed the authored map and three active quests. Integrate the wallet, transaction states and map. Record actual testnet transaction references.
+3. Deploy to testnet with owner approval. Verify the authored map and four active quests. Integrate the wallet, transaction states and map. Record actual testnet transaction references.
 4. Add indexing, guild history, rankings and restricted contacts. Verify privacy after membership changes and recover from indexer interruptions.
 5. Run the acceptance suite below. Deliver reproducible setup and a clickable testnet walkthrough. Keep mainnet gated pending separate authorization and security review.
 
@@ -284,7 +287,7 @@ Apply these controls during development, CI and release. A passing checklist is 
 | Routes | Two adjacent hops cost 10 in one transaction. Only the final destination increments distinct visits. Deactivating a node still permits entry, transit and exit. Disconnected edits fail. |
 | Progression | Both walkthroughs produce the stated XP and guild levels. Test every threshold immediately below, at and above. Test multi-level awards and overflow rejection. |
 | Claims | Unauthorized, duplicate and concurrent claims cannot double-credit. Earn then travel, change guild, edit reward or deactivate. Original entitlement remains claimable once. Energy shortfall allows retry. |
-| Content | Previews never claim external use. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. Disabled and impossible quests do not block level 2. |
+| Content | Previews never claim external use. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. G07 pays 100 XP once for a complete map, including verified pre-upgrade completions. Disabled and impossible quests do not block level 2. |
 | Fees | Level 1 can create but cannot join. Payment goes directly to displayed recipient. Stale fee, wrong recipient, insufficient funds or duplicate name rolls back all game changes and creation payment. |
 | Guilds | Capacity race admits only one 50th Lumonaut. No dual membership. Kicks, voluntary exits, transfers and rejoining maintain exact totals. Last exit archives once. Archived identity survives name reuse. |
 | Permissions | Unprivileged changes, cross-guild moderation and invalid promotions fail. Former members lose access to contacts. Unauthenticated reads and stale sessions fail closed. |

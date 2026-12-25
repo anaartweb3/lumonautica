@@ -919,13 +919,13 @@ try {
 				const status: Status = JSON.parse(
 					sessionStorage.getItem("fixture-player") ?? "null",
 				);
-				const visited = rule.id === 3 ? 63 : 9;
+				const visited = rule.id === 7 ? 255 : rule.id === 3 ? 63 : 9;
 				status.location = { planet: 3, visited };
 				if (rule.id === 1) status.player.guild = 7;
 				status.earned = [
 					{
 						rule,
-						evidence: rule.id === 1 ? 7 : visited - 1,
+						evidence: rule.id === 1 ? 7 : rule.id === 7 ? visited : visited - 1,
 						at: Math.floor(Date.now() / 1000),
 					},
 				];
@@ -1075,11 +1075,11 @@ try {
 	});
 	const cards = missions.getByRole("article");
 	assert.equal(await hideCompleted.isChecked(), false);
-	assert.equal(await cards.count(), 6);
+	assert.equal(await cards.count(), 7);
 	await hideCompleted.press("Space");
 	assert.ok(await hideCompleted.isChecked());
-	await missions.getByText("1 of 3 completed").waitFor();
-	assert.equal(await cards.count(), 5);
+	await missions.getByText("1 of 4 completed").waitFor();
+	assert.equal(await cards.count(), 6);
 	assert.equal(await cards.filter({ hasText: "G02" }).count(), 0);
 
 	// Reopen via the planet after a reload and keep unclaimed rewards actionable.
@@ -1090,7 +1090,7 @@ try {
 	await click("Genesis, quests");
 	assert.ok(await hideCompleted.isChecked());
 	await offerReward(1);
-	assert.equal(await cards.count(), 5);
+	assert.equal(await cards.count(), 6);
 	await missions.getByText(/G01 · Easy · Claimable/i).waitFor();
 	for (const [width, height] of [
 		[1440, 900],
@@ -1122,8 +1122,8 @@ try {
 	await page.screenshot({ path: "test-results/claimed-level-up.png" });
 	await page.keyboard.press("Escape");
 	assert.equal(await reward.count(), 0);
-	await missions.getByText("2 of 3 completed").waitFor();
-	assert.equal(await cards.count(), 4);
+	await missions.getByText("2 of 4 completed").waitFor();
+	assert.equal(await cards.count(), 5);
 	await offerReward(3);
 	await click("Claim XP");
 	await click("Confirm in Varial");
@@ -1136,16 +1136,47 @@ try {
 	);
 	await page.evaluate(() => {
 		delete document.body.dataset.oldProfile;
+		document.body.dataset.confirmClaim = "yes";
 	});
 	await click("Refresh from Testnet");
-	await missions.getByText("3 of 3 completed").waitFor();
+	await missions.getByText("3 of 4 completed").waitFor();
+	assert.equal(await cards.count(), 4);
+	assert.equal(await missions.getByText(/Exploration complete/).count(), 0);
+	const allPlanets = cards.filter({ hasText: "Visit all planets" });
+	await allPlanets.getByText("6 / 8 planets visited").waitFor();
+	await allPlanets.getByText("Still to visit · Soroban, Meridian").waitFor();
+	assert.equal(
+		await allPlanets.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
+	for (const [width, height] of [
+		[1440, 900],
+		[320, 640],
+		[390, 844],
+	]) {
+		await page.setViewportSize({ width, height });
+		await allPlanets.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(
+			await missions.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/quest-all-${width}.png` });
+	}
+	await offerReward(7);
+	await missions.getByText(/G07 · Medium · Claimable/i).waitFor();
+	await click("Claim XP");
+	await click("Confirm in Varial");
+	await reward.getByText("+100 XP", { exact: true }).waitFor();
+	await reward.getByText("150 / 200 XP").waitFor();
+	await click("Continue");
+	await missions.getByText("4 of 4 completed").waitFor();
 	await missions.getByText(/Exploration complete/).waitFor();
 	assert.equal(await cards.count(), 3);
 	assert.equal(await cards.filter({ hasText: /Inactive/i }).count(), 3);
 	await missions.getByText("Hide completed").click();
 	assert.equal(await hideCompleted.isChecked(), false);
-	assert.equal(await cards.count(), 6);
+	assert.equal(await cards.count(), 7);
 	await page.getByText(/G03 · Easy · Claimed/i).waitFor();
+	await page.getByText(/G07 · Medium · Claimed/i).waitFor();
 	assert.equal(await reward.count(), 0);
 	assert.deepEqual(failures, []);
 	console.log(

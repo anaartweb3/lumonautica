@@ -107,6 +107,15 @@ pub fn edit(e: &Env, edges: Vec<u32>, new: Option<Planet>) {
         Error::Config
     );
     if let Some(p) = new {
+        // First-visit timestamps cannot distinguish two transactions in one ledger.
+        // Keep the migration map fixed until its timestamp has passed.
+        if let Some((_, at)) = e
+            .storage()
+            .instance()
+            .get::<_, (u32, u64)>(&Key::AtlasAtMigration)
+        {
+            assert_with_error!(e, e.ledger().timestamp() > at, Error::Version);
+        }
         assert_with_error!(e, p.id == old.len() && p.version == 1, Error::Config);
         configure(e, p, true);
     }

@@ -1,5 +1,7 @@
-use crate::{players, state::*};
+use crate::{galaxy, players, state::*};
 use soroban_sdk::{Address, Env, String, assert_with_error, contracttype};
+
+pub const ALL_PLANETS: u32 = 7;
 
 #[contracttype]
 #[derive(Clone)]
@@ -9,6 +11,7 @@ pub enum Objective {
     External,
     Worlds,
     Medium,
+    AllPlanets,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -110,6 +113,27 @@ pub fn init(e: &Env) {
         };
         put(e, &Key::Quest(id), &q);
     }
+    add_all_planets(e);
+}
+
+// Keep the lifetime exploration reward fixed, including for pre-upgrade explorers.
+pub fn add_all_planets(e: &Env) {
+    let key = Key::Quest(ALL_PLANETS);
+    assert_with_error!(e, !e.storage().persistent().has(&key), Error::Version);
+    let rule = Quest {
+        id: ALL_PLANETS,
+        name: String::from_str(e, "Visit all planets"),
+        description: String::from_str(e, "Land on every planet. Genesis counts when you register."),
+        home: 0,
+        version: 1,
+        objective: Objective::AllPlanets,
+        min_level: 1,
+        difficulty: 2,
+        xp: 100,
+        energy: 0,
+        active: true,
+    };
+    put(e, &key, &rule);
 }
 pub fn read(e: &Env, id: u32) -> Quest {
     need(e, &Key::Quest(id))
@@ -119,7 +143,7 @@ pub fn configure(e: &Env, id: u32, expected: u32, active: bool, xp: u32, energy:
     assert_with_error!(e, old.version == expected, Error::Version);
     assert_with_error!(
         e,
-        xp > 0 && energy <= 100 && (!active || id <= 3),
+        id != ALL_PLANETS && xp > 0 && energy <= 100 && (!active || id <= 3),
         Error::Config
     );
     // Keep the five-stop route possible without guild membership or a refill.
@@ -152,6 +176,38 @@ pub fn progress(c: &Counts, q: &Quest) -> bool {
         _ => false,
     }
 }
+// Schema 1 stored each first landing, but had no G07 entitlement. Check just
+// this player's pre-upgrade map (at most 24 planets), never the player registry.
+fn legacy_exploration(e: &Env, a: &Address) -> Option<Award> {
+    let (size, at): (u32, u64) = e.storage().instance().get(&Key::AtlasAtMigration)?;
+    let evidence = (1u32 << size) - 1;
+    if galaxy::location(e, a).visited & evidence != evidence {
+        return None;
+    }
+    for id in 0..size {
+        let landed: u64 = need(e, &Key::Visit(a.clone(), id));
+        if landed > at {
+            return None;
+        }
+    }
+    Some(Award {
+        rule: read(e, ALL_PLANETS),
+        evidence,
+        at,
+    })
+}
+
+// The caller checks the permanent claim record before looking for a reward.
+pub fn pending(e: &Env, a: &Address, id: u32) -> Option<Award> {
+    get(e, &Key::Earned(a.clone(), id)).or_else(|| {
+        if id == ALL_PLANETS {
+            legacy_exploration(e, a)
+        } else {
+            None
+        }
+    })
+}
+
 fn earn(e: &Env, a: &Address, q: Quest, evidence: u32) {
     let key = Key::Earned(a.clone(), q.id);
     if !q.active
@@ -163,11 +219,14 @@ fn earn(e: &Env, a: &Address, q: Quest, evidence: u32) {
     if players::level(players::read(e, a).xp) < q.min_level {
         return;
     }
-    let award = Award {
+    let mut award = Award {
         rule: q,
         evidence,
         at: e.ledger().timestamp(),
     };
+    if award.rule.id == ALL_PLANETS {
+        award = legacy_exploration(e, a).unwrap_or(award);
+    }
     put(e, &key, &award);
     event(e, "earned", (a, award));
 }
@@ -187,20 +246,30 @@ pub fn visit(e: &Env, a: &Address, id: u32) {
             earn(e, a, q, c.visits);
         }
     }
+    // Registration always records planet 0. Only journey destinations set the other bits.
+    let visited = c.visits | 1;
+    if visited == (1u32 << galaxy::graph(e).len()) - 1 {
+        earn(e, a, read(e, ALL_PLANETS), visited);
+    }
 }
 pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     let key = Key::Earned(a.clone(), id);
     let claim = Key::Claim(a.clone(), id);
     assert_with_error!(e, !e.storage().persistent().has(&claim), Error::Claimed);
-    let award: Award =
-        get(e, &key).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable));
+    let award =
+        pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable));
     let mut c = counts(e, a);
     c.homes |= 1 << award.rule.home;
     if award.rule.difficulty == 2 {
         c.medium += 1
     }
     put(e, &Key::Counts(a.clone()), &c);
-    remove(e, &key);
+    if e.storage().persistent().has(&key) {
+        remove(e, &key);
+    } else {
+        // A pre-upgrade completion is materialized by this authenticated claim.
+        event(e, "earned", (a, &award));
+    }
     put(e, &claim, &award);
     event(e, "claim", (a, &award));
     award

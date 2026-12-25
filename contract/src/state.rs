@@ -49,6 +49,7 @@ pub enum Key {
     GuildName(String),
     Member(u32, Address),
     Request(u32, Address),
+    AtlasAtMigration,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -62,7 +63,7 @@ pub struct Settings {
     pub revision: u32,
     pub release: u32,
 }
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 pub fn get<T: TryFromVal<Env, Val>>(e: &Env, k: &Key) -> Option<T> {
     e.storage().persistent().get(k)
 }

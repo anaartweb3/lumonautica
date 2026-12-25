@@ -165,7 +165,16 @@ test("authored map, stable shortest paths and preview-only free route", () => {
 		}
 	assert.deepEqual(shortest(paths, 0, 2), [0, 1, 2]);
 	assert.deepEqual(shortest(paths, 4, 5), [4, 3, 5]);
-	assert.equal(quests.filter((q) => q.active).length, 3);
+	const active = quests.filter((q) => q.active);
+	assert.deepEqual(
+		active.map((q) => q.id),
+		[1, 2, 3, 7],
+	);
+	assert.equal(
+		active.reduce((sum, q) => sum + q.xp, 0),
+		250,
+	);
+	assert.equal(quests[6].xp, 100);
 	assert.equal(quests[1].xp + quests[2].xp, Number(threshold(2)));
 	assert.equal(2450n - threshold(7), 350n);
 	assert.equal(xlm("500000000"), "50.0");
