@@ -1069,7 +1069,43 @@ try {
 		0,
 	);
 	await page.setViewportSize({ width: 390, height: 844 });
+	const missions = page.getByRole("dialog", { name: "Genesis" });
+	const hideCompleted = missions.getByRole("switch", {
+		name: "Hide completed",
+	});
+	const cards = missions.getByRole("article");
+	assert.equal(await hideCompleted.isChecked(), false);
+	assert.equal(await cards.count(), 6);
+	await hideCompleted.press("Space");
+	assert.ok(await hideCompleted.isChecked());
+	await missions.getByText("1 of 3 completed").waitFor();
+	assert.equal(await cards.count(), 5);
+	assert.equal(await cards.filter({ hasText: "G02" }).count(), 0);
+
+	// Reopen via the planet after a reload and keep unclaimed rewards actionable.
+	await page.reload({ waitUntil: "networkidle" });
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.locator(".hud").waitFor();
+	await click("Genesis, quests");
+	assert.ok(await hideCompleted.isChecked());
 	await offerReward(1);
+	assert.equal(await cards.count(), 5);
+	await missions.getByText(/G01 · Easy · Claimable/i).waitFor();
+	for (const [width, height] of [
+		[1440, 900],
+		[320, 640],
+		[390, 844],
+	]) {
+		await page.setViewportSize({ width, height });
+		await hideCompleted.evaluate((el) =>
+			el.scrollIntoView({ block: "center" }),
+		);
+		assert.ok(
+			await missions.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/mission-filter-${width}.png` });
+	}
 	await page.evaluate(() => {
 		document.body.dataset.confirmClaim = "delayed";
 	});
@@ -1086,7 +1122,8 @@ try {
 	await page.screenshot({ path: "test-results/claimed-level-up.png" });
 	await page.keyboard.press("Escape");
 	assert.equal(await reward.count(), 0);
-	await page.getByRole("dialog", { name: "Genesis" }).waitFor();
+	await missions.getByText("2 of 3 completed").waitFor();
+	assert.equal(await cards.count(), 4);
 	await offerReward(3);
 	await click("Claim XP");
 	await click("Confirm in Varial");
@@ -1101,11 +1138,18 @@ try {
 		delete document.body.dataset.oldProfile;
 	});
 	await click("Refresh from Testnet");
+	await missions.getByText("3 of 3 completed").waitFor();
+	await missions.getByText(/Exploration complete/).waitFor();
+	assert.equal(await cards.count(), 3);
+	assert.equal(await cards.filter({ hasText: /Inactive/i }).count(), 3);
+	await missions.getByText("Hide completed").click();
+	assert.equal(await hideCompleted.isChecked(), false);
+	assert.equal(await cards.count(), 6);
 	await page.getByText(/G03 · Easy · Claimed/i).waitFor();
 	assert.equal(await reward.count(), 0);
 	assert.deepEqual(failures, []);
 	console.log(
-		"Passed XP claim confirmation, rejection, delayed profile, level-up and guild impact",
+		"Passed XP claims, delayed profile, level-up, guild impact and persistent completed quest filter",
 	);
 	// Contract order, indexed order and displayed order deliberately differ.
 	const [self, leader, moderator, member, former] = [1, 2, 3, 4, 5].map(

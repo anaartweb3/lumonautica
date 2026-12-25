@@ -169,88 +169,142 @@ export function PlanetSheet({
 			{!network && pending}
 			{!status && (!wallet || network) && start}
 			{p.id === 0 ? (
-				<>
-					<h3>
-						Mission log ·{" "}
-						{status?.claimed.filter((c) =>
-							atlas.quests.some((q) => q.id === c.rule.id && q.active),
-						).length ?? 0}{" "}
-						/ {atlas.quests.filter((q) => q.active).length} active
-					</h3>
-					{status && status.claimed.length === 3 && (
-						<p>Exploration complete. You’ve claimed all three launch quests.</p>
-					)}
-					{atlas.quests
-						.map((q) => claimState(q, status))
-						.sort(
-							(a, b) =>
-								Number(!!b.earned) - Number(!!a.earned) ||
-								Number(b.rule.active) - Number(a.rule.active) ||
-								Number(!!a.claimed) - Number(!!b.claimed) ||
-								a.rule.difficulty - b.rule.difficulty,
-						)
-						.map(({ stage, rule: q, claimed, earned }) => (
-							<article key={q.id} className="box">
-								<small>
-									G0{q.id} · {["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
-									{readOnly && q.active ? "Preview" : stage}
-								</small>
-								<h3>{q.name}</h3>
-								<p>
-									{q.description}{" "}
-									{q.id === 1
-										? "Joining requires level 2. Founding is available at level 1."
-										: q.id === 3 && status
-											? `${Math.min(5, numberOfVisits(status))} / 5 destinations.`
-											: ""}
-								</p>
-								<div className="meta">
-									Level {q.min_level} · +{q.xp} XP · {q.energy} energy
-								</div>
-								{claimed && (
-									<p>
-										Earned{" "}
-										{new Date(Number(claimed.at) * 1000).toLocaleDateString()} ·{" "}
-										{q.id === 1
-											? `Guild #${claimed.evidence}`
-											: atlas.planets
-													.filter((world) => (1 << world.id) & claimed.evidence)
-													.map((world) => world.name)
-													.join(", ")}
-									</p>
-								)}
-								{earned &&
-									(syncingClaim === q.id ? (
-										<p role="status">
-											XP claimed. Refresh from Testnet to update your profile.
-										</p>
-									) : q.energy > energy ? (
-										<p>
-											Ready around{" "}
-											{new Date(
-												(Number(status?.player.clock) +
-													360 * (q.energy - energy)) *
-													1000,
-											).toLocaleTimeString()}
-										</p>
-									) : (
-										<button
-											className="primary"
-											type="button"
-											disabled={!playable}
-											onClick={() => act("claim_xp", q.id)}
-										>
-											Claim XP
-										</button>
-									))}
-							</article>
-						))}
-				</>
+				<MissionLog
+					{...{ atlas, status, readOnly, act, playable, syncingClaim }}
+				/>
 			) : (
 				<button type="button" onClick={() => select(0)}>
 					View Genesis quests <Icon name="arrow" />
 				</button>
 			)}
+		</>
+	);
+}
+
+const filterKey = "lumonautica:hideCompleted";
+
+function MissionLog({
+	atlas,
+	status,
+	readOnly,
+	act,
+	playable,
+	syncingClaim,
+}: Pick<
+	Props,
+	"atlas" | "status" | "readOnly" | "act" | "playable" | "syncingClaim"
+>) {
+	const [hideCompleted, setHideCompleted] = useState(() => {
+		try {
+			return localStorage.getItem(filterKey) === "true";
+		} catch {
+			return false;
+		}
+	});
+	function changeFilter(hide: boolean) {
+		setHideCompleted(hide);
+		try {
+			localStorage.setItem(filterKey, String(hide));
+		} catch {
+			// The switch still works when browser storage is unavailable.
+		}
+	}
+	const active = atlas.quests.filter((q) => q.active);
+	const completed = active.filter((q) =>
+		status?.claimed.some((c) => c.rule.id === q.id),
+	).length;
+	return (
+		<>
+			<div className="mission-heading">
+				<div>
+					<h3>Mission log</h3>
+					<div className="mission-progress">
+						{status
+							? `${completed} of ${active.length} completed`
+							: `${active.length} active quests`}
+					</div>
+				</div>
+				<label className="quest-filter">
+					Hide completed
+					<input
+						type="checkbox"
+						role="switch"
+						aria-checked={hideCompleted}
+						checked={hideCompleted}
+						onChange={(e) => changeFilter(e.currentTarget.checked)}
+					/>
+				</label>
+			</div>
+			{active.length > 0 && completed === active.length && (
+				<p>Exploration complete. You’ve claimed all active quests.</p>
+			)}
+			{atlas.quests
+				.map((q) => claimState(q, status))
+				.filter(({ claimed }) => !hideCompleted || !claimed)
+				.sort(
+					(a, b) =>
+						Number(!!b.earned) - Number(!!a.earned) ||
+						Number(b.rule.active) - Number(a.rule.active) ||
+						Number(!!a.claimed) - Number(!!b.claimed) ||
+						a.rule.difficulty - b.rule.difficulty,
+				)
+				.map(({ stage, rule: q, claimed, earned }) => (
+					<article key={q.id} className="box">
+						<small>
+							G0{q.id} · {["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
+							{readOnly && q.active ? "Preview" : stage}
+						</small>
+						<h3>{q.name}</h3>
+						<p>
+							{q.description}{" "}
+							{q.id === 1
+								? "Joining requires level 2. Founding is available at level 1."
+								: q.id === 3 && status
+									? `${Math.min(5, numberOfVisits(status))} / 5 destinations.`
+									: ""}
+						</p>
+						<div className="meta">
+							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
+						</div>
+						{claimed && (
+							<p>
+								Earned{" "}
+								{new Date(Number(claimed.at) * 1000).toLocaleDateString()} ·{" "}
+								{q.id === 1
+									? `Guild #${claimed.evidence}`
+									: atlas.planets
+											.filter((world) => (1 << world.id) & claimed.evidence)
+											.map((world) => world.name)
+											.join(", ")}
+							</p>
+						)}
+						{earned &&
+							status &&
+							(syncingClaim === q.id ? (
+								<p role="status">
+									XP claimed. Refresh from Testnet to update your profile.
+								</p>
+							) : q.energy > status.player.energy ? (
+								<p>
+									Ready around{" "}
+									{new Date(
+										(Number(status.player.clock) +
+											360 * (q.energy - status.player.energy)) *
+											1000,
+									).toLocaleTimeString()}
+								</p>
+							) : (
+								<button
+									className="primary"
+									type="button"
+									disabled={!playable}
+									onClick={() => act("claim_xp", q.id)}
+								>
+									Claim XP
+								</button>
+							))}
+					</article>
+				))}
 		</>
 	);
 }

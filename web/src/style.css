@@ -1982,6 +1982,71 @@ dialog[open]::backdrop {
 	font: 700 22px / 1.2 var(--heading);
 	font-variant-numeric: tabular-nums;
 }
+.mission-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+.mission-progress {
+	margin-top: 3px;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	color: var(--dim);
+}
+.quest-filter {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	min-height: 44px;
+	font-size: 13px;
+	font-weight: 550;
+	color: #d3d8ef;
+	cursor: pointer;
+}
+.quest-filter:hover,
+.quest-filter:focus-within {
+	color: white;
+}
+.quest-filter input {
+	appearance: none;
+	width: 38px;
+	min-height: 22px;
+	margin: 0;
+	padding: 2px;
+	border-radius: 12px;
+	border-color: #737eaa;
+	background: #252c49;
+	cursor: pointer;
+	transition:
+		background 0.18s,
+		border-color 0.18s;
+}
+.quest-filter input::before {
+	content: "";
+	display: block;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #f6f7ff;
+	transition: transform 0.18s;
+}
+.quest-filter input:checked {
+	background: #7354dc;
+	border-color: var(--violet);
+}
+.quest-filter input:checked::before {
+	transform: translateX(16px);
+}
+@media (forced-colors: active) {
+	.quest-filter input {
+		appearance: auto;
+	}
+	.quest-filter input::before {
+		content: none;
+	}
+}
 .itinerary {
 	background: linear-gradient(
 		105deg,
