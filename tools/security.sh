@@ -2,6 +2,11 @@
 set -euo pipefail
 
 # CI selects individual checks. The local release gate always calls this without arguments.
+testnet_review=0
+if [[ $# == 1 && ${1:-} == --accept-testnet-host-advisories ]]; then
+  testnet_review=1
+  shift
+fi
 if (( $# == 0 )); then
   set -- locks npm-advisories npm-signatures rustsec secrets
 fi
@@ -12,8 +17,12 @@ check() {
     npm-advisories) npm audit --include=dev --audit-level=high ;;
     npm-signatures) npm audit signatures ;;
     rustsec)
-      # Include the native test host. Never filter unresolved advisories.
-      cargo-audit audit --version | grep -Eq ' 0\.23\.0$' && cargo-audit audit
+      cargo-audit audit --version | grep -Eq ' 0\.23\.0$' || return 1
+      if (( testnet_review )); then
+        node tools/testnet-rustsec.ts
+      else
+        cargo-audit audit
+      fi
       ;;
     secrets)
       test "$(gitleaks version)" = 8.30.1 && gitleaks git --redact --no-banner .

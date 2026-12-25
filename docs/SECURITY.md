@@ -1,6 +1,6 @@
 # Review and release status
 
-Reviewed locally on 20 December 2026. **Public release is blocked.** No public deployment, production identity, paid RPC or monitoring service is configured.
+**The general release gate is blocked.** The Vercel visitor site is separate from contract deployment. Mainnet is disabled. See the [Testnet-only exception](#testnet-only-exception) for the manual operator procedure.
 
 ## Threats and trust boundaries
 
@@ -29,7 +29,9 @@ The checked-in manifests and locks are authoritative. Linux x86-64 was used for 
 | GitHub checkout v6.1.0 | Only CI action. Pinned to the verified upstream commit with credentials disabled and read-only contents. [GitHub guidance](https://docs.github.com/en/actions/reference/security/secure-use). |
 | Docker official PostgreSQL 16.16 Alpine and Stellar Quickstart v697-b1725.1 | Test fixtures only. Linux amd64 images pinned by digest in tools. Local ephemeral identities, ports bound to 127.0.0.1 and automatic shutdown. |
 
-The initial review checked direct registry metadata, publisher repositories and licenses, lifecycle declarations and exact resolutions. npm signature verification covered 138 installed packages and 51 attestations on Linux. No npm advisories were reported in the locked install including development dependencies. The only flagged npm installation script in the cross-platform lock belongs to optional macOS fsevents. Lifecycle scripts are disabled in all environments. Registry verification does not guarantee that bundled code or upstream builds are safe.
+The initial review checked direct registry metadata, publisher repositories and licenses, lifecycle declarations and exact resolutions. The only flagged npm installation script in the cross-platform lock belongs to optional macOS fsevents. Lifecycle scripts are disabled in all environments. Registry verification does not guarantee that bundled code or upstream builds are safe.
+
+The [Stellar SDK 17.5.0 manifest](https://github.com/stellar/js-stellar-sdk/blob/v17.5.0/package.json) pins Axios 1.20.0. Lumonautica uses the SDK's default fetch transport, but audits the optional Axios transport too. A version-scoped npm override selects [Axios 1.22.0](https://github.com/axios/axios/releases/tag/v1.22.0) for this SDK release only. It fixes [GHSA-6746-99mh-37fc](https://github.com/advisories/GHSA-6746-99mh-37fc) and [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r) and removes the separate `proxy-from-env` dependency. The locked Linux install passed the npm audit including development dependencies, with 137 verified registry signatures and 51 attestations. On the next SDK update, review the upstream Axios pin, remove the override when the upstream version is patched, and retest both transports.
 
 Cargo metadata lists 34 packages with build scripts and 32 with procedural macros including platform-specific packages. Initial inspection covered the inventory and build-script process invocations, including compiler capability probes and a Git revision lookup. This is not a full source audit of every transitive macro. Resolve in isolation, compile offline and keep signing credentials unavailable throughout build and test. Review each subsequent transitive diff, license, publisher and provenance before merging. Protect the main branch and require separate operator approval for releases. No automated publishing job exists.
 
@@ -64,6 +66,14 @@ bash tools/security.sh
 ```
 
 When a compatible release or backport becomes available, review both SDK dependency declarations, update only the necessary exact pins and inspect the lockfile diff. Verify that both advisories clear in the unfiltered audit, rerun the full suite and compare two clean locked Wasm builds. Deployment requires separate approval.
+
+### Testnet-only exception
+
+The [manual Testnet procedure](OPERATIONS.md#testnet-release-procedure) can explicitly accept the two unresolved native vulnerabilities above. The existing `chrono 0.4.46` and `paste 1.0.15` maintenance warnings already have no effect on the normal exit status. CI, `bash tools/security.sh` without arguments and the default deployment command remain strict. No advisory is hidden from the scanner.
+
+The [Testnet check](../tools/testnet-rustsec.ts) requires the full unfiltered audit, exactly the four reviewed IDs with their package names and versions, and the reviewed SHA-256 digests of both `Cargo.lock` and the Wasm. It also checks the locked `wasm32v1-none` normal and build dependency tree for both affected versions. The audit report stays local in `target/release-info/testnet-rustsec.json`. A changed finding, a failed scanner or any other failed check stops this path. When the findings clear, use the normal gate and retire the exception.
+
+Native build and test dependencies still carry risk. Keep signing keys isolated, repeat the build independently and compare both hashes before approving the deployment. Never use this exception for Mainnet.
 
 ## Outstanding checks
 

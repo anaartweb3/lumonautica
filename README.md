@@ -42,7 +42,9 @@ npm run browser
 bash tools/security.sh
 ```
 
-The first command runs contract tests, creates a locked Wasm, installs the web dependencies, checks types and lint, and builds the site. PostgreSQL tests run in the second command. The browser test saves local screenshots under `test-results/`. Set `CHROMIUM` to an already installed headless executable to skip the browser download. The security command needs the scanners listed in [the release notes](docs/SECURITY.md).
+The first command runs contract tests, creates a locked Wasm, installs the web dependencies, checks types and lint, and builds the site. PostgreSQL tests run in the second command.
+
+Playwright needs a matching Chromium build in the environment running the tests. If `npm run browser` reports a missing executable, repeat `node_modules/.bin/playwright install chromium --only-shell` in that same Linux or WSL shell. This uses the locked Playwright version. Set `CHROMIUM` only if you already have a compatible headless executable. Screenshots go to `test-results/`. The security command needs the scanners listed in [the release notes](docs/SECURITY.md).
 
 ## Judge walkthrough
 

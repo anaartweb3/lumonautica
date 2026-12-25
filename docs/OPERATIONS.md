@@ -28,9 +28,17 @@ Start the API with `npm run api` and the worker with `npm run indexer`. Both che
 ### Testnet release procedure
 
 1. Obtain separate approval of the source revision, exact public admin and fee recipient accounts, deployment signer alias and Wasm digest. Verify both accounts on Testnet. Set up a dedicated local Stellar CLI identity using a protected location outside the application. Review CLI configuration and disable parent dotenv resolution. Avoid accounts used on Mainnet.
-2. Run the full README checks on clean Linux x86-64 machines. Review the dependency reports, latest Vite advisories, changed code, generated hashes, expected native asset contract, fee and on-chain storage estimates. Stop on unresolved release checks.
+2. Run the full README checks on clean Linux x86-64 machines. Review the dependency reports, latest Vite advisories, changed code, generated hashes, expected native asset contract, fee and on-chain storage estimates. Stop on any failure except the explicitly accepted [Testnet-only RustSec findings](SECURITY.md#testnet-only-exception) described below.
 3. The manual [deployment script](../tools/deploy-testnet.sh) requires APPROVED_TESTNET_REVISION, APPROVED_WASM_SHA256, TESTNET_ADMIN, TESTNET_RECIPIENT and TESTNET_SOURCE_ALIAS. It is intentionally absent from CI. Only an authorized operator should run it after review. The constructor binds the network ID and seeds the graph and quest catalog atomically. Capture the contract ID, upload and deployment transaction hashes, first ledger, release, revision, owner, recipient and fee. Confirm the RPC-retrieved Wasm digest and initial state before enabling the UI.
 4. Start indexing from the first ledger. Register two real Testnet Lumonauts using Varial desktop and repeat the README walkthrough. Record confirmed transaction references and compare public rankings with contract reads. Keep those references separate from local test output. Test rejection, disconnection, fee changes, account switching and duplicate attempts. Never expose a development server publicly.
+
+To check the exception locally after a locked build, run the following command. It runs all security checks without signing or sending a transaction.
+
+```sh
+bash tools/security.sh --accept-testnet-host-advisories
+```
+
+Inspect `target/release-info/testnet-rustsec.json`. Only after the separate deployment approval in step 1, use `bash tools/deploy-testnet.sh --accept-testnet-host-advisories` to apply the same check during deployment. Omitting the flag requires a passing general gate. The flag never replaces the clean checkout, approved revision, Wasm digest or account checks.
 
 ## Contract administration
 
