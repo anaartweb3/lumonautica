@@ -3,8 +3,10 @@ import "@fontsource-variable/space-grotesk/index.css";
 import "./style.css";
 import { createRoot } from "react-dom/client";
 import {
+	Activity,
 	useEffectEvent,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 	type ReactNode,
@@ -64,6 +66,12 @@ type Page =
 	| "Create guild"
 	| "Planet"
 	| "Switch network";
+type ProfileVisit = {
+	id: number;
+	address: string;
+	trigger: HTMLButtonElement;
+	scrollTop: number;
+};
 function Sheet({
 	title,
 	success,
@@ -218,7 +226,7 @@ function Game({
 	}, []);
 	const [atlas, setAtlas] = useState<Atlas>(local),
 		[network, setNetwork] = useState<Network | null>(null);
-	const [page, show] = useState<Page>("Galaxy"),
+	const [page, setPage] = useState<Page>("Galaxy"),
 		[planet, pick] = useState(0),
 		[wallet, setWallet] = useState(""),
 		[registeredName, setRegisteredName] = useState(""),
@@ -246,7 +254,8 @@ function Game({
 			since: number;
 		} | null>(null),
 		[quote, setQuote] = useState<Quote | null>(null);
-	const [viewUser, inspect] = useState(""),
+	const nextVisit = useRef(1);
+	const [visits, setVisits] = useState<ProfileVisit[]>([]),
 		[viaList, setList] = useState(false),
 		[connected, ready] = useState(false);
 	const session = useRef(0),
@@ -254,15 +263,20 @@ function Game({
 	const current = status?.location.planet ?? 0;
 	const panel = page === "Connecting" ? "Wallet" : page;
 	const creatingGuild = page === "Create guild";
-	const activeTab = creatingGuild
-		? "Guild"
-		: (pages.find((tab) => tab === page) ?? "Galaxy");
+	const activeTab = visits.length
+		? "Profile"
+		: creatingGuild
+			? "Guild"
+			: (pages.find((tab) => tab === page) ?? "Galaxy");
 	const welcoming = page === "Registration complete";
 	const p = atlas.planets[planet] ?? atlas.planets[0];
+	function show(panel: Page) {
+		setVisits([]);
+		setPage(panel);
+	}
 	function navigate(panel: Page) {
 		setPreview(null);
 		show(panel);
-		inspect("");
 		say("");
 		setList(false);
 	}
@@ -285,7 +299,7 @@ function Game({
 		setQuote(null);
 		setStage(null);
 		wait(false);
-		inspect("");
+		setVisits([]);
 		if (network?.contacts)
 			void fetch("/api/logout", {
 				method: "POST",
@@ -483,7 +497,7 @@ function Game({
 		} finally {
 			// A slow profile read must not close a panel the player opened manually.
 			if (token === session.current)
-				show((open) => (open === "Connecting" ? next : open));
+				setPage((open) => (open === "Connecting" ? next : open));
 		}
 	}
 	const act: Act = (method, ...args) =>
@@ -545,10 +559,33 @@ function Game({
 	}
 	const energy = status?.player.energy ?? 100;
 	const playable = !readOnly && !!network && online && !busy;
-	const viewProfile = (a: string) => {
-		inspect(a);
-		show("Profile");
-	};
+	function viewProfile(address: string, trigger: HTMLButtonElement) {
+		const scrollTop = trigger.closest("dialog")?.scrollTop ?? 0;
+		setVisits([
+			...visits,
+			{ id: nextVisit.current++, address, trigger, scrollTop },
+		]);
+		say("");
+	}
+	function backToList() {
+		setVisits(visits.slice(0, -1));
+		say("");
+	}
+	// React restores the previous list before paint. Return focus without moving it.
+	const previousVisits = useRef<ProfileVisit[]>([]);
+	useLayoutEffect(() => {
+		const previous = previousVisits.current;
+		previousVisits.current = visits;
+		const returning = visits.length < previous.length;
+		const visit = (returning ? previous : visits).at(-1);
+		const dialog = visit?.trigger.closest("dialog");
+		if (!visit || !dialog?.isConnected || !dialog.open) return;
+		dialog.scrollTop = returning ? visit.scrollTop : 0;
+		const focus = returning
+			? visit.trigger
+			: dialog.querySelector<HTMLButtonElement>("header button");
+		focus?.focus({ preventScroll: true });
+	}, [visits]);
 	const start = readOnly ? (
 		<button type="button" onClick={() => navigate("Switch network")}>
 			Switch network <Icon name="chevron" />
@@ -705,10 +742,16 @@ function Game({
 					key={panel + planet}
 					closeOnBackdrop={!creatingGuild}
 					success={welcoming}
-					title={panel === "Planet" ? p.name : panel}
+					title={
+						visits.length ? "Profile" : panel === "Planet" ? p.name : panel
+					}
 					close={() => show("Galaxy")}
 					back={
-						page === "Planet" && viaList ? () => navigate("Planets") : undefined
+						visits.length
+							? backToList
+							: page === "Planet" && viaList
+								? () => navigate("Planets")
+								: undefined
 					}
 				>
 					{delayed}
@@ -905,23 +948,29 @@ function Game({
 									{start}
 								</>
 							) : (
-								<Community
-									key={page + viewUser}
-									createGuild={() => navigate("Create guild")}
-									{...{
-										page,
-										viewUser,
-										viewProfile,
-										atlas,
-										status,
-										wallet,
-										network,
-										act,
-										playable,
-										say,
-										start,
-									}}
-								/>
+								[null, ...visits].map((visit, depth) => (
+									<Activity
+										key={visit?.id ?? 0}
+										mode={depth === visits.length ? "visible" : "hidden"}
+									>
+										<Community
+											page={visit ? "Profile" : page}
+											viewUser={visit?.address ?? ""}
+											createGuild={() => navigate("Create guild")}
+											{...{
+												viewProfile,
+												atlas,
+												status,
+												wallet,
+												network,
+												act,
+												playable,
+												say,
+												start,
+											}}
+										/>
+									</Activity>
+								))
 							))}
 						{network &&
 							page !== "Switch network" &&

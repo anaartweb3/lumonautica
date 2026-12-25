@@ -1223,11 +1223,21 @@ try {
 	await page.route(`${url}/api/history/${self}`, (route) =>
 		route.fulfill({ json: [] }),
 	);
-	await profiles.filter({ hasText: "W".repeat(30) }).click();
+	const back = profile.getByRole("button", { name: "Back", exact: true });
+	const selfRow = profiles.filter({ hasText: "W".repeat(30) });
+	const guildDialog = page.getByRole("dialog", { name: "Guild" });
+	await selfRow.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	const scrollTop = await guildDialog.evaluate((el) => el.scrollTop);
+	assert.ok(scrollTop > 0);
+	await selfRow.click();
 	await profile.getByText(self, { exact: true }).waitFor();
 	await profile.getByText("Only indexed events are shown.").waitFor();
-	await page.keyboard.press("Escape");
-	await click("Guild");
+	assert.equal(await profile.evaluate((el) => el.scrollTop), 0);
+	assert.ok(await back.evaluate((el) => el === document.activeElement));
+	await back.press("Enter");
+	await roster.waitFor();
+	assert.equal(await guildDialog.evaluate((el) => el.scrollTop), scrollTop);
+	assert.ok(await selfRow.evaluate((el) => el === document.activeElement));
 	// Hold both public reads to prove they start together and can finish independently.
 	await page.evaluate((address) => {
 		document.body.dataset.holdRead = address;
@@ -1250,9 +1260,71 @@ try {
 	releaseHistory();
 	await profile.getByText("History incomplete").waitFor();
 	assert.ok(await profile.getByText(leader, { exact: true }).isVisible());
+	await back.click();
+	await roster.waitFor();
+	assert.ok(
+		await profiles
+			.filter({ hasText: "Zulu" })
+			.evaluate((el) => el === document.activeElement),
+	);
+	await page.keyboard.press("Escape");
+	await click("Profile");
+	await profile.getByText(self, { exact: true }).waitFor();
+	assert.equal(await back.count(), 0);
+	// A visitor without a guild must return to the selected guild, not the directory.
+	await page.evaluate((address) => {
+		const status: Status = JSON.parse(
+			sessionStorage.getItem("fixture-player") ?? "null",
+		);
+		status.player.guild = 0;
+		status.role = 0;
+		sessionStorage.setItem("fixture-player", JSON.stringify(status));
+		const guild = JSON.parse(document.body.dataset.fixtureGuild ?? "null");
+		guild.members = guild.members.filter((id: string) => id !== address);
+		document.body.dataset.fixtureGuild = JSON.stringify(guild);
+	}, self);
+	await click("Refresh from Testnet");
+	await profile.getByText("Unaffiliated", { exact: true }).waitFor();
+	await page.keyboard.press("Escape");
+	await page.route(`${url}/api/rank/guilds?*`, (route) =>
+		route.fulfill({
+			json: {
+				rows:
+					new URL(route.request().url()).searchParams.get("q") === "Crew"
+						? [{ id: "7", name: "Test Crew", score: "16", count: 3, rank: "1" }]
+						: [],
+				ledger: 123,
+				stale: false,
+			},
+		}),
+	);
+	await page.route(`${url}/api/history/*`, (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await click("Guild");
+	const search = guildDialog.getByRole("textbox", {
+		name: "Search active guilds",
+	});
+	await search.fill("Crew");
+	await guildDialog.getByRole("button", { name: /Test Crew/ }).click();
+	await guildDialog.getByRole("button", { name: "Apply to join" }).waitFor();
+	for (const [name, address] of [
+		["Zulu", leader],
+		["atlas", moderator],
+	]) {
+		const row = profiles.filter({ hasText: name });
+		await row.click();
+		await profile.getByText(address, { exact: true }).waitFor();
+		await back.click();
+		await guildDialog.getByRole("heading", { name: "Test Crew #7" }).waitFor();
+		assert.ok(await row.evaluate((el) => el === document.activeElement));
+	}
+	await click("All guilds");
+	assert.equal(await search.inputValue(), "Crew");
+	await guildDialog.getByRole("button", { name: /Test Crew/ }).waitFor();
 	assert.deepEqual(failures, []);
 	console.log(
-		"Passed guild roster levels, alphabetical ties, parallel reads and delayed or unavailable history",
+		"Passed guild roster levels, parallel reads, profile history errors and roster navigation for members and visitors",
 	);
 	await page.close();
 } finally {

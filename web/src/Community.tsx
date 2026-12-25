@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import {
 	type Act,
 	type Network,
@@ -19,7 +19,7 @@ import { ErrorAlert } from "./Feedback.tsx";
 type Props = {
 	page: string;
 	viewUser: string;
-	viewProfile: (address: string) => void;
+	viewProfile: (address: string, trigger: HTMLButtonElement) => void;
 	createGuild: () => void;
 	atlas: Atlas;
 	status: Status | null;
@@ -195,6 +195,7 @@ export function Community({
 	say,
 	start,
 }: Props) {
+	const rosterTitle = useId();
 	const [guild, setGuild] = useState<Guild | null>(null),
 		[members, setMembers] = useState<Membership[]>([]),
 		[applications, requests] = useState<Membership[]>([]);
@@ -471,7 +472,12 @@ export function Community({
 						{mod &&
 							applications.map((m) => (
 								<div className="box" key={m.wallet}>
-									<button type="button" onClick={() => viewProfile(m.wallet)}>
+									<button
+										type="button"
+										onClick={(event) =>
+											viewProfile(m.wallet, event.currentTarget)
+										}
+									>
 										<Avatar seed={m.wallet} />
 										{m.name || short(m.wallet)} · Applicant
 									</button>
@@ -519,14 +525,16 @@ export function Community({
 								Accept leadership
 							</button>
 						)}
-						<h3 id="roster-title">Roster</h3>
-						<ul className="roster" aria-labelledby="roster-title">
+						<h3 id={rosterTitle}>Roster</h3>
+						<ul className="roster" aria-labelledby={rosterTitle}>
 							{roster.map(({ wallet: address, name, role, level }) => (
 								<li key={address}>
 									<button
 										className="member-profile"
 										type="button"
-										onClick={() => viewProfile(address)}
+										onClick={(event) =>
+											viewProfile(address, event.currentTarget)
+										}
 									>
 										<Avatar seed={address} />
 										<span>
@@ -646,8 +654,10 @@ export function Community({
 							type="button"
 							className="line"
 							key={r.id}
-							onClick={() =>
-								group === "players" ? viewProfile(r.id) : choose(Number(r.id))
+							onClick={(event) =>
+								group === "players"
+									? viewProfile(r.id, event.currentTarget)
+									: choose(Number(r.id))
 							}
 						>
 							#{r.rank}{" "}

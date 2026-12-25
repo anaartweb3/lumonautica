@@ -54,7 +54,7 @@ Use a dark, legible sky, distinctive planet silhouettes, restrained animation an
 
 | View | Required behavior |
 |---|---|
-| Guild | Search active guilds, inspect roster, level and application mode, create, join, manage requests and roles, leave or transfer leadership. Open a member's profile. Show archived guilds only by history or direct link. |
+| Guild | Search active guilds, inspect roster, level and application mode, create, join, manage requests and roles, leave or transfer leadership. Open a member's or applicant's profile and use Back to return to the same guild, scroll position and selected player. Preserve the directory search and page. Show archived guilds only by history or direct link. |
 | Leaderboard | Separate Lumonaut and guild standings per network. Show rank, score, member count where relevant, own position and last indexed ledger. Paginate. No invented activity or fake accounts. |
 | Profile | Generated avatar, username, wallet, XP, level, next threshold, energy, location, visits, completed quests, achievements, current guild and role, previous guilds and leadership history. |
 | Administration | Provide documented, authenticated contract commands or a minimal restricted interface. All authority is enforced by the contract. A graphical admin dashboard is optional. |
