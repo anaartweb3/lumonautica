@@ -117,6 +117,7 @@ No energy purchases, transfers or background regeneration jobs. Use ledger time.
 | Create | Level 1 or higher, no existing membership, initial 50 XLM creation fee configurable by game admin from 0 to 100 XLM inclusive |
 | Join | Level 2 or higher, no existing membership, no game fee, no cooldown |
 | Capacity | 1–50 current members including leader and moderators. One active guild per Lumonaut per deployment. |
+| Roster | Show each member’s name, role and level. Sort by highest level first, then by name A–Z ignoring case. Show members awaiting level data last. |
 | Recruitment | The creation form starts with “By application”. The leader or a moderator approves or rejects each application. With “Open”, eligible players join immediately. The leader can change the mode later. |
 | Public identity | Unique numeric ID, unique active name, creation date, optional description, generated emblem. Archiving releases the name for reuse with a new permanent ID. |
 | Roles | Exactly one leader. Leader appoints/demotes moderators. Members can leave voluntarily. |

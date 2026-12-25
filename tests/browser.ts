@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { StrKey } from "@stellar/stellar-sdk";
 import assert from "node:assert/strict";
 import { application } from "../api/app.ts";
 import { local, type Status } from "../web/src/game.ts";
@@ -1015,6 +1016,76 @@ try {
 	assert.deepEqual(failures, []);
 	console.log(
 		"Passed XP claim confirmation, rejection, delayed profile, level-up and guild impact",
+	);
+	// Contract order, indexed order and displayed order deliberately differ.
+	const [self, leader, moderator, member, former] = [1, 2, 3, 4, 5].map(
+		(seed) => StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(seed)),
+	);
+	await page.evaluate(
+		(members) => {
+			const status: Status = JSON.parse(
+				sessionStorage.getItem("fixture-player") ?? "null",
+			);
+			status.role = 1;
+			sessionStorage.setItem("fixture-player", JSON.stringify(status));
+			document.body.dataset.fixtureGuild = JSON.stringify({
+				id: 7,
+				name: "Test Crew",
+				description: "",
+				open: false,
+				leader: members[0],
+				archived: false,
+				members,
+				score: "16",
+				created: 1767225600,
+			});
+		},
+		[leader, self, member, moderator],
+	);
+	const indexed = [
+		{ wallet: former, name: "Former", role: 1, level: 11 },
+		{ wallet: moderator, name: "atlas", role: 2, level: 2 },
+		{ wallet: leader, name: "Zulu", role: 3, level: 2 },
+		{ wallet: member, name: "Vega", role: 1, level: 10 },
+	];
+	await page.route(`${url}/api/guild/7`, (route) =>
+		route.fulfill({ json: { members: indexed, requests: [] } }),
+	);
+	await click("Refresh from Testnet");
+	await page.keyboard.press("Escape");
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await click("Guild");
+	const roster = page.getByRole("list", { name: "Roster" });
+	const profiles = roster.getByRole("button");
+	await roster.waitFor();
+	assert.deepEqual(await profiles.allTextContents(), [
+		"VegaMemberLv. 10",
+		"atlasModeratorLv. 2",
+		`${"W".repeat(30)}MemberLv. 2`,
+		"ZuluLeaderLv. 2",
+	]);
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await roster.scrollIntoViewIfNeeded();
+		assert.ok(await roster.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/roster-${width}.png` });
+	}
+	indexed.pop();
+	await click("Refresh from Testnet");
+	await profiles.last().getByText("Level pending").waitFor();
+	assert.equal(await profiles.count(), 4);
+	await page.route(`${url}/api/history/${self}`, (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await profiles.filter({ hasText: "W".repeat(30) }).click();
+	await profile.getByText(self, { exact: true }).waitFor();
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed guild roster levels, alphabetical ties, delayed indexing and member profiles",
 	);
 	await page.close();
 } finally {

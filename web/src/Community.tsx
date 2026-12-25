@@ -38,7 +38,41 @@ type Row = {
 	count: number;
 };
 type Board = { rows: Row[]; own?: Row; ledger: number; stale: boolean };
-type Membership = { wallet: string; name: string; role: number };
+type Membership = {
+	wallet: string;
+	name: string;
+	role: number;
+	level: number | null;
+};
+const byName = new Intl.Collator("en", { sensitivity: "base" });
+
+function sortedRoster(
+	guild: Guild,
+	members: Membership[],
+	wallet: string,
+	status: Status | null,
+) {
+	const indexed = new Map(members.map((member) => [member.wallet, member]));
+	// Use the contract's membership list even when the index is a ledger behind.
+	return guild.members
+		.map((address) => {
+			const member = indexed.get(address);
+			const self =
+				address === wallet && status?.player.guild === guild.id ? status : null;
+			return {
+				wallet: address,
+				name: self?.player.name ?? member?.name ?? "",
+				role: self?.role ?? member?.role ?? 0,
+				level: self?.level ?? member?.level ?? null,
+			};
+		})
+		.sort(
+			(a, b) =>
+				(b.level ?? 0) - (a.level ?? 0) ||
+				byName.compare(a.name || a.wallet, b.name || b.wallet) ||
+				a.wallet.localeCompare(b.wallet, "en"),
+		);
+}
 type Timeline = { kind: string; at: string; data: (string | number)[] };
 type Contact = { discord: string; telegram: string; share: boolean };
 async function request(path: string, data?: object) {
@@ -373,12 +407,7 @@ export function Community({
 			leader = mine && status.role === 3,
 			mod = mine && status.role >= 2,
 			applied = applications.some((r) => r.wallet === wallet);
-		const entry = (m: Membership) => (
-			<button type="button" onClick={() => viewProfile(m.wallet)}>
-				<Avatar seed={m.wallet} />
-				{m.name || short(m.wallet)} · {roles[m.role] ?? "Applicant"}
-			</button>
-		);
+		const roster = sortedRoster(g, members, wallet, status);
 		return (
 			<>
 				<button type="button" onClick={browse}>
@@ -431,7 +460,10 @@ export function Community({
 						{mod &&
 							applications.map((m) => (
 								<div className="box" key={m.wallet}>
-									{entry(m)}
+									<button type="button" onClick={() => viewProfile(m.wallet)}>
+										<Avatar seed={m.wallet} />
+										{m.name || short(m.wallet)} · Applicant
+									</button>
 									<div className="row">
 										<button
 											type="button"
@@ -476,25 +508,35 @@ export function Community({
 								Accept leadership
 							</button>
 						)}
-						<h3>Roster</h3>
-						{g.members.map((address) => {
-							const m = members.find((x) => x.wallet === address) ?? {
-								wallet: address,
-								name: "",
-								role: 0,
-							};
-							return (
-								<div key={address} className="box">
-									{entry(m)}
-									{leader && address !== wallet && (
+						<h3 id="roster-title">Roster</h3>
+						<ul className="roster" aria-labelledby="roster-title">
+							{roster.map(({ wallet: address, name, role, level }) => (
+								<li key={address}>
+									<button
+										className="member-profile"
+										type="button"
+										onClick={() => viewProfile(address)}
+									>
+										<Avatar seed={address} />
+										<span>
+											{name || short(address)}
+											<span className="member-role">
+												{role ? roles[role] : "Role pending"}
+											</span>
+										</span>
+										<span className="member-level">
+											{level === null ? "Level pending" : `Lv. ${level}`}
+										</span>
+									</button>
+									{leader && address !== wallet && role > 0 && (
 										<>
 											<button
 												type="button"
 												onClick={() =>
-													act("change_role", chosen, address, m.role !== 2)
+													act("change_role", chosen, address, role !== 2)
 												}
 											>
-												{m.role === 2 ? "Demote" : "Promote"} moderator
+												{role === 2 ? "Demote" : "Promote"} moderator
 											</button>
 											<button
 												type="button"
@@ -504,7 +546,7 @@ export function Community({
 											</button>
 										</>
 									)}
-									{mod && address !== wallet && m.role === 1 && (
+									{mod && address !== wallet && role === 1 && (
 										<button
 											type="button"
 											onClick={() => act("remove", chosen, address)}
@@ -512,9 +554,9 @@ export function Community({
 											Remove member
 										</button>
 									)}
-								</div>
-							);
-						})}
+								</li>
+							))}
+						</ul>
 						{mine &&
 							(leader && g.members.length > 1 ? (
 								<p>Transfer leadership before leaving.</p>

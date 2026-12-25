@@ -38,7 +38,8 @@ export async function initialize(pool: pg.Pool) {
  CREATE TABLE IF NOT EXISTS contacts(scope text NOT NULL,wallet text NOT NULL,box bytea NOT NULL,PRIMARY KEY(scope,wallet));
  CREATE OR REPLACE VIEW current_players AS SELECT DISTINCT ON(scope,data->>0)
  scope,data->>0 id,data->1->>'name' AS name,(data->1->>'xp')::numeric AS score,
- (data->1->>'guild')::int AS guild, (data->1->>'generation')::bigint AS generation
+ (data->1->>'guild')::int AS guild, (data->1->>'generation')::bigint AS generation,
+ (data->>2)::int AS level
  FROM game_events WHERE kind='player' ORDER BY scope,data->>0,ledger DESC,id DESC;
  CREATE OR REPLACE VIEW current_guilds AS SELECT DISTINCT ON(scope,data->>0)
  scope,data->>0 id,data->>1 AS name,(data->>2)::numeric AS score,(data->>3)::int AS count,(data->>4)::boolean AS archived
@@ -128,7 +129,7 @@ export async function roster(pool: pg.Pool, n: Deployment, id: number) {
 		`
  WITH last AS (SELECT DISTINCT ON(kind,data->>0) kind,data FROM game_events WHERE scope=$1
  AND kind IN ('role','request') AND data->>1=$2 ORDER BY kind,data->>0,ledger DESC,id DESC)
- SELECT kind,p.id AS wallet,p.name,CASE WHEN kind='role' THEN (data->>3)::int ELSE 0 END AS role
+ SELECT kind,p.id AS wallet,p.name,p.level,CASE WHEN kind='role' THEN (data->>3)::int ELSE 0 END AS role
  FROM last JOIN current_players p ON p.scope=$1 AND p.id=last.data->>0
  WHERE (kind='role' AND p.guild=$2::int AND data->>3!='0') OR
  (kind='request' AND data->>3='true' AND p.guild=0 AND data->>2=p.generation::text)`,

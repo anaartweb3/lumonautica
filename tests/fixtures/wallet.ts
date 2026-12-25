@@ -36,6 +36,8 @@ function nextStage() {
 
 // Keep the real connection flow with the Varial fixture, but never contact RPC.
 export async function read(_: Network, method: string) {
+	if (method === "guild" && document.body.dataset.fixtureGuild)
+		return JSON.parse(document.body.dataset.fixtureGuild);
 	if (method === "atlas")
 		return {
 			...local,

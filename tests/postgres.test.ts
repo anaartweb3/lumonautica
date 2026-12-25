@@ -54,12 +54,17 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		const events = [
 			item(
 				"player",
-				[wallet, { name: "TestA", xp: "100", guild: 1, generation: 1 }],
+				[wallet, { name: "TestA", xp: "50", guild: 1, generation: 1 }, 1],
+				0,
+			),
+			item(
+				"player",
+				[wallet, { name: "TestA", xp: "100", guild: 1, generation: 1 }, 2],
 				1,
 			),
 			item(
 				"player",
-				[viewer, { name: "TestB", xp: "100", guild: 0, generation: 0 }],
+				[viewer, { name: "TestB", xp: "100", guild: 0, generation: 0 }, 2],
 				2,
 			),
 			item("guild", [1, "Test team", 2, 1, false], 3),
@@ -76,7 +81,7 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 					scope(n),
 				])
 			).rows[0].count,
-			"5",
+			"6",
 		);
 		await assert.rejects(persist(pool, n, 125, 126, []));
 		const board = await rankings(pool, n, "players", 0, "", wallet);
@@ -91,7 +96,11 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		);
 		const group = await roster(pool, n, 1);
 		assert.equal(group.members[0].wallet, wallet);
+		assert.equal(group.members[0].level, 2);
 		assert.equal(group.requests[0].wallet, viewer);
+		const response = await app.inject("/api/guild/1");
+		assert.equal(response.statusCode, 200);
+		assert.deepEqual(response.json().members, group.members);
 		const other = { ...n, first: 122 };
 		assert.equal(
 			(await rankings(pool, other, "players", 0, "", "")).rows.length,
