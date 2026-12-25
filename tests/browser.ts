@@ -1182,9 +1182,19 @@ try {
 		{ wallet: leader, name: "Zulu", role: 3, level: 2 },
 		{ wallet: member, name: "Vega", role: 1, level: 10 },
 	];
+	const applicant = {
+		wallet: former,
+		name: "Lummy",
+		role: 0,
+		level: 4,
+		appliedAt: "2026-12-25T18:24:00Z",
+	};
+	const guildIndex = { members: indexed, requests: [applicant], stale: false };
 	await page.route(`${url}/api/guild/7`, (route) =>
-		route.fulfill({ json: { members: indexed, requests: [] } }),
+		route.fulfill({ json: guildIndex }),
 	);
+	const badge = page.locator(".application-badge");
+	const applications = page.getByRole("list", { name: "Pending applications" });
 	await click("Refresh from Testnet");
 	await page.keyboard.press("Escape");
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -1200,6 +1210,8 @@ try {
 	assert.equal(await roster.count(), 0);
 	await nextStage();
 	await roster.waitFor();
+	assert.equal(await badge.count(), 0);
+	assert.equal(await applications.count(), 0);
 	assert.deepEqual(await profiles.allTextContents(), [
 		"VegaMemberLv. 10",
 		"atlasModeratorLv. 2",
@@ -1325,6 +1337,127 @@ try {
 	assert.deepEqual(failures, []);
 	console.log(
 		"Passed guild roster levels, parallel reads, profile history errors and roster navigation for members and visitors",
+	);
+	// Reviewers get the badge even when the Guild panel is closed.
+	guildIndex.requests = [];
+	indexed.shift();
+	const changeRole = async (role: number) => {
+		await page.evaluate(
+			({ role, self, leader }) => {
+				const status: Status = JSON.parse(
+					sessionStorage.getItem("fixture-player") ?? "null",
+				);
+				status.player.guild = 7;
+				status.role = role;
+				sessionStorage.setItem("fixture-player", JSON.stringify(status));
+				const guild = JSON.parse(document.body.dataset.fixtureGuild ?? "null");
+				if (!guild.members.includes(self)) guild.members.push(self);
+				guild.leader = role === 3 ? self : leader;
+				document.body.dataset.fixtureGuild = JSON.stringify(guild);
+			},
+			{ role, self, leader },
+		);
+		await click("Refresh from Testnet");
+	};
+	const initialRoster = page.waitForResponse(`${url}/api/guild/7`);
+	await changeRole(3);
+	await initialRoster;
+	await page.keyboard.press("Escape");
+	assert.equal(await badge.count(), 0);
+	guildIndex.requests.push(applicant);
+	await page.clock.fastForward(20_000);
+	await badge.waitFor();
+	assert.equal(await badge.textContent(), "1");
+	const guildTab = page.getByRole("button", { name: "Guild", exact: true });
+	assert.equal(
+		await guildTab.getAttribute("aria-description"),
+		"1 pending guild application",
+	);
+	for (const [width, height] of [
+		[1440, 900],
+		[768, 1024],
+		[390, 844],
+		[320, 640],
+		[667, 375],
+	]) {
+		await page.setViewportSize({ width, height });
+		assert.ok(
+			await badge.evaluate((el) => {
+				const rect = el.getBoundingClientRect();
+				return (
+					rect.top >= 0 &&
+					rect.bottom <= innerHeight &&
+					rect.right <= innerWidth
+				);
+			}),
+		);
+		await page.screenshot({ path: `test-results/guild-badge-${width}.png` });
+	}
+	await guildTab.click();
+	const applicantRow = applications.getByRole("button", { name: /^Lummy/ });
+	await applicantRow.getByText("Lv. 4").waitFor();
+	assert.equal(
+		await applicantRow.locator("time").getAttribute("datetime"),
+		applicant.appliedAt,
+	);
+	assert.match(
+		await applicantRow.locator("time").innerText(),
+		/^Applied .*2026/,
+	);
+	for (const name of ["Approve Lummy", "Reject Lummy"])
+		assert.ok(await applications.getByRole("button", { name }).isEnabled());
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await applications.scrollIntoViewIfNeeded();
+		assert.ok(
+			await applications.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/applications-${width}.png` });
+	}
+	await applicantRow.click();
+	await profile.getByText(former, { exact: true }).waitFor();
+	await back.click();
+	await applications.waitFor();
+	assert.ok(await applicantRow.evaluate((el) => el === document.activeElement));
+	guildIndex.stale = true;
+	await page.clock.fastForward(20_000);
+	await guildDialog.getByText(/Application updates delayed/).waitFor();
+	assert.equal(await badge.count(), 0);
+	guildIndex.stale = false;
+	await changeRole(2);
+	await badge.waitFor();
+	guildIndex.requests = [];
+	await page.clock.fastForward(20_000);
+	await badge.waitFor({ state: "detached" });
+	assert.equal(await applications.count(), 0);
+	guildIndex.requests.push(applicant);
+	await page.clock.fastForward(20_000);
+	await badge.waitFor();
+	await changeRole(1);
+	await badge.waitFor({ state: "detached" });
+	assert.equal(await applications.count(), 0);
+	guildIndex.requests.push({
+		...applicant,
+		wallet: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(6)),
+		name: "Nova",
+		appliedAt: "",
+	});
+	await changeRole(3);
+	await applications.getByText("Application time unavailable").waitFor();
+	assert.equal(await badge.textContent(), "2");
+	await page.keyboard.press("Escape");
+	await click("Wallet details");
+	await click("Disconnect");
+	await badge.waitFor({ state: "detached" });
+	await page.clock.fastForward(20_000);
+	assert.equal(await badge.count(), 0);
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed guild application levels, local dates, profile return, role-based polling and stale or cleared counts",
 	);
 	await page.close();
 } finally {

@@ -32,7 +32,7 @@ import {
 	guildFee,
 	xlm,
 } from "./game.ts";
-import { Community } from "./Community.tsx";
+import { Community, useRoster } from "./Community.tsx";
 import { GuildForm } from "./GuildForm.tsx";
 import type { NetworkName, Quote, TransactionStage } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
@@ -261,6 +261,25 @@ function Game({
 	const session = useRef(0),
 		latest = useRef(0);
 	const current = status?.location.planet ?? 0;
+	const reviewer =
+		!readOnly &&
+		wallet &&
+		status?.player.guild &&
+		(status.role === 3 || status.role === 2)
+			? `${wallet}:${status.player.generation}`
+			: "";
+	const managedRoster = useRoster(
+		network,
+		reviewer && status ? status.player.guild : 0,
+		reviewer,
+	);
+	const applicationCount =
+		online && !syncIssue && !managedRoster.data?.stale
+			? (managedRoster.data?.requests.length ?? 0)
+			: 0;
+	const applicationLabel = applicationCount
+		? `${applicationCount} pending guild application${applicationCount === 1 ? "" : "s"}`
+		: undefined;
 	const panel = page === "Connecting" ? "Wallet" : page;
 	const creatingGuild = page === "Create guild";
 	const activeTab = visits.length
@@ -673,10 +692,17 @@ function Game({
 							type="button"
 							key={key}
 							aria-current={activeTab === key ? "page" : undefined}
+							aria-description={key === "Guild" ? applicationLabel : undefined}
+							title={key === "Guild" ? applicationLabel : undefined}
 							onClick={() => navigate(key)}
 						>
 							<Icon name={key} size={19} />
 							{key}
+							{key === "Guild" && applicationCount > 0 && (
+								<span className="application-badge" aria-hidden="true">
+									{applicationCount > 99 ? "99+" : applicationCount}
+								</span>
+							)}
 						</button>
 					))}
 				</nav>
@@ -963,6 +989,7 @@ function Game({
 												status,
 												wallet,
 												network,
+												managedRoster,
 												act,
 												playable,
 												say,

@@ -162,6 +162,25 @@ svg {
 	color: #ccbcff;
 	background: linear-gradient(to top, #9179ff19, transparent 70%);
 }
+.application-badge {
+	position: absolute;
+	right: -4px;
+	top: calc(50% - 26px);
+	display: grid;
+	place-items: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 4px;
+	border-radius: 12px;
+	background: #70efd5;
+	color: #081b23;
+	box-shadow: 0 0 0 2px #0b0d1e;
+	font-size: 11px;
+	font-weight: 750;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
 .nav nav button[aria-current]:after {
 	content: "";
 	position: absolute;
@@ -1136,8 +1155,23 @@ dialog:has(.welcome, .reward)::backdrop {
 	font-size: 13px;
 	font-variant-numeric: tabular-nums;
 }
+.member-role time {
+	line-height: 1.4;
+}
+.application-actions {
+	margin: 0 12px 12px;
+}
+.sheet .application-actions button {
+	gap: 6px;
+	padding: 0 8px;
+}
 .roster li > button:not(.member-profile) {
 	margin: 0 12px;
+}
+.sheet .application-actions button:first-child {
+	color: #81f3d4;
+	background: #48e3c00d;
+	border-color: #48e3c059;
 }
 .roster li > button:not(.member-profile):last-child {
 	margin-bottom: 12px;
@@ -1414,6 +1448,11 @@ label {
 		gap: 5px;
 		font-size: 11px;
 		padding: 0 3px;
+	}
+	.application-badge {
+		right: auto;
+		left: calc(50% + 6px);
+		top: calc(50% - 23px);
 	}
 	.nav nav button[aria-current]:after {
 		top: 0;

@@ -114,9 +114,15 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		assert.equal(group.members[0].wallet, wallet);
 		assert.equal(group.members[0].level, 2);
 		assert.equal(group.requests[0].wallet, viewer);
+		assert.equal(group.requests[0].level, 2);
+		assert.equal(
+			Date.parse(group.requests[0].appliedAt ?? ""),
+			Date.parse(events[5].at),
+		);
+		assert.equal(group.stale, false);
 		const response = await app.inject("/api/guild/1");
 		assert.equal(response.statusCode, 200);
-		assert.deepEqual(response.json().members, group.members);
+		assert.deepEqual(response.json(), group);
 		const other = { ...n, first: 122 };
 		assert.equal(
 			(await rankings(pool, other, "players", 0, "", "")).rows.length,
@@ -131,6 +137,7 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			"UPDATE checkpoints SET touched=now()-interval '1 minute' WHERE scope=$1",
 			[scope(n)],
 		);
+		assert.equal((await roster(pool, n, 1)).stale, true);
 		assert.deepEqual((await visits(4)).json(), {
 			ledger: "123",
 			stale: true,
@@ -198,6 +205,66 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		);
 		await post("logout", {}, owner);
 		assert.equal((await read(owner)).statusCode, 403);
+		// Closed requests disappear. A fresh request uses its own ledger time,
+		// even when the applicant levels up after applying.
+		const third = Keypair.random().publicKey();
+		await persist(pool, n, 123, 123, [
+			item("request", [viewer, 1, 0, false], 11),
+		]);
+		assert.deepEqual((await roster(pool, n, 1)).requests, []);
+		const reapplied = "2026-01-01T00:01:00Z";
+		await persist(pool, n, 124, 126, [
+			{
+				...item(
+					"player",
+					[third, { name: "TestC", xp: "100", guild: 0, generation: 0 }, 2],
+					12,
+				),
+				ledger: 124,
+			},
+			{ ...item("request", [third, 1, 0, true], 13), ledger: 124 },
+			{
+				...item("request", [viewer, 1, 0, true], 14),
+				ledger: 125,
+				at: reapplied,
+			},
+			{
+				...item(
+					"player",
+					[viewer, { name: "TestB", xp: "300", guild: 0, generation: 0 }, 3],
+					15,
+				),
+				ledger: 126,
+				at: "2026-01-01T00:02:00Z",
+			},
+		]);
+		const pending = (await roster(pool, n, 1)).requests;
+		assert.deepEqual(
+			pending.map((r) => r.wallet),
+			[third, viewer],
+		);
+		assert.equal(Date.parse(pending[1].appliedAt ?? ""), Date.parse(reapplied));
+		assert.equal(pending[1].level, 3);
+		await persist(pool, n, 127, 127, [
+			{
+				...item(
+					"player",
+					[third, { name: "TestC", xp: "100", guild: 0, generation: 1 }, 2],
+					16,
+				),
+				ledger: 127,
+			},
+			{
+				...item(
+					"player",
+					[viewer, { name: "TestB", xp: "300", guild: 2, generation: 1 }, 3],
+					17,
+				),
+				ledger: 127,
+			},
+		]);
+		assert.deepEqual((await roster(pool, n, 1)).requests, []);
+		assert.equal((await roster(pool, other, 1)).requests.length, 1);
 	} finally {
 		await app.close();
 		await pool.end();

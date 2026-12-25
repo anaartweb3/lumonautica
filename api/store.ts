@@ -139,17 +139,33 @@ export async function planetVisitors(pool: pg.Pool, n: Deployment, id: number) {
 export async function roster(pool: pg.Pool, n: Deployment, id: number) {
 	const result = await pool.query(
 		`
- WITH last AS (SELECT DISTINCT ON(kind,data->>0) kind,data FROM game_events WHERE scope=$1
- AND kind IN ('role','request') AND data->>1=$2 ORDER BY kind,data->>0,ledger DESC,id DESC)
- SELECT kind,p.id AS wallet,p.name,p.level,CASE WHEN kind='role' THEN (data->>3)::int ELSE 0 END AS role
- FROM last JOIN current_players p ON p.scope=$1 AND p.id=last.data->>0
- WHERE (kind='role' AND p.guild=$2::int AND data->>3!='0') OR
- (kind='request' AND data->>3='true' AND p.guild=0 AND data->>2=p.generation::text)`,
+ WITH last AS (SELECT DISTINCT ON(kind,data->>0) kind,data,at,ledger,id FROM game_events WHERE scope=$1
+ AND kind IN ('role','request') AND data->>1=$2 ORDER BY kind,data->>0,ledger DESC,id DESC),
+ entries AS (
+   SELECT kind,p.id AS wallet,p.name,p.level,CASE WHEN kind='role' THEN (data->>3)::int ELSE 0 END AS role,
+    CASE WHEN kind='request' THEN at END AS "appliedAt"
+   FROM last JOIN current_players p ON p.scope=$1 AND p.id=last.data->>0
+   WHERE (kind='role' AND p.guild=$2::int AND data->>3!='0') OR
+    (kind='request' AND data->>3='true' AND p.guild=0 AND data->>2=p.generation::text)
+   ORDER BY last.ledger,last.id
+ )
+ SELECT touched<now()-interval '30 seconds' AS stale,
+  coalesce((SELECT json_agg(entries) FROM entries),'[]') AS entries
+ FROM checkpoints WHERE scope=$1`,
 		[scope(n), String(id)],
 	);
+	const rows: {
+		kind: string;
+		wallet: string;
+		name: string;
+		level: number;
+		role: number;
+		appliedAt: string | null;
+	}[] = result.rows[0]?.entries ?? [];
 	return {
-		members: result.rows.filter((r) => r.kind === "role"),
-		requests: result.rows.filter((r) => r.kind === "request"),
+		members: rows.filter((r) => r.kind === "role"),
+		requests: rows.filter((r) => r.kind === "request"),
+		stale: result.rows[0]?.stale ?? true,
 	};
 }
 export async function history(pool: pg.Pool, n: Deployment, wallet: string) {

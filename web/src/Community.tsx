@@ -25,6 +25,7 @@ type Props = {
 	status: Status | null;
 	wallet: string;
 	network: Network | null;
+	managedRoster: ReturnType<typeof useRoster>;
 	act: Act;
 	playable: boolean;
 	say: (message: Feedback) => void;
@@ -44,6 +45,98 @@ type Membership = {
 	role: number;
 	level: number | null;
 };
+type Roster = {
+	members: Membership[];
+	requests: (Membership & { appliedAt: string | null })[];
+	stale: boolean;
+};
+
+// The Guild badge and the moderator's panel share one indexed response.
+export function useRoster(network: Network | null, id: number, reviewer = "") {
+	const scope = network && id ? `${network.contract}:${id}:${reviewer}` : "";
+	const [result, setResult] = useState<{
+		scope: string;
+		data: Roster | null;
+	}>();
+	useEffect(() => {
+		if (!network || !scope) {
+			setResult(undefined);
+			return;
+		}
+		const controller = new AbortController();
+		let reading = false;
+		async function read() {
+			if (reading || (reviewer && document.hidden)) return;
+			reading = true;
+			try {
+				if (!navigator.onLine) throw Error();
+				const data: Roster = await request(
+					`guild/${id}`,
+					undefined,
+					AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+				);
+				if (!Array.isArray(data.members) || !Array.isArray(data.requests))
+					throw Error();
+				if (!controller.signal.aborted) setResult({ scope, data });
+			} catch {
+				if (!controller.signal.aborted)
+					setResult((previous) => ({
+						scope,
+						data:
+							reviewer && previous?.scope === scope && previous.data
+								? { ...previous.data, stale: true }
+								: null,
+					}));
+			} finally {
+				reading = false;
+			}
+		}
+		void read();
+		const timer = reviewer ? setInterval(read, 20000) : undefined;
+		if (reviewer) document.addEventListener("visibilitychange", read);
+		window.addEventListener("online", read);
+		return () => {
+			controller.abort();
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", read);
+			window.removeEventListener("online", read);
+		};
+	}, [network, scope, id, reviewer]);
+	return { id, data: result?.scope === scope ? result.data : undefined };
+}
+
+const applicationTime = new Intl.DateTimeFormat(undefined, {
+	dateStyle: "medium",
+	timeStyle: "short",
+});
+
+function MemberProfile({
+	member,
+	viewProfile,
+	children,
+}: {
+	member: Membership;
+	viewProfile: Props["viewProfile"];
+	children: ReactNode;
+}) {
+	const { wallet, name, level } = member;
+	return (
+		<button
+			className="member-profile"
+			type="button"
+			onClick={(event) => viewProfile(wallet, event.currentTarget)}
+		>
+			<Avatar seed={wallet} />
+			<span>
+				{name || short(wallet)}
+				<span className="member-role">{children}</span>
+			</span>
+			<span className="member-level">
+				{level == null ? "Level pending" : `Lv. ${level}`}
+			</span>
+		</button>
+	);
+}
 const byName = new Intl.Collator("en", { sensitivity: "base" });
 
 function sortedRoster(
@@ -75,8 +168,9 @@ function sortedRoster(
 }
 type Timeline = { kind: string; at: string; data: (string | number)[] };
 type Contact = { discord: string; telegram: string; share: boolean };
-async function request(path: string, data?: object) {
+async function request(path: string, data?: object, signal?: AbortSignal) {
 	const res = await fetch(`/api/${path}`, {
+		signal,
 		method: data ? "POST" : "GET",
 		cache: "no-store",
 		headers: {
@@ -190,15 +284,14 @@ export function Community({
 	status,
 	wallet,
 	network,
+	managedRoster,
 	act,
 	playable,
 	say,
 	start,
 }: Props) {
 	const rosterTitle = useId();
-	const [guild, setGuild] = useState<Guild | null>(null),
-		[members, setMembers] = useState<Membership[]>([]),
-		[applications, requests] = useState<Membership[]>([]);
+	const [guild, setGuild] = useState<Guild | null>(null);
 	const [player, setPlayer] = useState<Status | null>(
 			viewUser && viewUser !== wallet ? null : status,
 		),
@@ -214,6 +307,9 @@ export function Community({
 	const a = viewUser || wallet,
 		own = a === wallet;
 	const mine = !!status && chosen === status.player.guild && !!chosen;
+	const managed = chosen === managedRoster.id;
+	const selectedRoster = useRoster(network, managed ? 0 : chosen);
+	const detail = (managed ? managedRoster : selectedRoster).data;
 	useEffect(() => {
 		if (!network) return;
 		let active = true;
@@ -233,15 +329,8 @@ export function Community({
 				}
 			} else if (chosen) {
 				const sdk = await import("./wallet.ts");
-				const [g, detail] = await Promise.all([
-					sdk.read<Guild>(network, "guild", chosen),
-					request(`guild/${chosen}`),
-				]);
-				if (active) {
-					setGuild(g);
-					setMembers(detail.members);
-					requests(detail.requests);
-				}
+				const g = await sdk.read<Guild>(network, "guild", chosen);
+				if (active) setGuild(g);
 			} else {
 				const data = await request(
 					`rank/${group}?${new URLSearchParams({ offset: String(offset), q: query, own: group === "players" ? wallet : String(status?.player.guild ?? 0) })}`,
@@ -261,16 +350,17 @@ export function Community({
 		setGuild(null);
 		load(null);
 	}
-	const wait = failure ? (
-		<ErrorAlert
-			problem={{
-				title: "Live records unavailable",
-				detail: "Select Refresh from Testnet to try again.",
-			}}
-		/>
-	) : (
-		<p>Reading Testnet…</p>
-	);
+	const wait =
+		failure || (chosen && detail === null) ? (
+			<ErrorAlert
+				problem={{
+					title: "Live records unavailable",
+					detail: "Select Refresh from Testnet to try again.",
+				}}
+			/>
+		) : (
+			<p>Reading Testnet…</p>
+		);
 	const offline = (
 		<div className="note">
 			Testnet preview ·{" "}
@@ -406,7 +496,7 @@ export function Community({
 			</>
 		);
 	if (chosen) {
-		if (!guild || guild.id !== chosen)
+		if (!guild || guild.id !== chosen || !detail)
 			return (
 				<>
 					{wait}
@@ -415,9 +505,10 @@ export function Community({
 					</button>
 				</>
 			);
+		const { members, requests: applications } = detail;
 		const g = guild,
 			leader = mine && status.role === 3,
-			mod = mine && status.role >= 2,
+			mod = mine && managed,
 			applied = applications.some((r) => r.wallet === wallet);
 		const roster = sortedRoster(g, members, wallet, status);
 		return (
@@ -469,34 +560,63 @@ export function Community({
 												: "Apply to join"}
 									</button>
 								))}
-						{mod &&
-							applications.map((m) => (
-								<div className="box" key={m.wallet}>
-									<button
-										type="button"
-										onClick={(event) =>
-											viewProfile(m.wallet, event.currentTarget)
-										}
-									>
-										<Avatar seed={m.wallet} />
-										{m.name || short(m.wallet)} · Applicant
-									</button>
-									<div className="row">
-										<button
-											type="button"
-											onClick={() => act("approve", chosen, m.wallet)}
-										>
-											Approve
-										</button>
-										<button
-											type="button"
-											onClick={() => act("reject", chosen, m.wallet)}
-										>
-											Reject
-										</button>
-									</div>
-								</div>
-							))}
+						{mod && detail.stale && (
+							<p role="status">
+								Application updates delayed. Showing the last indexed records.
+							</p>
+						)}
+						{mod && applications.length > 0 && (
+							<>
+								<h3>Applications · {applications.length}</h3>
+								{g.open ? (
+									<p>Switch to applications to approve pending requests.</p>
+								) : g.members.length >= guildCapacity ? (
+									<p>
+										The guild is full. A place must open before you can approve
+										a request.
+									</p>
+								) : null}
+								<ul className="roster" aria-label="Pending applications">
+									{applications.map((m) => (
+										<li key={m.wallet}>
+											<MemberProfile member={m} viewProfile={viewProfile}>
+												{m.appliedAt &&
+												Number.isFinite(Date.parse(m.appliedAt)) ? (
+													<time dateTime={m.appliedAt}>
+														Applied{" "}
+														{applicationTime.format(new Date(m.appliedAt))}
+													</time>
+												) : (
+													"Application time unavailable"
+												)}
+											</MemberProfile>
+											<div className="row application-actions">
+												<button
+													type="button"
+													aria-label={`Approve ${m.name || short(m.wallet)}`}
+													disabled={
+														!playable ||
+														g.open ||
+														g.members.length >= guildCapacity
+													}
+													onClick={() => act("approve", chosen, m.wallet)}
+												>
+													<Icon name="check" size={16} /> Approve
+												</button>
+												<button
+													type="button"
+													aria-label={`Reject ${m.name || short(m.wallet)}`}
+													disabled={!playable}
+													onClick={() => act("reject", chosen, m.wallet)}
+												>
+													<Icon name="close" size={16} /> Reject
+												</button>
+											</div>
+										</li>
+									))}
+								</ul>
+							</>
+						)}
 						{leader && (
 							<>
 								<button
@@ -527,54 +647,44 @@ export function Community({
 						)}
 						<h3 id={rosterTitle}>Roster</h3>
 						<ul className="roster" aria-labelledby={rosterTitle}>
-							{roster.map(({ wallet: address, name, role, level }) => (
-								<li key={address}>
-									<button
-										className="member-profile"
-										type="button"
-										onClick={(event) =>
-											viewProfile(address, event.currentTarget)
-										}
-									>
-										<Avatar seed={address} />
-										<span>
-											{name || short(address)}
-											<span className="member-role">
-												{role ? roles[role] : "Role pending"}
-											</span>
-										</span>
-										<span className="member-level">
-											{level === null ? "Level pending" : `Lv. ${level}`}
-										</span>
-									</button>
-									{leader && address !== wallet && role > 0 && (
-										<>
+							{roster.map((member) => {
+								const { wallet: address, role } = member;
+								return (
+									<li key={address}>
+										<MemberProfile member={member} viewProfile={viewProfile}>
+											{role ? roles[role] : "Role pending"}
+										</MemberProfile>
+										{leader && address !== wallet && role > 0 && (
+											<>
+												<button
+													type="button"
+													onClick={() =>
+														act("change_role", chosen, address, role !== 2)
+													}
+												>
+													{role === 2 ? "Demote" : "Promote"} moderator
+												</button>
+												<button
+													type="button"
+													onClick={() =>
+														act("offer_leadership", chosen, address)
+													}
+												>
+													Offer leadership
+												</button>
+											</>
+										)}
+										{mod && address !== wallet && role === 1 && (
 											<button
 												type="button"
-												onClick={() =>
-													act("change_role", chosen, address, role !== 2)
-												}
+												onClick={() => act("remove", chosen, address)}
 											>
-												{role === 2 ? "Demote" : "Promote"} moderator
+												Remove member
 											</button>
-											<button
-												type="button"
-												onClick={() => act("offer_leadership", chosen, address)}
-											>
-												Offer leadership
-											</button>
-										</>
-									)}
-									{mod && address !== wallet && role === 1 && (
-										<button
-											type="button"
-											onClick={() => act("remove", chosen, address)}
-										>
-											Remove member
-										</button>
-									)}
-								</li>
-							))}
+										)}
+									</li>
+								);
+							})}
 						</ul>
 						{mine &&
 							(leader && g.members.length > 1 ? (
