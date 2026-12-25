@@ -1120,16 +1120,17 @@ label {
 	font-variant-numeric: tabular-nums;
 	color: var(--dim);
 }
-.name-field input {
+.name-field :is(input, textarea) {
 	font-size: 16px;
 	color: var(--text);
 	margin: 8px 0;
 }
-.name-field input[aria-invalid="true"] {
+.name-field [aria-invalid="true"] {
 	border-color: #ff9aab;
 	outline-color: #ff9aab;
 }
-#name-error:not(:empty) {
+#name-error:not(:empty),
+.field-error:not(:empty) {
 	color: #ffadbd;
 	font-weight: 500;
 	margin-top: 6px;
@@ -1140,6 +1141,92 @@ label {
 	margin-top: 8px;
 	background: #a48aff14;
 	color: #d3c4ff;
+}
+.guild-capacity {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.guild-capacity svg {
+	color: var(--violet);
+}
+.guild-form textarea {
+	line-height: 1.4;
+	resize: vertical;
+	min-height: 72px;
+}
+.recruitment {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	min-width: 0;
+}
+.recruitment legend,
+.guild-fee strong {
+	font-size: 14px;
+	font-weight: 550;
+	padding: 0;
+}
+.recruitment > div {
+	display: grid;
+	grid-template-columns: minmax(max-content, 1fr) 1fr;
+	gap: 8px;
+	margin: 8px 0;
+}
+.recruitment label {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 0 10px;
+	min-height: 44px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	cursor: pointer;
+	font-weight: 550;
+	font-size: 13px;
+}
+.recruitment input {
+	width: 16px;
+	height: 16px;
+	min-height: 0;
+	margin: 0;
+	accent-color: var(--violet);
+}
+.recruitment label:has(:checked) {
+	border-color: #b6a4ffad;
+	background: #a48aff1c;
+	color: var(--text);
+}
+.recruitment p,
+.guild-fee p {
+	font-size: 13px;
+	line-height: 1.5;
+}
+.guild-fee {
+	padding: 12px 14px;
+	background: linear-gradient(110deg, #21365577, #26234477);
+	border: 1px solid #8dcaff3d;
+	border-radius: 14px;
+}
+.guild-fee strong {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 5px;
+}
+.guild-fee span {
+	color: #86e8ff;
+	font-weight: 650;
+}
+.guild-actions {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 10px;
+}
+.guild-actions .primary {
+	padding: 0 10px;
 }
 .row {
 	display: flex;
@@ -1362,6 +1449,12 @@ label {
 	}
 	.sheet section {
 		padding: 18px;
+	}
+	.guild-form {
+		gap: 12px;
+	}
+	.guild-form textarea {
+		line-height: 1.3;
 	}
 	.toast {
 		width: max-content;

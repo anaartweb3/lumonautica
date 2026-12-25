@@ -11,7 +11,7 @@ import {
 	roles,
 	short,
 	threshold,
-	xlm,
+	guildCapacity,
 	notice,
 } from "./game.ts";
 import { Avatar, Icon } from "./Art.tsx";
@@ -20,6 +20,7 @@ type Props = {
 	page: string;
 	viewUser: string;
 	viewProfile: (address: string) => void;
+	createGuild: () => void;
 	atlas: Atlas;
 	status: Status | null;
 	wallet: string;
@@ -150,6 +151,7 @@ export function Community({
 	page,
 	viewUser,
 	viewProfile,
+	createGuild,
 	atlas,
 	status,
 	wallet,
@@ -172,8 +174,7 @@ export function Community({
 		[offset, paginate] = useState(0),
 		[chosen, choose] = useState(
 			page === "Guild" ? (status?.player.guild ?? 0) : 0,
-		),
-		[creating, create] = useState(false);
+		);
 	const [failure, failed] = useState(false);
 	const a = viewUser || wallet,
 		own = a === wallet;
@@ -216,7 +217,6 @@ export function Community({
 	function browse() {
 		choose(0);
 		setGuild(null);
-		create(false);
 		load(null);
 	}
 	const wait = failure ? (
@@ -353,56 +353,11 @@ export function Community({
 				<h3>Explore together</h3>
 				<p>
 					Join at level 2 for free or found a guild from level 1 for 50 test
-					XLM. Network fees are separate. Each Lumonaut adds their full level to
-					the guild.
+					XLM. Network fees are separate. Guilds can have up to {guildCapacity}{" "}
+					members. Each Lumonaut adds their full level to the guild.
 				</p>
 				{!wallet && start}
 			</>
-		);
-	const config = atlas.settings;
-	if (creating && config)
-		return (
-			<form
-				onSubmit={(e) => {
-					e.preventDefault();
-					const f = new FormData(e.currentTarget);
-					act(
-						"create_guild",
-						String(f.get("name")),
-						String(f.get("description")),
-						f.get("mode") === "open",
-						config.fee,
-						config.recipient,
-					);
-				}}
-			>
-				<h3>Found a guild</h3>
-				<label>
-					Guild name
-					<input required minLength={3} maxLength={30} name="name" />
-				</label>
-				<label>
-					Description
-					<input name="description" maxLength={160} />
-				</label>
-				<label>
-					Recruitment
-					<select name="mode">
-						<option value="open">Open</option>
-						<option>Application</option>
-					</select>
-				</label>
-				<p>
-					Testnet · {xlm(config.fee)} XLM paid directly to {config.recipient}.
-					Nonrefundable. Network fees apply separately.
-				</p>
-				<button type="submit" disabled={!playable} className="primary">
-					Review guild creation
-				</button>
-				<button type="button" onClick={browse}>
-					Cancel
-				</button>
-			</form>
 		);
 	if (chosen) {
 		if (!guild || guild.id !== chosen)
@@ -436,8 +391,12 @@ export function Community({
 					</h3>
 				</div>
 				<p>
-					Level {g.score} · {g.members.length}/50 ·{" "}
-					{g.archived ? "Archived" : g.open ? "Open enrollment" : "Application"}{" "}
+					Level {g.score} · {g.members.length}/{guildCapacity} members ·{" "}
+					{g.archived
+						? "Archived"
+						: g.open
+							? "Open enrollment"
+							: "By application"}{" "}
 					· {new Date(Number(g.created) * 1000).toLocaleDateString()}
 				</p>
 				<p>{g.description}</p>
@@ -459,10 +418,10 @@ export function Community({
 									<button
 										className="primary"
 										type="button"
-										disabled={!playable || g.members.length >= 50}
+										disabled={!playable || g.members.length >= guildCapacity}
 										onClick={() => act(g.open ? "join" : "apply", chosen)}
 									>
-										{g.members.length >= 50
+										{g.members.length >= guildCapacity
 											? "Guild full"
 											: g.open
 												? "Join guild · Free"
@@ -598,7 +557,8 @@ export function Community({
 						<button
 							className="primary"
 							type="button"
-							onClick={() => create(true)}
+							disabled={!atlas.settings || !playable}
+							onClick={createGuild}
 						>
 							Create guild
 						</button>

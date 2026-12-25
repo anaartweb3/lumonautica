@@ -747,6 +747,94 @@ try {
 	console.log(
 		"Passed registration welcome, Genesis shortcut, reconnect and delayed profile",
 	);
+	await page.keyboard.press("Escape");
+	await page.route(`${url}/api/rank/guilds?*`, (route) =>
+		route.fulfill({ json: { rows: [], ledger: 1, stale: false } }),
+	);
+	await click("Guild");
+	await click("Create guild");
+	const form = page.getByRole("dialog", { name: "Create guild" });
+	const guildName = form.getByRole("textbox", { name: "Guild name" });
+	const description = form.getByRole("textbox", { name: /Description/ });
+	const review = form.getByRole("button", { name: "Review guild creation" });
+	const approval = form.getByRole("radio", { name: "By application" });
+	const open = form.getByRole("radio", { name: "Open", exact: true });
+	await form.getByText(/Up to 50 members/).waitFor();
+	assert.match(await form.innerText(), /50 XLM/);
+	assert.doesNotMatch(await form.innerText(), /G[A-Z2-7]{55}/);
+	assert.ok(await approval.isChecked());
+	await review.click();
+	await form.getByText("Enter a guild name.").waitFor();
+	await guildName.fill("First  Guild");
+	await form.getByText(/Use single spaces/).waitFor();
+	assert.ok(await review.isDisabled());
+	await guildName.fill("AdMiN");
+	await form.getByText(/name is reserved/).waitFor();
+	await guildName.fill("First Guild");
+	await description.fill("First\nGuild");
+	await form.getByText(/without line breaks/).waitFor();
+	assert.ok(await review.isDisabled());
+	await description.fill("x".repeat(160));
+	await form.getByText("160/160").waitFor();
+	const draft = "The very first guild of Lumonautica";
+	await description.fill(draft);
+	await open.check();
+	await form.getByText(/join immediately without approval/).waitFor();
+	await click("Refresh from Testnet");
+	await page.locator("dialog").evaluate((el) => {
+		el.scrollTop = 0;
+	});
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+		[667, 375],
+	]) {
+		await page.setViewportSize({ width, height });
+		await page.mouse.click(5, 5);
+		assert.ok(await form.isVisible());
+		assert.equal(await guildName.inputValue(), "First Guild");
+		assert.equal(await description.inputValue(), draft);
+		assert.ok(await open.isChecked());
+		assert.ok(await form.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/guild-form-${width}.png` });
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const quote = page.getByRole("dialog", { name: "Review transaction" });
+	await review.click();
+	await quote.getByText(/Open · Instant joining/).waitFor();
+	await quote.getByText(/Fee recipient · G[A-Z2-7]{55}/).waitFor();
+	assert.match(await quote.innerText(), /Creation fee · 50 XLM/);
+	assert.doesNotMatch(await quote.innerText(), /500000000|stroops/);
+	await page.mouse.click(5, 5);
+	assert.ok(await quote.isVisible());
+	await page.keyboard.press("Escape");
+	await approval.check();
+	await form.getByText(/approve or reject/).waitFor();
+	await page.screenshot({ path: "test-results/guild-application.png" });
+	await review.click();
+	await quote.getByText(/By application · Approval required/).waitFor();
+	await click("Confirm in Varial");
+	await alert.getByText("Testnet rejected the transaction").waitFor();
+	assert.equal(await guildName.inputValue(), "First Guild");
+	assert.equal(await description.inputValue(), draft);
+	assert.ok(await approval.isChecked());
+	await click("Dismiss error");
+	await page.evaluate(() => {
+		document.body.dataset.guildFee = "0";
+	});
+	await click("Refresh from Testnet");
+	await form.getByText("0 XLM", { exact: true }).waitFor();
+	assert.doesNotMatch(await form.innerText(), /spam|nonrefundable/);
+	await click("Cancel");
+	await click("Create guild");
+	assert.equal(await guildName.inputValue(), "");
+	await form.getByRole("button", { name: "Close", exact: true }).click();
+	assert.equal(await form.count(), 0);
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed guild validation, draft protection, recruitment modes and payment review",
+	);
 	// Exercise the real mission log with the in-memory wallet, never signing or broadcasting.
 	const offerReward = async (id: number) => {
 		await page.evaluate(
@@ -772,7 +860,6 @@ try {
 		await page.getByRole("button", { name: "Claim XP", exact: true }).waitFor();
 	};
 	const reward = page.getByRole("dialog", { name: "XP claimed" });
-	await page.keyboard.press("Escape");
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.locator(".log").click();
 	await offerReward(2);

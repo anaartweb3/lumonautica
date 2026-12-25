@@ -1,7 +1,8 @@
-import { Account, Asset, Networks, xdr } from "@stellar/stellar-sdk";
+import { Account, Asset, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { builder } from "../../web/src/chain.ts";
 import {
 	explainRejection,
+	fields,
 	type Quote,
 	type TransactionStage,
 } from "../../web/src/wallet.ts";
@@ -35,7 +36,16 @@ function nextStage() {
 
 // Keep the real connection flow with the Varial fixture, but never contact RPC.
 export async function read(_: Network, method: string) {
-	if (method === "atlas") return local;
+	if (method === "atlas")
+		return {
+			...local,
+			settings: {
+				fee: document.body.dataset.guildFee ?? "500000000",
+				recipient: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2)),
+				release: 1,
+				revision: 1,
+			},
+		};
 	if (method === "status") {
 		const fixture = document.body.dataset;
 		fixture.statusReads = String(Number(fixture.statusReads ?? 0) + 1);
@@ -63,12 +73,17 @@ export async function prepare(
 		report("simulating");
 		await nextStage();
 	}
-	if (method !== "register" && method !== "claim_xp")
+	if (
+		method !== "register" &&
+		method !== "claim_xp" &&
+		method !== "create_guild"
+	)
 		throw Error("Unexpected action");
 	if (method === "register")
 		document.body.dataset.registration = String(args[0]);
 	if (
 		method === "claim_xp" ||
+		method === "create_guild" ||
 		args[0] === "FirstLumonaut" ||
 		document.body.dataset.confirmRegistration
 	) {
@@ -81,7 +96,7 @@ export async function prepare(
 		return {
 			method,
 			args,
-			labels: [method === "claim_xp" ? "Quest ID" : "Name"],
+			labels: fields[method],
 			tx,
 			fee: tx.fee,
 		};

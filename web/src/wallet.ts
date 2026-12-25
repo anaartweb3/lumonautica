@@ -19,15 +19,15 @@ import {
 	notice,
 } from "./game.ts";
 export { read } from "./chain.ts";
-const fields: Record<Action, string[]> = {
+export const fields: Record<Action, string[]> = {
 	register: ["Name"],
 	travel: ["Route"],
 	claim_xp: ["Quest ID"],
 	create_guild: [
-		"Name",
+		"Guild name",
 		"Description",
-		"Open enrollment",
-		"Fee in stroops",
+		"Recruitment",
+		"Creation fee",
 		"Fee recipient",
 	],
 	join: ["Guild"],
@@ -38,7 +38,7 @@ const fields: Record<Action, string[]> = {
 	reject: ["Guild", "Reject"],
 	remove: ["Guild", "Remove"],
 	change_role: ["Guild", "Member", "Moderator"],
-	recruitment: ["Guild", "Open enrollment", "Description"],
+	recruitment: ["Guild", "Recruitment", "Description"],
 	offer_leadership: ["Guild", "Successor"],
 	accept_leadership: ["Guild"],
 };

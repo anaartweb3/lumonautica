@@ -15,6 +15,9 @@ import {
 	threshold,
 	local,
 	lumonautNameError,
+	guildNameError,
+	guildDescriptionError,
+	guildFee,
 	xlm,
 } from "../web/src/game.ts";
 import { deployment } from "../api/config.ts";
@@ -53,8 +56,45 @@ test("Lumonaut names follow the contract's ASCII, length and reservation rules",
 		"Stellar",
 		"system",
 		"moderator",
-	])
+	]) {
 		assert.match(lumonautNameError(reserved), /reserved/);
+		assert.match(guildNameError(reserved), /reserved/);
+	}
+});
+
+test("guild names allow single internal spaces and descriptions use printable contract text", () => {
+	for (const name of ["A B", "First Guild", "Crew_1 Wing 2", "_".repeat(30)])
+		assert.equal(guildNameError(name), "");
+	for (const name of [
+		"",
+		"ab",
+		"A".repeat(31),
+		" First",
+		"Last ",
+		"Two  Spaces",
+		"Tab\tHere",
+		"No\u00a0Break",
+		"Sky-Line",
+		"Café",
+		"Star🚀",
+	])
+		assert.ok(guildNameError(name));
+	assert.equal(guildDescriptionError(""), "");
+	assert.equal(guildDescriptionError("x".repeat(160)), "");
+	assert.match(guildDescriptionError("x".repeat(161)), /160/);
+	for (let i = 0; i <= 127; i++) {
+		const allowed = i >= 32 && i <= 126 && i !== 60 && i !== 62;
+		assert.equal(guildDescriptionError(String.fromCharCode(i)) === "", allowed);
+	}
+	for (const invalid of ["🚀", "é", "a\nb", "a\u200bb"])
+		assert.ok(guildDescriptionError(invalid));
+});
+
+test("guild fee uses exact XLM amounts, including waived and fractional fees", () => {
+	assert.equal(guildFee("500000000"), "50 XLM");
+	assert.equal(guildFee("0"), "0 XLM");
+	assert.equal(guildFee("125000001"), "12.5000001 XLM");
+	assert.equal(guildFee("1000000000"), "100 XLM");
 });
 
 test("pending submissions require ledger reconciliation before another attempt", async (t) => {

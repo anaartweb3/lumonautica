@@ -27,9 +27,11 @@ import {
 	friendly,
 	problem,
 	notice,
+	guildFee,
 	xlm,
 } from "./game.ts";
 import { Community } from "./Community.tsx";
+import { GuildForm } from "./GuildForm.tsx";
 import type { NetworkName, Quote, TransactionStage } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
@@ -58,17 +60,20 @@ type Page =
 	| "Wallet"
 	| "Connecting"
 	| "Registration complete"
+	| "Create guild"
 	| "Planet"
 	| "Switch network";
 function Sheet({
 	title,
 	success,
+	closeOnBackdrop = true,
 	back,
 	close,
 	children,
 }: {
 	title: string;
 	success?: boolean;
+	closeOnBackdrop?: boolean;
 	back?: () => void;
 	close: () => void;
 	children: ReactNode;
@@ -92,7 +97,7 @@ function Sheet({
 				close();
 			}}
 			onClick={(e) => {
-				if (e.target === ref.current) close();
+				if (closeOnBackdrop && e.target === ref.current) close();
 			}}
 		>
 			<div className="sheet">
@@ -106,6 +111,25 @@ function Sheet({
 			</div>
 		</dialog>
 	);
+}
+function reviewValue(quote: Quote, index: number, atlas: Atlas) {
+	const value = quote.args[index];
+	if (Array.isArray(value))
+		return value.map((id) => atlas.planets[id].name).join(" → ");
+	if (quote.method === "create_guild" && index === 3) {
+		const fee = String(value);
+		return BigInt(fee) === 0n
+			? "No creation fee"
+			: `${guildFee(fee)} · Nonrefundable`;
+	}
+	if (
+		(quote.method === "create_guild" && index === 2) ||
+		(quote.method === "recruitment" && index === 1)
+	)
+		return value
+			? "Open · Instant joining"
+			: "By application · Approval required";
+	return value === "" ? "None" : String(value);
 }
 function secondsLeft(expires: number) {
 	return Math.max(0, expires - Math.floor(Date.now() / 1000));
@@ -228,6 +252,10 @@ function Game({
 		latest = useRef(0);
 	const current = status?.location.planet ?? 0;
 	const panel = page === "Connecting" ? "Wallet" : page;
+	const creatingGuild = page === "Create guild";
+	const activeTab = creatingGuild
+		? "Guild"
+		: (pages.find((tab) => tab === page) ?? "Galaxy");
 	const welcoming = page === "Registration complete";
 	const p = atlas.planets[planet] ?? atlas.planets[0];
 	function navigate(panel: Page) {
@@ -605,13 +633,7 @@ function Game({
 						<button
 							type="button"
 							key={key}
-							aria-current={
-								page === key ||
-								(key === "Galaxy" &&
-									!pages.includes(page as (typeof pages)[number]))
-									? "page"
-									: undefined
-							}
+							aria-current={activeTab === key ? "page" : undefined}
 							onClick={() => navigate(key)}
 						>
 							<Icon name={key} size={19} />
@@ -679,6 +701,7 @@ function Game({
 			{page !== "Galaxy" && (
 				<Sheet
 					key={panel + planet}
+					closeOnBackdrop={!creatingGuild}
 					success={welcoming}
 					title={panel === "Planet" ? p.name : panel}
 					close={() => show("Galaxy")}
@@ -863,6 +886,14 @@ function Game({
 								}}
 							/>
 						)}
+						{creatingGuild && atlas.settings && (
+							<GuildForm
+								config={atlas.settings}
+								playable={playable && status?.player.guild === 0}
+								act={act}
+								cancel={() => navigate("Guild")}
+							/>
+						)}
 						{(page === "Guild" ||
 							page === "Leaderboard" ||
 							page === "Profile") &&
@@ -874,6 +905,7 @@ function Game({
 							) : (
 								<Community
 									key={page + viewUser}
+									createGuild={() => navigate("Create guild")}
 									{...{
 										page,
 										viewUser,
@@ -909,17 +941,18 @@ function Game({
 				</Sheet>
 			)}
 			{quote && (
-				<Sheet title="Review transaction" close={() => setQuote(null)}>
+				<Sheet
+					title="Review transaction"
+					closeOnBackdrop={quote.method !== "create_guild"}
+					close={() => setQuote(null)}
+				>
 					<section>
 						<small>Stellar Testnet · {quote.method}</small>
 						<h3>{wallet}</h3>
 						<p>Game contract · {network?.contract}</p>
-						{quote.args.map((a, i) => (
+						{quote.args.map((_, i) => (
 							<p key={String(i)}>
-								{quote.labels[i]} ·{" "}
-								{Array.isArray(a)
-									? a.map((id) => atlas.planets[id].name).join(" → ")
-									: String(a)}
+								{quote.labels[i]} · {reviewValue(quote, i, atlas)}
 							</p>
 						))}
 						{quote.method === "claim_xp" && (
@@ -939,12 +972,6 @@ function Game({
 						)}
 						{quote.method === "travel" && Array.isArray(quote.args[0]) && (
 							<p>Travel cost · {(quote.args[0].length - 1) * 5} energy</p>
-						)}
-						{quote.method === "create_guild" && (
-							<p>
-								Creation fee · {xlm(String(quote.args[3]))} test XLM ·
-								Nonrefundable
-							</p>
 						)}
 						<p>Estimated network fee · {xlm(quote.fee)} test XLM</p>
 						<QuoteApproval

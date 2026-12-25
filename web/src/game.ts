@@ -145,7 +145,7 @@ export function threshold(level: number) {
 	return 50n * BigInt(level) * BigInt(level - 1);
 }
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-5)}`;
-// Mirror normalize(..., false) in contract/src/state.rs. Availability is checked on-chain.
+// Mirror normalize and text in contract/src/state.rs. Availability is checked on-chain.
 const reservedNames = new Set([
 	"admin",
 	"administrator",
@@ -155,11 +155,17 @@ const reservedNames = new Set([
 	"system",
 	"moderator",
 ]);
-export function lumonautNameError(name: string) {
-	if (!name) return "Enter a Lumonaut name.";
-	if (/\s/.test(name))
+export const lumonautNameError = (name: string) => nameError(name, false);
+export const guildNameError = (name: string) => nameError(name, true);
+function nameError(name: string, guild: boolean) {
+	if (!name) return guild ? "Enter a guild name." : "Enter a Lumonaut name.";
+	if (!guild && /\s/.test(name))
 		return "Spaces aren’t allowed. Remove them or use an underscore (_).";
-	const invalid = name.match(/[^A-Za-z0-9_]/u);
+	if (guild && name.trim() !== name)
+		return "Remove spaces at the start or end of the guild name.";
+	if (guild && (/ {2}/.test(name) || /[^\S ]/.test(name)))
+		return "Use single spaces between words.";
+	const invalid = name.match(guild ? /[^A-Za-z0-9_ ]/u : /[^A-Za-z0-9_]/u);
 	if (invalid) {
 		if (/\p{C}|\p{M}/u.test(invalid[0]))
 			return "Remove hidden characters or accents.";
@@ -169,6 +175,18 @@ export function lumonautNameError(name: string) {
 	if (name.length > 30) return "Shorten your name to 30 characters or fewer.";
 	if (reservedNames.has(name.toLowerCase()))
 		return "That name is reserved. Choose a different name.";
+	return "";
+}
+export const guildCapacity = 50;
+export const guildDescriptionLimit = 160;
+export function guildDescriptionError(description: string) {
+	if (description.length > guildDescriptionLimit)
+		return `Shorten the description to ${guildDescriptionLimit} characters or fewer.`;
+	if (/[\r\n\t]/.test(description))
+		return "Use one paragraph without line breaks or tabs.";
+	if (/[<>]/.test(description)) return "Remove the < and > symbols.";
+	if (/[^ -~]/u.test(description))
+		return "Use plain English letters, numbers, spaces and standard punctuation. Remove accents, emoji or hidden characters.";
 	return "";
 }
 export const roles = ["Unaffiliated", "Member", "Moderator", "Leader"];
@@ -196,6 +214,7 @@ export function claimState(q: Quest, s: Status | null) {
 }
 export const xlm = (fee: string) =>
 	`${(BigInt(fee) / 10000000n).toString()}.${(BigInt(fee) % 10000000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(1, "0")}`;
+export const guildFee = (fee: string) => `${xlm(fee).replace(/\.0$/, "")} XLM`;
 export const actions = {
 	register: ["s"],
 	travel: ["path"],

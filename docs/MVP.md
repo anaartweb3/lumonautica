@@ -117,12 +117,16 @@ No energy purchases, transfers or background regeneration jobs. Use ledger time.
 | Create | Level 1 or higher, no existing membership, initial 50 XLM creation fee configurable by game admin from 0 to 100 XLM inclusive |
 | Join | Level 2 or higher, no existing membership, no game fee, no cooldown |
 | Capacity | 1–50 current members including leader and moderators. One active guild per Lumonaut per deployment. |
-| Recruitment | Open enrollment or application with leader/moderator approval. Invite-only mode is outside the baseline. |
-| Public identity | Unique numeric ID, unique active name, creation date, optional description, generated emblem. Proposed name reuse after archival with distinct permanent IDs. |
+| Recruitment | The creation form starts with “By application”. The leader or a moderator approves or rejects each application. With “Open”, eligible players join immediately. The leader can change the mode later. |
+| Public identity | Unique numeric ID, unique active name, creation date, optional description, generated emblem. Archiving releases the name for reuse with a new permanent ID. |
 | Roles | Exactly one leader. Leader appoints/demotes moderators. Members can leave voluntarily. |
 | Level | Sum of all current members' Lumonaut levels. No averaging, tenure adjustments or automatic guild achievement rewards. |
 
 ### Creation and fees
+
+Guild names use the same 3–30 ASCII letters, digits, underscores and reserved names as Lumonaut names, with single spaces also allowed between words. Check active guild names for uniqueness without regard to capitalization. Descriptions allow up to 160 printable ASCII characters excluding angle brackets. Use a text area with a live count and explain invalid characters before submission.
+
+Show the 50-member limit, recruitment rules and configured Testnet fee in the form. Explain that the nonrefundable fee discourages spam when the fee is positive. Show the full payment address at transaction review. Outside clicks must leave the creation form and its review open. Cancel, Close and Escape remain available. Closing the review or rejecting the transaction preserves the draft.
 
 Display the network, creation fee, fee recipient and estimated network fee before signing. Pass expected fee and recipient into the authorized creation action. Reject stale values and request a new confirmation. Transfer the exact configured native XLM amount from the creator directly to the configured administration address within the same invocation as creation. Use the network's verified native asset contract and integer units. Never accept a client-selected token. Confirm the recipient is valid and distinct from the game contract. Reject negative amounts and out-of-policy fee changes. Publish fee changes.
 
