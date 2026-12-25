@@ -1,12 +1,13 @@
 import { Account, Asset, Networks, xdr } from "@stellar/stellar-sdk";
 import { builder } from "../../web/src/chain.ts";
-import { explainRejection } from "../../web/src/wallet.ts";
+import { explainRejection, type Quote } from "../../web/src/wallet.ts";
 import {
 	type Action,
 	type Arg,
 	local,
 	type Network,
 	type Status,
+	threshold,
 } from "../../web/src/game.ts";
 export * from "../../web/src/wallet.ts";
 
@@ -23,7 +24,7 @@ export async function read(_: Network, method: string) {
 			fixture.failReads = String(Number(fixture.failReads) - 1);
 			throw new TypeError("Simulated RPC interruption");
 		}
-		const saved = sessionStorage.getItem(playerKey);
+		const saved = fixture.oldProfile ?? sessionStorage.getItem(playerKey);
 		return saved && !document.body.dataset.delayProfile
 			? (JSON.parse(saved) as Status)
 			: null;
@@ -37,9 +38,12 @@ export async function prepare(
 	method: Action,
 	args: Arg[],
 ) {
-	if (method !== "register") throw Error("Unexpected action");
-	document.body.dataset.registration = String(args[0]);
+	if (method !== "register" && method !== "claim_xp")
+		throw Error("Unexpected action");
+	if (method === "register")
+		document.body.dataset.registration = String(args[0]);
 	if (
+		method === "claim_xp" ||
 		args[0] === "FirstLumonaut" ||
 		document.body.dataset.confirmRegistration
 	) {
@@ -49,14 +53,39 @@ export async function prepare(
 			method,
 			[],
 		);
-		return { method, args, labels: ["Name"], tx, fee: tx.fee };
+		return {
+			method,
+			args,
+			labels: [method === "claim_xp" ? "Quest ID" : "Name"],
+			tx,
+			fee: tx.fee,
+		};
 	}
 	throw Error("Error(Contract, #2)");
 }
 
 // No wallet prompt or broadcast. Only the in-memory test bundle uses this fixture.
-export async function submit() {
-	if (document.body.dataset.confirmRegistration) {
+export async function submit(_: Network, _address: string, quote: Quote) {
+	if (quote.method === "claim_xp" && document.body.dataset.confirmClaim) {
+		const saved = sessionStorage.getItem(playerKey);
+		if (!saved) throw Error("Missing test player");
+		const status: Status = JSON.parse(saved);
+		const award = status.earned.find((c) => c.rule.id === quote.args[0]);
+		if (!award) throw Error("Missing test reward");
+		if (document.body.dataset.confirmClaim === "delayed")
+			document.body.dataset.oldProfile = saved;
+		status.earned = status.earned.filter((c) => c !== award);
+		status.claimed.push(award);
+		const xp = BigInt(status.player.xp) + BigInt(award.rule.xp);
+		status.player.xp = String(xp);
+		while (xp >= threshold(status.level + 1)) status.level++;
+		sessionStorage.setItem(playerKey, JSON.stringify(status));
+		return;
+	}
+	if (
+		quote.method === "register" &&
+		document.body.dataset.confirmRegistration
+	) {
 		const registered: Status = {
 			player: {
 				name: String(document.body.dataset.registration),

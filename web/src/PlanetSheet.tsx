@@ -26,6 +26,7 @@ type Props = {
 	select: (id: number) => void;
 	act: Act;
 	playable: boolean;
+	syncingClaim?: number;
 	pending: ReactNode;
 	start: ReactNode;
 };
@@ -41,6 +42,7 @@ export function PlanetSheet({
 	select,
 	act,
 	playable,
+	syncingClaim,
 	pending,
 	start,
 }: Props) {
@@ -161,7 +163,11 @@ export function PlanetSheet({
 									</p>
 								)}
 								{earned &&
-									(q.energy > energy ? (
+									(syncingClaim === q.id ? (
+										<p role="status">
+											XP claimed. Refresh from Testnet to update your profile.
+										</p>
+									) : q.energy > energy ? (
 										<p>
 											Ready around{" "}
 											{new Date(

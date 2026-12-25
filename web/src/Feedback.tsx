@@ -2,7 +2,98 @@ import { useLayoutEffect, useRef } from "react";
 import { Control, Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
-import type { Feedback, Planet, Problem, Status } from "./game.ts";
+import {
+	type Feedback,
+	type Planet,
+	type Problem,
+	type Quest,
+	type Status,
+	threshold,
+} from "./game.ts";
+
+function RewardProgress({
+	before,
+	status,
+	xp,
+}: {
+	before: Status;
+	status: Status;
+	xp: number;
+}) {
+	const { level, player } = status;
+	const total = BigInt(player.xp);
+	const progress = Number(total - threshold(level));
+	const goal = Number(threshold(level + 1) - threshold(level));
+	const levels = level - before.level;
+	const guildCredit =
+		levels > 0 &&
+		player.guild > 0 &&
+		player.guild === before.player.guild &&
+		player.generation === before.player.generation &&
+		total === BigInt(before.player.xp) + BigInt(xp);
+	return (
+		<div className="reward-progress">
+			{levels > 0 && (
+				<strong>
+					Level {level} reached! · {player.xp} XP total
+				</strong>
+			)}
+			<div className="reward-level">
+				<span>Level {level}</span>
+				<span>
+					{progress} / {goal} XP
+				</span>
+			</div>
+			<progress
+				aria-label={`Progress to level ${level + 1}`}
+				value={progress}
+				max={goal}
+			/>
+			{guildCredit && (
+				<p>
+					Guild #{player.guild} gained {levels}{" "}
+					{levels === 1 ? "level" : "levels"}.
+				</p>
+			)}
+		</div>
+	);
+}
+
+export function ClaimReward({
+	rule,
+	before,
+	status,
+	dismiss,
+	moving,
+}: {
+	rule: Quest;
+	before: Status;
+	status: Status | null;
+	dismiss: () => void;
+	moving: boolean;
+}) {
+	const sky = useSky();
+	return (
+		<div className="reward" data-moving={moving}>
+			<div className="reward-sky" style={sky}>
+				<img alt="" src="/mark.svg" width={72} height={72} />
+				<strong>+{rule.xp} XP</strong>
+			</div>
+			<small>G{String(rule.id).padStart(2, "0")} · Stellar Testnet</small>
+			<h3>{rule.name}</h3>
+			<div role="status" aria-atomic="true">
+				{status ? (
+					<RewardProgress before={before} status={status} xp={rule.xp} />
+				) : (
+					<p>Claim confirmed. Waiting for your updated Testnet profile.</p>
+				)}
+			</div>
+			<button className="primary" type="button" onClick={dismiss}>
+				Continue <Icon name="arrow" />
+			</button>
+		</div>
+	);
+}
 
 export function Welcome({
 	name,

@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { application } from "../api/app.ts";
+import { local, type Status } from "../web/src/game.ts";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { build } from "vite";
@@ -745,6 +746,117 @@ try {
 	assert.deepEqual(failures, []);
 	console.log(
 		"Passed registration welcome, Genesis shortcut, reconnect and delayed profile",
+	);
+	// Exercise the real mission log with the in-memory wallet, never signing or broadcasting.
+	const offerReward = async (id: number) => {
+		await page.evaluate(
+			(rule) => {
+				const status: Status = JSON.parse(
+					sessionStorage.getItem("fixture-player") ?? "null",
+				);
+				const visited = rule.id === 3 ? 63 : 9;
+				status.location = { planet: 3, visited };
+				if (rule.id === 1) status.player.guild = 7;
+				status.earned = [
+					{
+						rule,
+						evidence: rule.id === 1 ? 7 : visited - 1,
+						at: Math.floor(Date.now() / 1000),
+					},
+				];
+				sessionStorage.setItem("fixture-player", JSON.stringify(status));
+			},
+			local.quests[id - 1],
+		);
+		await click("Refresh from Testnet");
+		await page.getByRole("button", { name: "Claim XP", exact: true }).waitFor();
+	};
+	const reward = page.getByRole("dialog", { name: "XP claimed" });
+	await page.keyboard.press("Escape");
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.locator(".log").click();
+	await offerReward(2);
+	await click("Claim XP");
+	await click("Confirm in Varial");
+	await alert.getByText("Testnet rejected the transaction").waitFor();
+	assert.equal(await reward.count(), 0);
+	await click("Dismiss error");
+	await page.evaluate(() => {
+		document.body.dataset.confirmClaim = "yes";
+	});
+	await click("Claim XP");
+	await click("Confirm in Varial");
+	await reward.getByText("50 / 100 XP").waitFor();
+	await reward.getByText("+50 XP", { exact: true }).waitFor();
+	await reward.getByText("Visit your first external planet").waitFor();
+	assert.match(await reward.innerText(), /G02/);
+	assert.doesNotMatch(await reward.innerText(), /guild/i);
+	assert.equal(
+		await reward.getByRole("progressbar").getAttribute("value"),
+		"50",
+	);
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+		[667, 375],
+	]) {
+		await page.setViewportSize({ width, height });
+		assert.ok(
+			await reward.evaluate(
+				(el) =>
+					el.scrollWidth <= el.clientWidth &&
+					el.scrollHeight <= el.clientHeight,
+			),
+		);
+		await page.screenshot({ path: `test-results/claimed-${width}.png` });
+	}
+	await click("Continue");
+	await click("Refresh from Testnet");
+	await page.getByText(/G02 · Easy · Claimed/i).waitFor();
+	assert.equal(await reward.count(), 0);
+	assert.equal(
+		await page.getByRole("button", { name: "Claim XP", exact: true }).count(),
+		0,
+	);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await offerReward(1);
+	await page.evaluate(() => {
+		document.body.dataset.confirmClaim = "delayed";
+	});
+	await click("Claim XP");
+	await click("Confirm in Varial");
+	await reward.getByText(/Claim confirmed/).waitFor();
+	assert.equal(await reward.getByRole("progressbar").count(), 0);
+	await page.evaluate(() => {
+		delete document.body.dataset.oldProfile;
+	});
+	await page.clock.fastForward(60_000);
+	await reward.getByText(/Level 2 reached/).waitFor();
+	await reward.getByText("Guild #7 gained 1 level.").waitFor();
+	await page.screenshot({ path: "test-results/claimed-level-up.png" });
+	await page.keyboard.press("Escape");
+	assert.equal(await reward.count(), 0);
+	await page.getByRole("dialog", { name: "Genesis" }).waitFor();
+	await offerReward(3);
+	await click("Claim XP");
+	await click("Confirm in Varial");
+	await reward.getByText(/Claim confirmed/).waitFor();
+	await click("Continue");
+	await page.getByText(/XP claimed. Refresh from Testnet/).waitFor();
+	assert.equal(
+		await page.getByRole("button", { name: "Claim XP", exact: true }).count(),
+		0,
+	);
+	await page.evaluate(() => {
+		delete document.body.dataset.oldProfile;
+	});
+	await click("Refresh from Testnet");
+	await page.getByText(/G03 · Easy · Claimed/i).waitFor();
+	assert.equal(await reward.count(), 0);
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed XP claim confirmation, rejection, delayed profile, level-up and guild impact",
 	);
 	await page.close();
 } finally {

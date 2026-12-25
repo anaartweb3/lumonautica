@@ -735,7 +735,7 @@ label,
 	margin: -6px -8px -6px auto;
 	flex: none;
 }
-dialog:has(.welcome) {
+dialog:has(.welcome, .reward) {
 	inset: 0;
 	margin: auto;
 	width: min(460px, 94vw);
@@ -744,24 +744,98 @@ dialog:has(.welcome) {
 	border-radius: 24px;
 	animation-name: open-sheet;
 }
-dialog:has(.welcome)::backdrop {
+dialog:has(.welcome, .reward)::backdrop {
 	background: #020512a6;
 }
-.sheet:has(.welcome) header {
+.sheet:has(.welcome, .reward) header {
 	color: #7ff4d7;
 	gap: 10px;
 	background: #0c1022;
 }
-.sheet:has(.welcome) h2 {
+.sheet:has(.welcome, .reward) h2 {
 	font-size: clamp(16px, 4vw, 19px);
 }
-.sheet:has(.welcome) section {
+.sheet:has(.welcome, .reward) section {
 	padding-top: 0;
 	background: #10152b;
 	overflow: hidden;
 }
-.welcome {
+.welcome,
+.reward {
 	text-align: center;
+}
+.reward-sky {
+	display: grid;
+	justify-items: center;
+	gap: 12px;
+	padding: 26px 0 14px;
+	margin: 0 -24px;
+	background:
+		linear-gradient(transparent, #10152b 97%),
+		radial-gradient(ellipse at 50% 30%, #9579ff70, transparent 62%),
+		var(--sky, var(--stardust)) center / cover;
+}
+.reward-sky img {
+	filter: drop-shadow(0 0 12px #baaaff);
+}
+.reward-sky strong {
+	font: 700 clamp(38px, 9vw, 48px) / 1 var(--heading);
+	color: #99ffdf;
+	text-shadow: 0 0 24px #49f9ca57;
+	letter-spacing: -0.035em;
+}
+.reward h3 {
+	margin: 6px auto 0;
+	font-size: clamp(18px, 5vw, 22px);
+	text-wrap: balance;
+}
+.reward-progress {
+	display: grid;
+	gap: 10px;
+}
+.reward-progress strong {
+	color: #94f5dc;
+}
+.reward-level {
+	display: flex;
+	justify-content: space-between;
+	font-size: 14px;
+	font-weight: 600;
+}
+.reward progress {
+	display: block;
+	width: 100%;
+	height: 9px;
+	appearance: none;
+	border: none;
+	border-radius: 9px;
+	overflow: hidden;
+	background: #2a3050;
+	--fill: linear-gradient(90deg, #916cff, #71e9ff);
+}
+.reward progress::-webkit-progress-bar {
+	background: transparent;
+}
+.reward progress::-webkit-progress-value {
+	background: var(--fill);
+}
+.reward progress::-moz-progress-bar {
+	background: var(--fill);
+}
+.reward > [role="status"] {
+	margin: 22px 0;
+}
+.reward[data-moving="true"] img {
+	animation: claim-star 0.65s ease-out;
+}
+@keyframes claim-star {
+	from {
+		opacity: 0;
+		transform: scale(0.55) rotate(-35deg);
+	}
+	65% {
+		transform: scale(1.12) rotate(6deg);
+	}
 }
 .horizon {
 	position: relative;
@@ -812,10 +886,23 @@ dialog:has(.welcome)::backdrop {
 .starting-stats :where(span:last-child) svg {
 	color: #70ebd5;
 }
-.welcome .primary {
+.welcome .primary,
+.reward .primary {
 	width: 100%;
 }
 @media (max-height: 450px) {
+	.reward-sky {
+		display: flex;
+		justify-content: center;
+		padding: 10px 0;
+	}
+	.reward-sky img {
+		width: 42px;
+		height: 42px;
+	}
+	.reward > [role="status"] {
+		margin: 12px 0;
+	}
 	.horizon {
 		height: 20dvh;
 	}

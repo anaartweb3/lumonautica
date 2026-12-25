@@ -17,6 +17,7 @@ import {
 	type Act,
 	type Feedback,
 	type Network,
+	type Quest,
 	type Status,
 	local,
 	type Atlas,
@@ -32,7 +33,12 @@ import { Community } from "./Community.tsx";
 import type { NetworkName, Quote } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
-import { FeedbackBanner, ErrorAlert, Welcome } from "./Feedback.tsx";
+import {
+	FeedbackBanner,
+	ErrorAlert,
+	Welcome,
+	ClaimReward,
+} from "./Feedback.tsx";
 const pages = ["Galaxy", "Guild", "Leaderboard", "Profile"] as const;
 const offline = {
 	title: "You’re offline",
@@ -79,7 +85,10 @@ function Sheet({
 			ref={ref}
 			onCancel={close}
 			onKeyDown={(e) => {
-				if (e.key === "Escape") close();
+				if (e.key !== "Escape") return;
+				// Don't let the browser also cancel the dialog underneath this one.
+				e.preventDefault();
+				close();
 			}}
 			onClick={(e) => {
 				if (e.target === ref.current) close();
@@ -190,6 +199,18 @@ function Game({
 		// Only a successful lookup returning null should offer registration.
 		[profile, setProfile] = useState<Status | null>();
 	const status = profile ?? null;
+	const [reward, setReward] = useState<{
+		rule: Quest;
+		before: Status;
+		dismissed?: boolean;
+	} | null>(null);
+	const syncingClaim =
+		reward && !status?.claimed.some((c) => c.rule.id === reward.rule.id)
+			? reward.rule.id
+			: undefined;
+	function dismissReward() {
+		setReward(reward && syncingClaim ? { ...reward, dismissed: true } : null);
+	}
 	const [msg, say] = useState<Feedback>(""),
 		[syncIssue, setSyncIssue] = useState<Feedback>(""),
 		[online, setOnline] = useState(navigator.onLine),
@@ -225,6 +246,7 @@ function Game({
 		latest.current++;
 		setWallet("");
 		setRegisteredName("");
+		setReward(null);
 		setProfile(undefined);
 		setQuote(null);
 		wait(false);
@@ -290,11 +312,12 @@ function Game({
 			if (config) {
 				const sdk = await import("./wallet.ts");
 				source = "Testnet";
-				if (address)
-					await sdk.reconcile(config, address).catch((err) => {
+				const reconciled =
+					address &&
+					(await sdk.reconcile(config, address).catch((err) => {
 						if (version === latest.current && session.current === token)
 							say(problem(err, "Couldn’t confirm the transaction"));
-					});
+					}));
 				if (version !== latest.current) return;
 				const [data, player] = await Promise.all([
 					load(() => sdk.read<Atlas>(config, "atlas")),
@@ -304,11 +327,15 @@ function Game({
 				]);
 				if (version !== latest.current) return;
 				setSyncIssue("");
-				if (player && status && player.player.xp !== status.player.xp) {
-					const delta = player.level - status.level;
-					say(
-						`+${BigInt(player.player.xp) - BigInt(status.player.xp)} XP · Level ${player.level} · Guild +${player.player.guild ? delta : 0}`,
+				// A pending submission can settle after the initial confirmation window.
+				if (reconciled && player && status) {
+					const claimed = player.claimed.find((c) =>
+						status.earned.some((e) => e.rule.id === c.rule.id),
 					);
+					if (claimed) {
+						say("");
+						setReward({ rule: claimed.rule, before: status });
+					}
 				}
 				setNetwork(config);
 				setAtlas(data);
@@ -435,6 +462,9 @@ function Game({
 	function confirm() {
 		if (!quote || !network) return;
 		const q = quote;
+		const award =
+			q.method === "claim_xp" &&
+			status?.earned.find((item) => item.rule.id === q.args[0]);
 		setQuote(null);
 		void perform(async (token) => {
 			const sdk = await import("./wallet.ts");
@@ -448,7 +478,11 @@ function Game({
 				},
 			);
 			if (session.current !== token) return;
-			if (q.method === "register") {
+			if (award && status) {
+				// The contract consumes the saved entitlement, even if the quest was edited.
+				say("");
+				setReward({ rule: award.rule, before: status });
+			} else if (q.method === "register") {
 				// The ledger has confirmed the signed name. Profile reads may lag.
 				setRegisteredName(String(q.args[0]));
 				say("");
@@ -785,6 +819,7 @@ function Game({
 						{page === "Planet" && (
 							<PlanetSheet
 								readOnly={readOnly}
+								syncingClaim={syncingClaim}
 								moving={moving}
 								preview={() => {
 									navigate("Galaxy");
@@ -895,6 +930,19 @@ function Game({
 								setQuote(null);
 								act(quote.method, ...quote.args);
 							}}
+						/>
+					</section>
+				</Sheet>
+			)}
+			{reward && !reward.dismissed && (
+				<Sheet title="XP claimed" success close={dismissReward}>
+					<section>
+						<ClaimReward
+							rule={reward.rule}
+							before={reward.before}
+							status={syncingClaim ? null : status}
+							dismiss={dismissReward}
+							moving={moving}
 						/>
 					</section>
 				</Sheet>
