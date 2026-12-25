@@ -1,6 +1,10 @@
 import { Account, Asset, Networks, xdr } from "@stellar/stellar-sdk";
 import { builder } from "../../web/src/chain.ts";
-import { explainRejection, type Quote } from "../../web/src/wallet.ts";
+import {
+	explainRejection,
+	type Quote,
+	type TransactionStage,
+} from "../../web/src/wallet.ts";
 import {
 	type Action,
 	type Arg,
@@ -13,6 +17,21 @@ export * from "../../web/src/wallet.ts";
 
 // Keep the simulated player across reloads in this test tab only.
 const playerKey = "fixture-player";
+
+// Pause at real UI boundaries so the browser tests don't rely on wall-clock delays.
+function nextStage() {
+	return new Promise<void>((done) => {
+		document.body.dataset.awaitingStage = "yes";
+		window.addEventListener(
+			"fixture-next-stage",
+			() => {
+				delete document.body.dataset.awaitingStage;
+				done();
+			},
+			{ once: true },
+		);
+	});
+}
 
 // Keep the real connection flow with the Varial fixture, but never contact RPC.
 export async function read(_: Network, method: string) {
@@ -37,7 +56,13 @@ export async function prepare(
 	address: string,
 	method: Action,
 	args: Arg[],
+	report: (stage: TransactionStage) => void,
 ) {
+	if (document.body.dataset.stepTransaction) {
+		await nextStage();
+		report("simulating");
+		await nextStage();
+	}
 	if (method !== "register" && method !== "claim_xp")
 		throw Error("Unexpected action");
 	if (method === "register")
@@ -65,7 +90,24 @@ export async function prepare(
 }
 
 // No wallet prompt or broadcast. Only the in-memory test bundle uses this fixture.
-export async function submit(_: Network, _address: string, quote: Quote) {
+export async function submit(
+	_: Network,
+	_address: string,
+	quote: Quote,
+	_current: () => boolean,
+	report: (stage: TransactionStage) => void,
+) {
+	if (document.body.dataset.stepTransaction) {
+		for (const stage of [
+			"approval",
+			"verifying",
+			"submitting",
+			"confirming",
+		] as const) {
+			report(stage);
+			await nextStage();
+		}
+	}
 	if (quote.method === "claim_xp" && document.body.dataset.confirmClaim) {
 		const saved = sessionStorage.getItem(playerKey);
 		if (!saved) throw Error("Missing test player");

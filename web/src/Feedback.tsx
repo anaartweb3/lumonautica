@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Control, Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
+import type { TransactionStage } from "./wallet.ts";
 import {
 	type Feedback,
 	type Planet,
@@ -10,6 +11,76 @@ import {
 	type Status,
 	threshold,
 } from "./game.ts";
+
+const stages = {
+	checking: [
+		"Preparing transaction",
+		"Checking your account and the game contract.",
+	],
+	simulating: [
+		"Estimating the fee",
+		"Testnet is simulating your action. Nothing submitted yet.",
+	],
+	approval: ["Waiting for Varial", "Review the transaction in your wallet."],
+	verifying: [
+		"Approved in Varial",
+		"Rechecking your account and the game contract.",
+	],
+	submitting: ["Sending to Testnet", "Your wallet approval is complete."],
+	confirming: [
+		"Waiting for Testnet",
+		"Transaction submitted. You can keep exploring.",
+	],
+	syncing: ["Confirmed on Testnet", "Updating your game progress."],
+} satisfies Record<TransactionStage, [string, string]>;
+
+const secondsSince = (start: number) =>
+	Math.floor((performance.now() - start) / 1000);
+
+export function TransactionProgress({
+	stage,
+	since,
+	moving,
+	floating,
+}: {
+	stage: TransactionStage;
+	since: number;
+	moving: boolean;
+	floating: boolean;
+}) {
+	const [seconds, setSeconds] = useState(() => secondsSince(since));
+	useEffect(() => {
+		const timer = setInterval(() => setSeconds(secondsSince(since)), 1000);
+		return () => clearInterval(timer);
+	}, [since]);
+	const [title, detail] = stages[stage];
+	const slow = stage === "confirming" && seconds >= 10;
+	return (
+		<div
+			className={floating ? "tx-progress toast" : "tx-progress"}
+			data-moving={moving}
+		>
+			<span className="tx-orbit" aria-hidden="true">
+				<Icon
+					name={
+						stage === "syncing"
+							? "check"
+							: stage === "approval"
+								? "wallet"
+								: "star"
+					}
+				/>
+			</span>
+			<div role="status" aria-atomic="true">
+				<strong>{title}</strong>
+				{slow
+					? "Still checking for confirmation. No need to sign again."
+					: detail}
+			</div>
+			{seconds > 0 && <span aria-hidden="true">{seconds}s</span>}
+		</div>
+	);
+}
 
 function RewardProgress({
 	before,

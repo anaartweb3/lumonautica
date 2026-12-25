@@ -776,10 +776,81 @@ try {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.locator(".log").click();
 	await offerReward(2);
+	await page.evaluate(() => {
+		document.body.dataset.stepTransaction = "yes";
+	});
+	const progress = page.locator(".tx-progress");
+	const nextStage = async () => {
+		await page
+			.locator("body[data-awaiting-stage]")
+			.waitFor({ state: "attached" });
+		await page.evaluate(() =>
+			window.dispatchEvent(new Event("fixture-next-stage")),
+		);
+	};
 	await click("Claim XP");
+	await progress.getByText("Preparing transaction").waitFor();
+	await nextStage();
+	await progress.getByText("Estimating the fee").waitFor();
+	await nextStage();
 	await click("Confirm in Varial");
-	await alert.getByText("Testnet rejected the transaction").waitFor();
+	for (const step of [
+		"Waiting for Varial",
+		"Approved in Varial",
+		"Sending to Testnet",
+	]) {
+		await progress.getByText(step).waitFor();
+		await nextStage();
+	}
+	await progress.getByText("Waiting for Testnet").waitFor();
 	assert.equal(await reward.count(), 0);
+	assert.ok(
+		await page
+			.getByRole("button", { name: "Claim XP", exact: true })
+			.isDisabled(),
+	);
+	await page.clock.fastForward(3000);
+	await page.screenshot({ path: "test-results/confirming-1440.png" });
+	await page.keyboard.press("Escape");
+	await page.locator(".tx-progress.toast").waitFor();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.screenshot({ path: "test-results/confirming-map.png" });
+	await page.locator(".log").click();
+	await page.clock.fastForward(8000);
+	await progress
+		.getByRole("status")
+		.filter({ hasText: /No need to sign again/ })
+		.waitFor();
+	for (const [width, height] of [
+		[390, 844],
+		[320, 640],
+		[667, 375],
+	]) {
+		await page.setViewportSize({ width, height });
+		const box = await progress.boundingBox();
+		assert.ok(
+			box &&
+				box.x >= 0 &&
+				box.y >= 0 &&
+				box.x + box.width <= width &&
+				box.y + box.height <= height,
+		);
+		assert.ok(
+			await progress.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/confirming-${width}.png` });
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.evaluate(() => {
+		delete document.body.dataset.stepTransaction;
+	});
+	await nextStage();
+	await alert.getByText("Testnet rejected the transaction").waitFor();
+	assert.equal(await progress.count(), 0);
+	assert.equal(await reward.count(), 0);
+	console.log(
+		"Passed transaction stages, elapsed wait, navigation and rejection without false success",
+	);
 	await click("Dismiss error");
 	await page.evaluate(() => {
 		document.body.dataset.confirmClaim = "yes";

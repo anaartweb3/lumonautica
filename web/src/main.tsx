@@ -30,12 +30,13 @@ import {
 	xlm,
 } from "./game.ts";
 import { Community } from "./Community.tsx";
-import type { NetworkName, Quote } from "./wallet.ts";
+import type { NetworkName, Quote, TransactionStage } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
 import {
 	FeedbackBanner,
 	ErrorAlert,
+	TransactionProgress,
 	Welcome,
 	ClaimReward,
 } from "./Feedback.tsx";
@@ -215,6 +216,10 @@ function Game({
 		[syncIssue, setSyncIssue] = useState<Feedback>(""),
 		[online, setOnline] = useState(navigator.onLine),
 		[busy, wait] = useState(false),
+		[stage, setStage] = useState<{
+			name: TransactionStage;
+			since: number;
+		} | null>(null),
 		[quote, setQuote] = useState<Quote | null>(null);
 	const [viewUser, inspect] = useState(""),
 		[viaList, setList] = useState(false),
@@ -249,6 +254,7 @@ function Game({
 		setReward(null);
 		setProfile(undefined);
 		setQuote(null);
+		setStage(null);
 		wait(false);
 		inspect("");
 		if (network?.contacts)
@@ -411,7 +417,10 @@ function Game({
 		};
 	}, [wallet]);
 	async function perform(
-		task: (token: number) => Promise<void>,
+		task: (
+			token: number,
+			report: (stage: TransactionStage) => void,
+		) => Promise<void>,
 		failure: string,
 	) {
 		if (busy || readOnly) return;
@@ -419,11 +428,17 @@ function Game({
 		wait(true);
 		say("");
 		try {
-			await task(token);
+			await task(token, (next) => {
+				if (token === session.current)
+					setStage({ name: next, since: performance.now() });
+			});
 		} catch (err) {
 			if (token === session.current) say(problem(err, failure));
 		} finally {
-			if (token === session.current) wait(false);
+			if (token === session.current) {
+				setStage(null);
+				wait(false);
+			}
 		}
 	}
 	async function connect(token: number) {
@@ -444,12 +459,12 @@ function Game({
 	}
 	const act: Act = (method, ...args) =>
 		void perform(
-			async (token) => {
+			async (token, report) => {
 				if (!network || !wallet || !online)
 					return notice("Connect on Testnet to continue.");
-				say("Simulating on Testnet…");
+				report("checking");
 				const sdk = await import("./wallet.ts");
-				const result = await sdk.prepare(network, wallet, method, args);
+				const result = await sdk.prepare(network, wallet, method, args, report);
 				if (token === session.current) {
 					say("");
 					setQuote(result);
@@ -466,18 +481,17 @@ function Game({
 			q.method === "claim_xp" &&
 			status?.earned.find((item) => item.rule.id === q.args[0]);
 		setQuote(null);
-		void perform(async (token) => {
+		void perform(async (token, report) => {
 			const sdk = await import("./wallet.ts");
 			await sdk.submit(
 				network,
 				wallet,
 				q,
 				() => session.current === token,
-				(message) => {
-					if (session.current === token) say(message);
-				},
+				report,
 			);
 			if (session.current !== token) return;
+			setStage(null);
 			if (award && status) {
 				// The contract consumes the saved entitlement, even if the quest was edited.
 				say("");
@@ -488,6 +502,7 @@ function Game({
 				say("");
 				show("Registration complete");
 			} else {
+				report("syncing");
 				say("Confirmed on Testnet.");
 				if (
 					q.method === "travel" ||
@@ -540,17 +555,26 @@ function Game({
 			/>
 		</div>
 	);
-	const feedback = (
-		<FeedbackBanner
-			floating={page === "Galaxy"}
-			message={
-				!online
-					? offline
-					: msg || (typeof syncIssue === "string" ? "" : syncIssue)
-			}
-			dismiss={online ? () => (msg ? say("") : setSyncIssue("")) : undefined}
-		/>
-	);
+	const feedback =
+		stage && online ? (
+			<TransactionProgress
+				key={stage.name}
+				stage={stage.name}
+				since={stage.since}
+				moving={moving}
+				floating={page === "Galaxy"}
+			/>
+		) : (
+			<FeedbackBanner
+				floating={page === "Galaxy"}
+				message={
+					!online
+						? offline
+						: msg || (typeof syncIssue === "string" ? "" : syncIssue)
+				}
+				dismiss={online ? () => (msg ? say("") : setSyncIssue("")) : undefined}
+			/>
+		);
 	const pending = (
 		<div className="note">
 			{readOnly
@@ -947,7 +971,7 @@ function Game({
 					</section>
 				</Sheet>
 			)}
-			{page === "Galaxy" && (msg ? feedback : delayed || feedback)}
+			{page === "Galaxy" && (stage || msg ? feedback : delayed || feedback)}
 		</>
 	);
 }

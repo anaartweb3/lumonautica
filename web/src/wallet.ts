@@ -49,6 +49,15 @@ export type Quote = {
 	tx: Transaction;
 	fee: string;
 };
+export type TransactionStage =
+	| "checking"
+	| "simulating"
+	| "approval"
+	| "verifying"
+	| "submitting"
+	| "confirming"
+	| "syncing";
+type Report = (stage: TransactionStage) => void;
 export async function disconnect() {
 	await varial.disconnect();
 }
@@ -304,15 +313,16 @@ export async function prepare(
 	a: string,
 	method: Action,
 	args: Arg[],
+	report: Report,
 ): Promise<Quote> {
 	await assertWallet(a);
 	if (await reconcile(n, a))
 		notice(
 			"Previous transaction confirmed. Refresh your state before signing again.",
 		);
-	await verify(n);
 	const values = encode(method, a, args);
-	const raw = builder(await server.getAccount(a), n.contract, method, values);
+	const raw = builder(await verify(n, a), n.contract, method, values);
+	report("simulating");
 	const sim = await server.simulateTransaction(raw);
 	if (rpc.Api.isSimulationError(sim)) throw Error(sim.error);
 	if (!sim.result || rpc.Api.isSimulationRestore(sim))
@@ -321,7 +331,7 @@ export async function prepare(
 	const tx = rpc.assembleTransaction(raw, sim).build();
 	return { method, args, labels: fields[method], tx, fee: tx.fee };
 }
-async function sign(tx: Transaction, a: string) {
+async function sign(tx: Transaction, a: string, report?: Report) {
 	await assertWallet(a);
 	const res = await varial.signTransaction(tx.toXdr(), {
 		networkPassphrase: pass,
@@ -334,6 +344,7 @@ async function sign(tx: Transaction, a: string) {
 		(res.signerAddress && res.signerAddress !== a)
 	)
 		notice("The signed transaction changed. Submission blocked.");
+	report?.("verifying");
 	await assertWallet(a);
 	return signed;
 }
@@ -342,13 +353,13 @@ export async function submit(
 	a: string,
 	q: Quote,
 	current: () => boolean,
-	say: (msg: string) => void,
+	report: Report,
 ) {
 	const expires = Number(q.tx.timeBounds?.maxTime);
 	if (!Number.isSafeInteger(expires) || Date.now() >= expires * 1000)
 		notice("Nothing was sent. Request a fresh estimate.", "Quote expired");
-	say("Waiting for Varial…");
-	const signed = await sign(q.tx, a);
+	report("approval");
+	const signed = await sign(q.tx, a, report);
 	if (!current()) return;
 	await verify(n);
 	if (!current()) return;
@@ -363,7 +374,8 @@ export async function submit(
 	if (localStorage.getItem(key))
 		notice("A transaction is pending. Refresh to check its status.");
 	localStorage.setItem(key, JSON.stringify({ id, expires }));
-	say("Pending ledger confirmation…");
+	report("submitting");
+	const sentAt = performance.now();
 	const result = await server
 		.sendTransaction(signed)
 		.catch(() =>
@@ -376,16 +388,45 @@ export async function submit(
 		localStorage.removeItem(key);
 		explainRejection(result);
 	}
+	report("confirming");
+	const state = await waitForConfirmation(id, current, sentAt);
+	if (!state) return;
+	localStorage.removeItem(key);
+	if (state.status === "FAILED")
+		transactionFailure("Transaction failed on Testnet", state.resultXdr);
+}
+
+export async function waitForConfirmation(
+	id: string,
+	current: () => boolean,
+	sentAt: number,
+) {
+	// Check soon after submission, then ease back. Keep the 20-read budget
+	// and roughly 30s window. Only retry lookups, never the signed action.
+	let readFailures = 0;
+	let lastRequest = sentAt;
 	for (let i = 0; i < 20 && current(); i++) {
-		await new Promise((done) => setTimeout(done, 1500));
-		const state = await server.getTransaction(id);
+		// Network round trips already count toward the interval.
+		const interval = Math.min(500 + i * 300, 1650);
+		const delay = interval - (performance.now() - lastRequest);
+		if (delay > 0) await new Promise((done) => setTimeout(done, delay));
+		if (!current()) return;
+		lastRequest = performance.now();
+		const state = await server.getTransaction(id).catch(() => null);
+		if (!current()) return;
+		if (!state) {
+			if (++readFailures < 3) continue;
+			notice(
+				"Your transaction was submitted. Refresh from Testnet to check its status before trying again.",
+				"Confirmation unavailable",
+			);
+		}
+		readFailures = 0;
 		if (state.status === "NOT_FOUND") continue;
 		if (state.status !== "SUCCESS" && state.status !== "FAILED") break;
-		localStorage.removeItem(key);
-		if (state.status === "FAILED")
-			transactionFailure("Transaction failed on Testnet", state.resultXdr);
-		return;
+		return state;
 	}
+	if (!current()) return;
 	notice(
 		"Refresh from Testnet to check your progress before trying again.",
 		"Waiting for confirmation",
