@@ -1,6 +1,61 @@
 import { useLayoutEffect, useRef } from "react";
 import { Control, Icon } from "./Art.tsx";
-import type { Feedback, Problem } from "./game.ts";
+import { Globe, theme } from "./Globe.tsx";
+import { useSky } from "./artwork.ts";
+import type { Feedback, Planet, Problem, Status } from "./game.ts";
+
+export function Welcome({
+	name,
+	status,
+	genesis,
+	quests,
+}: {
+	name: string;
+	status: Status | null;
+	genesis: Planet;
+	quests: () => void;
+}) {
+	const sky = useSky();
+	return (
+		<div className="welcome">
+			<div
+				className="horizon"
+				aria-hidden="true"
+				style={{ ...sky, ...theme(genesis.art) }}
+			>
+				<div>
+					<Globe art={genesis.art} diameter={460} moving={false} />
+				</div>
+			</div>
+			<h3>
+				Welcome, <span className="welcome-name">{name}!</span>
+			</h3>
+			<p>Your journey starts on {genesis.name} · Stellar&nbsp;Testnet</p>
+			{status ? (
+				<>
+					<div className="starting-stats">
+						<span>
+							<Icon name="star" />
+							Level {status.level}
+						</span>
+						<span>{status.player.xp} XP</span>
+						<span>
+							<Icon name="energy" />
+							{status.player.energy} energy
+						</span>
+					</div>
+					<button type="button" className="primary" onClick={quests}>
+						View {genesis.name} quests <Icon name="arrow" />
+					</button>
+				</>
+			) : (
+				<p role="status">
+					You’re registered. Waiting for your Testnet profile.
+				</p>
+			)}
+		</div>
+	);
+}
 
 export function ErrorAlert({
 	problem,

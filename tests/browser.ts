@@ -542,6 +542,79 @@ try {
 	console.log(
 		"Passed dismissible transaction alerts, quote expiry and fresh review",
 	);
+	const welcome = page.getByRole("dialog", { name: "Registration complete" });
+	assert.equal(await welcome.count(), 0);
+	await page.evaluate(() => {
+		document.body.dataset.confirmRegistration = "yes";
+	});
+	await click("Confirm in Varial");
+	await welcome
+		.getByRole("heading", { name: "Welcome, FirstLumonaut!" })
+		.waitFor();
+	await welcome.getByText("Level 1").waitFor();
+	assert.match(await welcome.innerText(), /Stellar\sTestnet/);
+	assert.match(await welcome.innerText(), /0 XP/);
+	assert.match(await welcome.innerText(), /100 energy/);
+	const quests = welcome.getByRole("button", { name: "View Genesis quests" });
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+		[667, 375],
+	]) {
+		await page.setViewportSize({ width, height });
+		const box = await welcome.boundingBox();
+		assert.ok(
+			box &&
+				box.x >= 0 &&
+				box.x + box.width <= width &&
+				box.y >= 0 &&
+				box.y + box.height <= height,
+		);
+		assert.ok(await welcome.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/welcome-${width}.png` });
+	}
+	await quests.click();
+	await page
+		.getByRole("dialog", { name: "Genesis" })
+		.getByText("Visit five different planets")
+		.waitFor();
+	await page.keyboard.press("Escape");
+	await click("Wallet details");
+	await click("Disconnect");
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.getByRole("button", { name: "Open profile" }).waitFor();
+	assert.equal(await welcome.count(), 0);
+	assert.equal(await register.count(), 0);
+
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.reload({ waitUntil: "networkidle" });
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.evaluate(() => {
+		document.body.dataset.confirmRegistration = "yes";
+		document.body.dataset.delayProfile = "yes";
+	});
+	await name.fill("W".repeat(30));
+	await register.click();
+	await click("Confirm in Varial");
+	await welcome.getByText(/Waiting for your Testnet profile/).waitFor();
+	assert.equal(await quests.count(), 0);
+	assert.ok(await welcome.evaluate((el) => el.scrollWidth <= el.clientWidth));
+	await page.keyboard.press("Escape");
+	await click("Wallet details");
+	assert.equal(await register.count(), 0);
+	await page.evaluate(() => {
+		delete document.body.dataset.delayProfile;
+	});
+	await click("Refresh from Testnet");
+	await page.getByRole("button", { name: "Open profile" }).waitFor();
+	assert.equal(await welcome.count(), 0);
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed registration welcome, Genesis shortcut, reconnect and delayed profile",
+	);
 	await page.close();
 } finally {
 	await browser.close();

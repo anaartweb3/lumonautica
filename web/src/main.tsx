@@ -32,7 +32,7 @@ import { Community } from "./Community.tsx";
 import type { NetworkName, Quote } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
-import { FeedbackBanner, ErrorAlert } from "./Feedback.tsx";
+import { FeedbackBanner, ErrorAlert, Welcome } from "./Feedback.tsx";
 const pages = ["Galaxy", "Guild", "Leaderboard", "Profile"] as const;
 const offline = {
 	title: "You’re offline",
@@ -43,15 +43,18 @@ type Page =
 	| "Planets"
 	| "How to play"
 	| "Wallet"
+	| "Registration complete"
 	| "Planet"
 	| "Switch network";
 function Sheet({
 	title,
+	success,
 	back,
 	close,
 	children,
 }: {
 	title: string;
+	success?: boolean;
 	back?: () => void;
 	close: () => void;
 	children: ReactNode;
@@ -77,6 +80,7 @@ function Sheet({
 		>
 			<div className="sheet">
 				<header>
+					{success && <Icon name="check" size={22} />}
 					{back && <Control title="Back" icon="back" onClick={back} />}
 					<h2>{title}</h2>
 					<Control title="Close" icon="close" onClick={close} />
@@ -175,6 +179,7 @@ function Game({
 	const [page, show] = useState<Page>("Galaxy"),
 		[planet, pick] = useState(0),
 		[wallet, setWallet] = useState(""),
+		[registeredName, setRegisteredName] = useState(""),
 		[status, setStatus] = useState<Status | null>(null);
 	const [msg, say] = useState<Feedback>(""),
 		[online, setOnline] = useState(navigator.onLine),
@@ -186,6 +191,7 @@ function Game({
 	const session = useRef(0),
 		latest = useRef(0);
 	const current = status?.location.planet ?? 0;
+	const welcoming = page === "Registration complete";
 	const p = atlas.planets[planet] ?? atlas.planets[0];
 	function navigate(panel: Page) {
 		setPreview(null);
@@ -206,6 +212,7 @@ function Game({
 		session.current++;
 		latest.current++;
 		setWallet("");
+		setRegisteredName("");
 		setStatus(null);
 		setQuote(null);
 		wait(false);
@@ -391,9 +398,20 @@ function Game({
 				},
 			);
 			if (session.current !== token) return;
-			say("Confirmed on Testnet.");
-			if (q.method === "travel" || q.method === "register") show("Galaxy");
-			if (q.method === "create_guild" || q.method === "leave") show("Galaxy");
+			if (q.method === "register") {
+				// The ledger has confirmed the signed name. Profile reads may lag.
+				setRegisteredName(String(q.args[0]));
+				say("");
+				show("Registration complete");
+			} else {
+				say("Confirmed on Testnet.");
+				if (
+					q.method === "travel" ||
+					q.method === "create_guild" ||
+					q.method === "leave"
+				)
+					show("Galaxy");
+			}
 			await refresh(wallet);
 		}, "Transaction not confirmed");
 	}
@@ -415,7 +433,7 @@ function Game({
 		>
 			{!wallet
 				? "Connect wallet"
-				: network
+				: network && !registeredName
 					? "Register Lumonaut"
 					: "View wallet"}
 			<Icon name="arrow" />
@@ -532,6 +550,7 @@ function Game({
 			{page !== "Galaxy" && (
 				<Sheet
 					key={page + planet}
+					success={welcoming}
 					title={page === "Planet" ? p.name : page}
 					close={() => show("Galaxy")}
 					back={
@@ -539,6 +558,14 @@ function Game({
 					}
 				>
 					<section>
+						{welcoming && (
+							<Welcome
+								name={registeredName}
+								status={status}
+								genesis={atlas.planets[0]}
+								quests={() => select(0)}
+							/>
+						)}
 						{page === "Switch network" && (
 							<NetworkPicker
 								active={mode}
@@ -620,15 +647,22 @@ function Game({
 								) : (
 									<>
 										<p>{wallet}</p>
-										{network && !status && (
+										{network && !status && !registeredName && (
 											<p>
 												Use a separate test account. Testnet resets can erase
 												progress.
 											</p>
 										)}
-										{network && !status && (
-											<RegistrationForm act={act} playable={playable} />
-										)}
+										{network &&
+											!status &&
+											(registeredName ? (
+												<p>
+													{registeredName} is registered. Refresh from Testnet
+													to load your profile.
+												</p>
+											) : (
+												<RegistrationForm act={act} playable={playable} />
+											))}
 										{status && (
 											<button type="button" onClick={() => navigate("Profile")}>
 												Open profile
@@ -722,19 +756,21 @@ function Game({
 									}}
 								/>
 							))}
-						{network && page !== "Switch network" && (
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => {
-									say("");
-									void refresh(wallet);
-								}}
-							>
-								<Icon name="refresh" />
-								Refresh from Testnet
-							</button>
-						)}
+						{network &&
+							page !== "Switch network" &&
+							(!welcoming || !status) && (
+								<button
+									type="button"
+									disabled={busy}
+									onClick={() => {
+										say("");
+										void refresh(wallet);
+									}}
+								>
+									<Icon name="refresh" />
+									Refresh from Testnet
+								</button>
+							)}
 					</section>
 					{feedback}
 				</Sheet>

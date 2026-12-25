@@ -64,6 +64,8 @@ Start on Testnet. The homepage network selector displays the active map and repo
 
 One Lumonaut per authenticated wallet address per deployment. Registration is atomic, requires wallet authorization and initializes Genesis, level 1, 0 XP, 100 energy, no guild and Genesis visited. Reject repeated registration. Do not request private keys, seed phrases or custody.
 
+After Testnet confirms registration, welcome the Lumonaut by name in a dismissible dialog. Show level, XP and energy from the confirmed profile and offer a direct link to Genesis quests. If the profile read lags, allow a refresh without asking the player to register again. Connecting an existing account does not replay the welcome.
+
 | Data | Rule |
 |---|---|
 | Username | Permanent and unique per deployment. Allow 3–30 ASCII letters, digits or underscores. Show the rules and explain invalid input beside the field. Offer an optional correction for spaces. Reserve admin, administrator, support, lumonautica, stellar, system and moderator. Check uniqueness and reserved names without regard to case while preserving the original spelling. Reserve the normalized key atomically on-chain. |
