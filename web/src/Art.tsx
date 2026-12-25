@@ -21,6 +21,7 @@ const paths = {
 	focus: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM1 12h6m10 0h6M12 1v6m0 10v6",
 	arrow: "M4 12h16m-6-6 6 6-6 6",
 	chevron: "m9 6 6 6-6 6",
+	more: "M5 12h.01M12 12h.01M19 12h.01",
 	back: "M20 12H4m6-6-6 6 6 6",
 	energy: "m14 2-11 12h8l-1 8 11-13h-8Z",
 	flag: "M5 22V4q4-3 8-1t7 0v11q-3 2-7 0t-8 0",

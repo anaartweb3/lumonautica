@@ -166,6 +166,106 @@ function sortedRoster(
 				a.wallet.localeCompare(b.wallet, "en"),
 		);
 }
+
+function revealMemberActions(panel: HTMLFieldSetElement | null) {
+	panel?.closest("li")?.scrollIntoView({ block: "nearest" });
+}
+
+function Roster({
+	members,
+	guildId,
+	wallet,
+	leader,
+	mod,
+	viewProfile,
+	act,
+	playable,
+}: Pick<Props, "wallet" | "viewProfile" | "act" | "playable"> & {
+	members: Membership[];
+	guildId: number;
+	leader: boolean;
+	mod: boolean;
+}) {
+	const title = useId();
+	const [expanded, setExpanded] = useState("");
+	return (
+		<>
+			<h3 id={title}>Roster</h3>
+			<ul className="roster" aria-labelledby={title}>
+				{members.map((member) => {
+					const { wallet: address, role } = member;
+					const canManage =
+						address !== wallet &&
+						((mod && role === 1) || (leader && role === 2));
+					const open = canManage && expanded === address;
+					const label = `Actions for ${member.name || short(address)}`;
+					return (
+						<li key={address}>
+							<div className="member-summary">
+								<MemberProfile member={member} viewProfile={viewProfile}>
+									{role ? roles[role] : "Role pending"}
+								</MemberProfile>
+								{canManage && (
+									<button
+										type="button"
+										className="control member-toggle"
+										title={label}
+										aria-label={label}
+										aria-expanded={open}
+										aria-controls={open ? `${title}-actions` : undefined}
+										onClick={() => setExpanded(open ? "" : address)}
+									>
+										<Icon name={open ? "chevron" : "more"} size={20} />
+									</button>
+								)}
+							</div>
+							{open && (
+								<fieldset
+									className="member-actions"
+									disabled={!playable}
+									aria-label={label}
+									id={`${title}-actions`}
+									ref={revealMemberActions}
+								>
+									{leader && (
+										<>
+											<button
+												type="button"
+												onClick={() =>
+													act("change_role", guildId, address, role !== 2)
+												}
+											>
+												{role === 2 ? "Demote" : "Promote"} moderator
+											</button>
+											<button
+												type="button"
+												onClick={() =>
+													act("offer_leadership", guildId, address)
+												}
+											>
+												Offer leadership
+											</button>
+										</>
+									)}
+									{role === 1 && (
+										<button
+											type="button"
+											className="remove-member"
+											onClick={() => act("remove", guildId, address)}
+										>
+											Remove member
+										</button>
+									)}
+								</fieldset>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		</>
+	);
+}
+
 type Timeline = { kind: string; at: string; data: (string | number)[] };
 type Contact = { discord: string; telegram: string; share: boolean };
 async function request(path: string, data?: object, signal?: AbortSignal) {
@@ -290,7 +390,6 @@ export function Community({
 	say,
 	start,
 }: Props) {
-	const rosterTitle = useId();
 	const [guild, setGuild] = useState<Guild | null>(null);
 	const [player, setPlayer] = useState<Status | null>(
 			viewUser && viewUser !== wallet ? null : status,
@@ -645,47 +744,12 @@ export function Community({
 								Accept leadership
 							</button>
 						)}
-						<h3 id={rosterTitle}>Roster</h3>
-						<ul className="roster" aria-labelledby={rosterTitle}>
-							{roster.map((member) => {
-								const { wallet: address, role } = member;
-								return (
-									<li key={address}>
-										<MemberProfile member={member} viewProfile={viewProfile}>
-											{role ? roles[role] : "Role pending"}
-										</MemberProfile>
-										{leader && address !== wallet && role > 0 && (
-											<>
-												<button
-													type="button"
-													onClick={() =>
-														act("change_role", chosen, address, role !== 2)
-													}
-												>
-													{role === 2 ? "Demote" : "Promote"} moderator
-												</button>
-												<button
-													type="button"
-													onClick={() =>
-														act("offer_leadership", chosen, address)
-													}
-												>
-													Offer leadership
-												</button>
-											</>
-										)}
-										{mod && address !== wallet && role === 1 && (
-											<button
-												type="button"
-												onClick={() => act("remove", chosen, address)}
-											>
-												Remove member
-											</button>
-										)}
-									</li>
-								);
-							})}
-						</ul>
+						<Roster
+							key={`${chosen}:${wallet}:${status?.role}`}
+							members={roster}
+							guildId={chosen}
+							{...{ wallet, leader, mod, viewProfile, act, playable }}
+						/>
 						{mine &&
 							(leader && g.members.length > 1 ? (
 								<p>Transfer leadership before leaving.</p>

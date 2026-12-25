@@ -1228,7 +1228,8 @@ try {
 		assert.ok(await roster.evaluate((el) => el.scrollWidth <= el.clientWidth));
 		await page.screenshot({ path: `test-results/roster-${width}.png` });
 	}
-	indexed.pop();
+	const vega = indexed.pop();
+	assert.ok(vega);
 	await click("Refresh from Testnet");
 	await profiles.last().getByText("Level pending").waitFor();
 	assert.equal(await profiles.count(), 4);
@@ -1341,7 +1342,11 @@ try {
 	// Reviewers get the badge even when the Guild panel is closed.
 	guildIndex.requests = [];
 	indexed.shift();
+	indexed.push(vega);
+	const zulu = indexed.find((entry) => entry.wallet === leader);
+	assert.ok(zulu);
 	const changeRole = async (role: number) => {
+		zulu.role = role === 3 ? 1 : 3;
 		await page.evaluate(
 			({ role, self, leader }) => {
 				const status: Status = JSON.parse(
@@ -1423,6 +1428,47 @@ try {
 	await back.click();
 	await applications.waitFor();
 	assert.ok(await applicantRow.evaluate((el) => el === document.activeElement));
+	// Member profiles and their management controls are separate targets.
+	const toggles = roster.getByRole("button", { name: /^Actions for / });
+	const actions = roster.getByRole("group");
+	const vegaToggle = roster.getByRole("button", { name: "Actions for Vega" });
+	const atlasToggle = roster.getByRole("button", { name: "Actions for atlas" });
+	assert.equal(await toggles.count(), 3);
+	assert.equal(await actions.count(), 0);
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await roster.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await roster.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/roster-compact-${width}.png` });
+		await vegaToggle.click();
+		assert.equal(await vegaToggle.getAttribute("aria-expanded"), "true");
+		assert.deepEqual(await actions.getByRole("button").allTextContents(), [
+			"Promote moderator",
+			"Offer leadership",
+			"Remove member",
+		]);
+		assert.ok(await roster.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/roster-actions-${width}.png` });
+		await atlasToggle.press("Enter");
+		assert.equal(await vegaToggle.getAttribute("aria-expanded"), "false");
+		assert.equal(await actions.count(), 1);
+		assert.deepEqual(await actions.getByRole("button").allTextContents(), [
+			"Demote moderator",
+			"Offer leadership",
+		]);
+		await atlasToggle.press("Space");
+		assert.equal(await actions.count(), 0);
+	}
+	await vegaToggle.click();
+	await roster.getByRole("button", { name: /^Vega/ }).click();
+	await profile.getByText(member, { exact: true }).waitFor();
+	await back.click();
+	await actions.waitFor();
+	assert.equal(await vegaToggle.getAttribute("aria-expanded"), "true");
 	guildIndex.stale = true;
 	await page.clock.fastForward(20_000);
 	await guildDialog.getByText(/Application updates delayed/).waitFor();
@@ -1430,6 +1476,13 @@ try {
 	guildIndex.stale = false;
 	await changeRole(2);
 	await badge.waitFor();
+	await atlasToggle.waitFor({ state: "detached" });
+	assert.equal(await toggles.count(), 1);
+	assert.equal(await actions.count(), 0);
+	await vegaToggle.click();
+	assert.deepEqual(await actions.getByRole("button").allTextContents(), [
+		"Remove member",
+	]);
 	guildIndex.requests = [];
 	await page.clock.fastForward(20_000);
 	await badge.waitFor({ state: "detached" });
@@ -1440,6 +1493,12 @@ try {
 	await changeRole(1);
 	await badge.waitFor({ state: "detached" });
 	assert.equal(await applications.count(), 0);
+	await roster.waitFor();
+	assert.equal(await toggles.count(), 0);
+	assert.equal(await actions.count(), 0);
+	console.log(
+		"Passed compact roster, keyboard controls, profile return and role-specific member actions",
+	);
 	guildIndex.requests.push({
 		...applicant,
 		wallet: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(6)),

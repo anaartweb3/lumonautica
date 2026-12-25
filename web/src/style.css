@@ -1126,6 +1126,42 @@ dialog:has(.welcome, .reward)::backdrop {
 	border: 1px solid var(--line);
 	border-radius: 15px;
 }
+.member-summary {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+}
+.roster:has(.member-toggle) .member-summary {
+	grid-template-columns: minmax(0, 1fr) 52px;
+}
+.member-toggle {
+	color: var(--dim);
+}
+.member-toggle:where([aria-expanded="false"]) svg {
+	stroke-width: 3.5;
+}
+.member-toggle[aria-expanded="true"] {
+	color: #d3c5ff;
+	background: #a588ff1a;
+}
+.member-toggle:where([aria-expanded="true"]) svg {
+	transform: rotate(-90deg);
+}
+.roster li:has(.member-actions) {
+	border-color: #b499ff70;
+	scroll-margin-block: 78px 12px;
+}
+.member-actions {
+	display: grid;
+	min-width: 0;
+	border: 0;
+	padding: 0;
+	gap: 8px;
+	margin: 0 12px 12px;
+}
+.member-actions .remove-member {
+	color: #ffacb9;
+}
 .sheet .roster .member-profile {
 	display: grid;
 	grid-template-columns: 40px minmax(0, 1fr) auto;
@@ -1165,16 +1201,10 @@ dialog:has(.welcome, .reward)::backdrop {
 	gap: 6px;
 	padding: 0 8px;
 }
-.roster li > button:not(.member-profile) {
-	margin: 0 12px;
-}
 .sheet .application-actions button:first-child {
 	color: #81f3d4;
 	background: #48e3c00d;
 	border-color: #48e3c059;
-}
-.roster li > button:not(.member-profile):last-child {
-	margin-bottom: 12px;
 }
 .hero {
 	display: grid;
