@@ -14,7 +14,7 @@ import { addr, builder, hex, pass, server, u32, verify } from "./chain.ts";
 import {
 	type Action,
 	actions,
-	BLEND_SUPPLY,
+	isBlendQuest,
 	type Arg,
 	type Network,
 	notice,
@@ -329,12 +329,12 @@ export async function prepare(
 	if (rpc.Api.isSimulationError(sim)) {
 		if (
 			method === "claim_xp" &&
-			args[0] === BLEND_SUPPLY &&
+			isBlendQuest(args[0]) &&
 			sim.error.includes("Contract, #9)")
 		)
 			notice(
-				"Check that you’re on Blend and still supplying XLM in Testnet v2.1, then check your position again.",
-				"Blend supply couldn’t be verified",
+				"Visit Blend, check your Testnet v2.1 position again and confirm the required earlier quests are claimed.",
+				"Blend quest couldn’t be verified",
 			);
 		throw Error(sim.error);
 	}

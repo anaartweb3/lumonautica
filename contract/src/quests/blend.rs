@@ -1,17 +1,39 @@
-//! B01 verifies a current supply position. The caller cannot choose the pool,
+//! Blend quests verify current positions. The caller cannot choose the pool,
 //! asset, account under inspection, amount, or evidence.
 use super::{Award, Objective, Quest};
-use crate::{galaxy, players, state::Error};
+use crate::{
+    galaxy, players,
+    state::{Error, Key, get},
+};
 use soroban_sdk::{
     Address, Env, Executable, IntoVal, Map, String, Symbol, Vec, assert_with_error, bytesn,
     contracttype, vec,
 };
 
-pub const ID: u32 = 8;
-const HOME: u32 = 2;
+const XLM_SUPPLY: u32 = 8;
+const USDC_SUPPLY: u32 = 9;
+const DIVERSITY: u32 = 10;
+const WITHDRAWAL: u32 = 11;
+const COLLATERAL: u32 = 12;
+const BORROW: u32 = 13;
+const DEBT_FREE: u32 = 14;
+pub const IDS: [u32; 7] = [
+    XLM_SUPPLY,
+    USDC_SUPPLY,
+    DIVERSITY,
+    WITHDRAWAL,
+    COLLATERAL,
+    BORROW,
+    DEBT_FREE,
+];
+pub const HOME: u32 = 2;
 const POOL: &str = "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q";
 const FACTORY: &str = "CBZXXYZKUENGUY3BZMA57Z4IZSV2DFT32NDXIHCGCG76677HPWSJ73PS";
 const XLM: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const WETH: &str = "CAZAQB3D7KSLSNOSQKYD2V4JP5V2Y3B4RDJZRLBFCCIXDCTE3WHSY3UE";
+const WBTC: &str = "CAP5AMC2OHNVREO66DFIN6DHJMPOBAJ2KCDDIMFBR7WWJH5RZBFM3UEI";
+const USDC: &str = "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU";
+const RESERVES: [&str; 4] = [XLM, WETH, WBTC, USDC];
 
 pub fn testnet(e: &Env) -> bool {
     e.ledger().network_id()
@@ -22,22 +44,58 @@ pub fn testnet(e: &Env) -> bool {
 }
 
 // Immutable pilot terms. No stored Quest entry or admin-configured verifier.
-pub fn rule(e: &Env) -> Quest {
-    Quest {
-        id: ID,
-        name: String::from_str(e, "Blend supplier"),
-        description: String::from_str(
-            e,
+pub fn rule(e: &Env, id: u32, active: bool) -> Quest {
+    let (name, description, objective) = match id {
+        XLM_SUPPLY => (
+            "Blend supplier",
             "Hold a positive test XLM supply in Blend’s Testnet v2.1 pool and claim on Blend.",
+            Objective::BlendSupply,
         ),
+        USDC_SUPPLY => (
+            "USDC supplier",
+            "Supply test USDC in Blend’s Testnet v2.1 pool. Keep it supplied until you claim on Blend.",
+            Objective::BlendUsdc,
+        ),
+        DIVERSITY => (
+            "Diversified supplier",
+            "Supply any three of XLM, USDC, wETH and wBTC at the same time in Blend’s Testnet v2.1 pool.",
+            Objective::BlendDiversity,
+        ),
+        WITHDRAWAL => (
+            "First withdrawal",
+            "Claim B01 or B02, then fully withdraw that asset from Blend. Clear all pool debt first.",
+            Objective::BlendWithdrawal,
+        ),
+        COLLATERAL => (
+            "Collateral ready",
+            "Hold XLM, USDC, wETH or wBTC as collateral in Blend’s Testnet v2.1 pool.",
+            Objective::BlendCollateral,
+        ),
+        BORROW => (
+            "First loan",
+            "Borrow a test asset in Blend v2.1. Claim B06 while the loan is open, before repayment.",
+            Objective::BlendBorrow,
+        ),
+        DEBT_FREE => (
+            "Debt free",
+            "After claiming B06, repay all debt in the same Blend pool, including interest.",
+            Objective::BlendDebtFree,
+        ),
+        _ => soroban_sdk::panic_with_error!(e, Error::Unavailable),
+    };
+    let medium = matches!(id, DIVERSITY | BORROW | DEBT_FREE);
+    Quest {
+        id,
+        name: String::from_str(e, name),
+        description: String::from_str(e, description),
         home: HOME,
         version: 1,
-        objective: Objective::BlendSupply,
-        difficulty: 1,
-        min_level: 1,
-        xp: 50,
-        energy: 5,
-        active: galaxy::planet(e, HOME).active,
+        objective,
+        difficulty: if medium { 2 } else { 1 },
+        min_level: if medium { 2 } else { 1 },
+        xp: if medium { 100 } else { 50 },
+        energy: if medium { 10 } else { 5 },
+        active,
     }
 }
 
@@ -48,7 +106,7 @@ struct Positions {
     supply: Map<u32, i128>,
 }
 
-fn supplied(e: &Env, pool: &Address, factory: &Address, a: &Address) -> bool {
+fn qualifies(e: &Env, pool: &Address, factory: &Address, a: &Address, id: u32) -> bool {
     let registered: bool = e.invoke_contract(
         factory,
         &Symbol::new(e, "is_pool"),
@@ -59,24 +117,47 @@ fn supplied(e: &Env, pool: &Address, factory: &Address, a: &Address) -> bool {
     }
     let reserves: Vec<Address> =
         e.invoke_contract(pool, &Symbol::new(e, "get_reserve_list"), vec![e]);
-    if reserves.first() != Some(Address::from_str(e, XLM)) {
-        return false;
-    }
     let p: Positions = e.invoke_contract(
         pool,
         &Symbol::new(e, "get_positions"),
         vec![e, a.into_val(e)],
     );
-    // Both maps hold bTokens indexed by reserve. Only the sign matters.
-    p.supply.get(0).unwrap_or(0) > 0 || p.collateral.get(0).unwrap_or(0) > 0
+    // Missing or changed reserves are never proof that a balance was closed.
+    let pinned = |i: u32| reserves.get(i) == Some(Address::from_str(e, RESERVES[i as usize]));
+    let has =
+        |i| pinned(i) && (p.supply.get(i).unwrap_or(0) > 0 || p.collateral.get(i).unwrap_or(0) > 0);
+    // A prior, independently verified claim is the checkpoint. Requiring a
+    // later close time also excludes opening and closing in one transaction.
+    let earlier = |quest| {
+        get::<Award>(e, &Key::Claim(a.clone(), quest))
+            .is_some_and(|award| award.at < e.ledger().timestamp())
+    };
+    let closed = |i, quest| {
+        pinned(i)
+            && p.supply.get(i).unwrap_or(0) == 0
+            && p.collateral.get(i).unwrap_or(0) == 0
+            && earlier(quest)
+    };
+    let mut reviewed = 0..RESERVES.len() as u32;
+    match id {
+        XLM_SUPPLY => has(0),
+        USDC_SUPPLY => has(3),
+        DIVERSITY => reviewed.filter(|&i| has(i)).count() >= 3,
+        WITHDRAWAL => p.liabilities.is_empty() && (closed(0, XLM_SUPPLY) || closed(3, USDC_SUPPLY)),
+        COLLATERAL => reviewed.any(|i| pinned(i) && p.collateral.get(i).unwrap_or(0) > 0),
+        BORROW => reviewed.any(|i| pinned(i) && p.liabilities.get(i).unwrap_or(0) > 0),
+        // Check the entire debt map, including any subsequently added reserves.
+        DEBT_FREE => p.liabilities.is_empty() && reviewed.all(pinned) && earlier(BORROW),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests;
 
-pub fn award(e: &Env, a: &Address) -> Award {
+pub fn award(e: &Env, a: &Address, id: u32) -> Award {
     assert_with_error!(e, testnet(e), Error::Network);
-    let q = rule(e);
+    let q = rule(e, id, galaxy::planet(e, HOME).active);
     let player = players::read(e, a);
     assert_with_error!(
         e,
@@ -101,7 +182,7 @@ pub fn award(e: &Env, a: &Address) -> Award {
                 ))),
         Error::Unavailable
     );
-    assert_with_error!(e, supplied(e, &pool, &factory, a), Error::Unavailable);
+    assert_with_error!(e, qualifies(e, &pool, &factory, a, id), Error::Unavailable);
     Award {
         rule: q,
         evidence: 1 << HOME,

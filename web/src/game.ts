@@ -21,9 +21,22 @@ export type Quest = {
 };
 export type Award = { rule: Quest; at: number; evidence: number };
 export const BLEND_PLANET = 2;
-export const BLEND_SUPPLY = 8;
+export const BLEND_XLM = 8;
+export const BLEND_USDC = 9;
+export const BLEND_DIVERSITY = 10;
+export const BLEND_WITHDRAWAL = 11;
+export const BLEND_COLLATERAL = 12;
+export const BLEND_BORROW = 13;
+export const BLEND_DEBT_FREE = 14;
+export const isBlendQuest = (id: unknown) =>
+	typeof id === "number" &&
+	Number.isInteger(id) &&
+	id >= BLEND_XLM &&
+	id <= BLEND_DEBT_FREE;
 export const questCode = (id: number) =>
-	id === BLEND_SUPPLY ? "B01" : `G${String(id).padStart(2, "0")}`;
+	isBlendQuest(id)
+		? `B0${id - BLEND_XLM + 1}`
+		: `G${String(id).padStart(2, "0")}`;
 export type Player = {
 	name: string;
 	xp: string;
@@ -196,6 +209,14 @@ export function guildDescriptionError(description: string) {
 	return "";
 }
 export const roles = ["Unaffiliated", "Member", "Moderator", "Leader"];
+export function blendPrerequisite(id: number, status: Status | null) {
+	const claimed = (quest: number) =>
+		status?.claimed.some((c) => c.rule.id === quest);
+	if (id === BLEND_WITHDRAWAL && !claimed(BLEND_XLM) && !claimed(BLEND_USDC))
+		return "B01 or B02";
+	if (id === BLEND_DEBT_FREE && !claimed(BLEND_BORROW)) return "B06";
+	return null;
+}
 export const numberOfVisits = (s: Status) =>
 	s.location.visited.toString(2).split("1").length - 2;
 export function claimState(q: Quest, s: Status | null) {
@@ -203,6 +224,7 @@ export function claimState(q: Quest, s: Status | null) {
 	const earned = s?.earned.find((x) => x.rule.id === q.id);
 	const rule = (claimed || earned)?.rule ?? q;
 	const count = s ? numberOfVisits(s) : 0;
+	const prerequisite = blendPrerequisite(q.id, s);
 	const stage = claimed
 		? "Claimed"
 		: earned
@@ -213,9 +235,11 @@ export function claimState(q: Quest, s: Status | null) {
 					? "Register to begin"
 					: s.level < rule.min_level
 						? `Requires level ${rule.min_level}`
-						: q.id === 3 && count > 0
-							? `${Math.min(5, count)} / 5 visited`
-							: "Available";
+						: prerequisite
+							? `Requires ${prerequisite}`
+							: q.id === 3 && count > 0
+								? `${Math.min(5, count)} / 5 visited`
+								: "Available";
 	return { stage, rule, claimed, earned };
 }
 export const xlm = (fee: string) =>

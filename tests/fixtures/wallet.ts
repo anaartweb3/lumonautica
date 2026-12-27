@@ -1,5 +1,7 @@
 import { Account, Asset, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { builder } from "../../web/src/chain.ts";
+import type { BlendPosition } from "../../web/src/blend.ts";
+import { blendProgress } from "../../web/src/blendMissions.ts";
 import {
 	explainRejection,
 	fields,
@@ -31,10 +33,72 @@ const blend = {
 	description:
 		"Hold a positive test XLM supply in Blend’s Testnet v2.1 pool and claim on Blend.",
 };
-export async function checkBlend() {
+const blendCatalog = [
+	blend,
+	{ ...blend, id: 9, name: "USDC supplier", description: "Supply test USDC." },
+	{
+		...blend,
+		id: 10,
+		name: "Diversified supplier",
+		description: "Supply three different assets at once.",
+		difficulty: 2,
+		min_level: 2,
+		xp: 100,
+		energy: 10,
+	},
+	{
+		...blend,
+		id: 11,
+		name: "First withdrawal",
+		description: "Close a previously claimed supply.",
+	},
+	{
+		...blend,
+		id: 12,
+		name: "Collateral ready",
+		description: "Use test collateral.",
+	},
+	{
+		...blend,
+		id: 13,
+		name: "First loan",
+		description: "Have an open loan.",
+		min_level: 2,
+		difficulty: 2,
+		xp: 100,
+		energy: 10,
+	},
+	{
+		...blend,
+		id: 14,
+		name: "Debt free",
+		description: "Clear all pool debt.",
+		min_level: 2,
+		difficulty: 2,
+		xp: 100,
+		energy: 10,
+	},
+];
+export async function checkBlend(): Promise<BlendPosition> {
 	const state = document.body.dataset.blendPosition;
 	if (state === "unavailable") throw Error("RPC unavailable");
-	return state === "supplied";
+	const result: BlendPosition = {
+		supplied: [],
+		collateral: [],
+		borrowed: [],
+		debtFree: true,
+	};
+	if (state === "supplied") result.supplied = ["XLM"];
+	if (state === "pair") result.supplied = ["XLM", "USDC"];
+	if (state === "diverse" || state === "loan") {
+		result.supplied = ["XLM", "wETH", "USDC"];
+		result.collateral = ["XLM"];
+	}
+	if (state === "loan") {
+		result.borrowed = ["wBTC"];
+		result.debtFree = false;
+	}
+	return result;
 }
 
 // Pause at real UI boundaries so the browser tests don't rely on wall-clock delays.
@@ -63,9 +127,12 @@ export async function read(_: Network, method: string, key?: string | number) {
 	if (method === "atlas")
 		return {
 			...local,
-			quests: document.body.dataset.blendActive
-				? [...local.quests, blend]
-				: local.quests,
+			quests:
+				document.body.dataset.blendActive === "all"
+					? [...local.quests, ...blendCatalog]
+					: document.body.dataset.blendActive
+						? [...local.quests, blend]
+						: local.quests,
 			settings: {
 				fee: document.body.dataset.guildFee ?? "500000000",
 				recipient: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2)),
@@ -159,12 +226,18 @@ export async function submit(
 		const saved = sessionStorage.getItem(playerKey);
 		if (!saved) throw Error("Missing test player");
 		const status: Status = JSON.parse(saved);
+		const active = document.body.dataset.blendActive;
+		const rule = (active === "all" ? blendCatalog : active ? [blend] : []).find(
+			(q) => q.id === quote.args[0],
+		);
+		const position = rule ? await checkBlend() : null;
 		const award =
-			quote.args[0] === blend.id &&
-			document.body.dataset.blendActive &&
-			status.location.planet === blend.home &&
-			(await checkBlend())
-				? { rule: blend, at: status.time, evidence: 1 << blend.home }
+			rule &&
+			status.location.planet === rule.home &&
+			status.level >= rule.min_level &&
+			!status.claimed.some((c) => c.rule.id === rule.id) &&
+			blendProgress(rule.id, position, status).ready
+				? { rule, at: status.time, evidence: 1 << rule.home }
 				: status.earned.find((c) => c.rule.id === quote.args[0]);
 		if (!award) throw Error("Missing test reward");
 		status.player.energy -= award.rule.energy;

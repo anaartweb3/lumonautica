@@ -15,6 +15,12 @@ pub enum Objective {
     Medium,
     AllPlanets,
     BlendSupply,
+    BlendUsdc,
+    BlendDiversity,
+    BlendWithdrawal,
+    BlendCollateral,
+    BlendBorrow,
+    BlendDebtFree,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -259,8 +265,8 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     let key = Key::Earned(a.clone(), id);
     let claim = Key::Claim(a.clone(), id);
     assert_with_error!(e, !e.storage().persistent().has(&claim), Error::Claimed);
-    let award = if id == blend::ID {
-        blend::award(e, a)
+    let award = if blend::IDS.contains(&id) {
+        blend::award(e, a, id)
     } else {
         pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable))
     };

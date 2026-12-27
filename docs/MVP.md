@@ -14,7 +14,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 
 - Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
 - Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
-- Launch with the eight-node graph and G01–G03 and G07 enabled. The Testnet candidate adds B01 on Blend. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Launch with the eight-node graph and G01–G03 and G07 enabled. The Testnet catalog adds B01–B07 on Blend where supported by the deployed contract. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
 - Keep CI and the general release gate strict. A manual Testnet deployment may use the [reviewed native RustSec exception](SECURITY.md#testnet-only-exception) for the exact locked build. This does not authorize deployment.
 - Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
@@ -182,7 +182,7 @@ Each quest has a never-reused ID, version, planet ID, name, description, difficu
 
 ### Genesis catalog
 
-Seven quests are defined at Genesis. The mission log counts active quests across all planets and shows the remaining destinations for G07. A connected game uses the catalog returned by its contract. Schema 1 has six quests until an approved upgrade and migration to schema 2.
+Seven quests are defined at Genesis. The mission log counts active quests across all planets and shows the remaining destinations for G07. Until G07 is claimed, registered players can select the progress shortcut near the top of Genesis to jump to the quest. A connected game uses the catalog returned by its contract. Schema 1 has six quests until an approved upgrade and migration to schema 2.
 
 | ID | Quest | Difficulty | Min level | XP | Energy | Launch condition |
 |---|---|---|---:|---:|---:|---|
@@ -202,15 +202,25 @@ G07 counts each final destination once. Flying through a planet, previewing a ro
 
 **Founder route.** At level 1 create a guild, confirm the fee, then claim G01 for 50 XP. Travel to Soroswap and claim G02 to reach level 2. The guild starts at level 1 and becomes level 2. Complete G03 and G07 to reach the same 250 XP ceiling. Paying does not buy exclusive XP.
 
-The four Genesis rewards total 250 XP at level 2. B01 brings the Testnet candidate to 300 XP and level 3. Never seed fake Lumonaut achievements into a public deployment. Re-run a reachability check after graph or quest edits, including a no-creation-fee route to level 2. Do not enable a quest whose prerequisites depend on its own reward.
+The four Genesis rewards total 250 XP at level 2. The full Testnet catalog has eleven active quests totaling 750 XP and reaches level 4. The four Genesis quests and five Blend quests without borrowing offer 550 XP. Never seed fake Lumonaut achievements into a public deployment. Re-run a reachability check after graph or quest edits, including a no-creation-fee route to level 2. Do not enable a quest whose prerequisites depend on its own reward.
 
-### B01 · Blend supplier
+### Blend v2.1 quests
 
-This Testnet pilot uses permanent quest ID 8, version 1, home planet 2, easy difficulty, minimum level 1, 50 XP and 5 energy. The mission log links to Blend. Only a game whose atlas includes active B01 offers an XP claim. An older connected deployment offers an unsigned position check. The unconfigured visitor site and Mainnet map do not query Blend.
+All seven use version 1 and home planet 2. The mission log links to Blend. Only active quests in the connected contract's atlas offer XP. Other objectives appear as previews with unsigned position checks. Genesis and Blend share the **Hide completed** preference. The unconfigured visitor site and Mainnet map do not query Blend.
 
-Use the connected Testnet account on [Blend Testnet](https://testnet.blend.capital/) and supply test XLM in **Testnet v2.1**. Return to the Blend panel for an automatic check or select **Check XLM supply**. The browser only reads public state. The user manages funds on Blend and can use existing positions.
+| Quest | Permanent ID | Difficulty | Min level | XP | Energy | Current Testnet v2.1 position |
+|---|---|---|---|---|---|---|
+| B01 · Blend supplier | 8 | Easy | 1 | 50 | 5 | Supply test XLM. |
+| B02 · USDC supplier | 9 | Easy | 1 | 50 | 5 | Supply test USDC. |
+| B03 · Diversified supplier | 10 | Medium | 2 | 100 | 10 | Supply at least three different assets at once from XLM, USDC, wETH and wBTC. |
+| B04 · First withdrawal | 11 | Easy | 1 | 50 | 5 | Claim B01 or B02. On a later ledger hold no supply or collateral in that asset and have no debt in the pool. |
+| B05 · Collateral ready | 12 | Easy | 1 | 50 | 5 | Hold a positive collateral position in a reviewed reserve. |
+| B06 · First loan | 13 | Medium | 2 | 100 | 10 | Hold debt in a reviewed reserve. Claim before repayment. |
+| B07 · Debt free | 14 | Medium | 2 | 100 | 10 | Claim B06 and clear all debt in the pool on a later ledger. |
 
-Claim on the active Blend planet while the same account has positive supply or collateral shares in the pinned native XLM reserve. The contract checks the position and issues the award atomically in one authorized `claim_xp`. The current position is the objective. A prior check, a link click, another reserve, debt alone, or a fully withdrawn position cannot earn it. There is no holding period or size bonus. After confirmation the reward is permanent. The claim records the Blend planet bit as evidence. Eligibility never depends on indexer availability. G04–G06 stay inactive.
+Use the connected account on [Blend Testnet](https://testnet.blend.capital/) in **Testnet v2.1**. Return to the Blend panel for an automatic check or select **Check position**. The browser only reads public state. Players manage test assets on Blend and can use existing positions. Only B06 and B07 require a loan. Explain interest and liquidation risk. All borrowing objectives are Testnet only.
+
+Claim on the active Blend planet. The contract checks the player's position and issues each one-time award atomically in an authorized `claim_xp`. Each pinned reserve with positive supply or collateral shares counts once. The same position can contribute to multiple objectives. B04 uses a previous XLM or USDC claim, including a B01 claim from release 1. B07 uses a previous loan claim. A zero balance alone never qualifies. These two objectives verify the change in position and cannot identify the transaction that caused it. There is no holding period or size bonus. After confirmation the reward is permanent. The claim records the Blend planet bit as evidence. Eligibility never depends on indexer availability. G04–G06 stay inactive.
 
 ### Manual Claim XP
 
@@ -281,7 +291,7 @@ Apply these controls during development, CI and release. A passing checklist is 
 
 1. Resolve implementation questions. Approve design, web stack, wallet, operational costs and initial configuration. Confirm the preview-only free path and exact creation fee recipient per network.
 2. Implement the contract and deterministic tests. Prove the two onboarding paths, role rules, fee atomicity and one-time XP before polishing the UI.
-3. Deploy to Testnet with owner approval. Verify the authored map, four active Genesis quests and the B01 pilot. Integrate the wallet, transaction states and map. Record actual Testnet transaction references.
+3. Deploy to Testnet with owner approval. Verify the authored map, four active Genesis quests and the approved Blend catalog. Integrate the wallet, transaction states and map. Record actual Testnet transaction references.
 4. Add indexing, guild history, rankings and restricted contacts. Verify privacy after membership changes and recover from indexer interruptions.
 5. Run the acceptance suite below. Deliver reproducible setup and a clickable testnet walkthrough. Keep mainnet gated pending separate authorization and security review.
 

@@ -105,9 +105,13 @@ impl Game {
                 earned.push_back(q)
             }
         }
-        // No external calls on profile reads. B01 is verified and claimed atomically.
-        if let Some(q) = get(&e, &Key::Claim(a.clone(), quests::blend::ID)) {
-            claimed.push_back(q);
+        // Blend positions are verified during claims only, never on profile reads.
+        if quests::blend::testnet(&e) {
+            for id in quests::blend::IDS {
+                if let Some(q) = get(&e, &Key::Claim(a.clone(), id)) {
+                    claimed.push_back(q);
+                }
+            }
         }
         Some(Status {
             location: galaxy::location(&e, &a),
@@ -130,7 +134,10 @@ impl Game {
             quests.push_back(quests::read(&e, id))
         }
         if quests::blend::testnet(&e) {
-            quests.push_back(quests::blend::rule(&e));
+            let active = planets.get(quests::blend::HOME).unwrap().active;
+            for id in quests::blend::IDS {
+                quests.push_back(quests::blend::rule(&e, id, active));
+            }
         }
         Atlas {
             settings: settings(&e),

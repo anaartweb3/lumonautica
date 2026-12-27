@@ -20,7 +20,7 @@ import {
 	type Feedback,
 	type Network,
 	type Quest,
-	BLEND_SUPPLY,
+	isBlendQuest,
 	type Status,
 	local,
 	type Atlas,
@@ -255,12 +255,12 @@ function Game({
 			since: number;
 		} | null>(null),
 		[quote, setQuote] = useState<Quote | null>(null);
-	// B01 qualifies during the claim. Genesis awards keep their original earned terms.
+	// Blend qualifies during the claim. Genesis awards keep their original earned terms.
 	const quotedRule =
 		quote?.method === "claim_xp"
 			? (status?.earned.find((item) => item.rule.id === quote.args[0])?.rule ??
-				(quote.args[0] === BLEND_SUPPLY
-					? atlas.quests.find((q) => q.id === BLEND_SUPPLY && q.active)
+				(isBlendQuest(quote.args[0])
+					? atlas.quests.find((q) => q.id === quote.args[0] && q.active)
 					: undefined))
 			: undefined;
 	const nextVisit = useRef(1);
@@ -844,9 +844,8 @@ function Game({
 										0,
 									)}{" "}
 									XP in total. See all missions in the Genesis mission log.
-									{atlas.quests.some(
-										(q) => q.id === BLEND_SUPPLY && q.active,
-									) && " Claim Blend supplier on the Blend planet."}
+									{atlas.quests.some((q) => isBlendQuest(q.id) && q.active) &&
+										" Claim Blend rewards on the Blend planet."}
 								</p>
 								<p>
 									Pan with arrow keys, zoom with + or −, and press Home to

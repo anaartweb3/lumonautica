@@ -59,7 +59,9 @@ G03 accepts any five distinct arrivals beyond Genesis. G04–G06 are inactive. E
 
 ## Blend v2.1 Testnet pilot
 
-On a configured Testnet site, open Blend and use **Check XLM supply** with your connected wallet. **Open Blend Testnet** takes you to the official app. The new [B01 quest](docs/MVP.md#b01--blend-supplier) checks your position again when you claim. The older deployment allows the read-only check without awarding XP.
+On a configured Testnet site, connect your test wallet and open Blend. **Check position** reads your supplies, collateral and loans. **Open Blend Testnet** takes you to the official app. The [Blend quests](docs/MVP.md#blend-v21-quests) verify your v2.1 position again when you claim. Older contracts show previews for unsupported quests.
+
+For B04, claim B01 or B02 before fully withdrawing that asset with no debt. For the optional Testnet loan path, claim B05 for collateral, reach level 2, then claim B06 while a test loan is open. Repay all pool debt including interest and recheck to claim B07. Borrowing can lead to liquidation. Use test assets only.
 
 For an optional local interoperability test, first build the game Wasm. Fetch the two pinned public Wasm files once. The example verifies their hashes before loading them and uses an isolated position in a local Soroban host. It requires no wallet, funds or deployment.
 
@@ -68,6 +70,14 @@ mkdir -p target/blend-fixture
 stellar contract fetch --network testnet --wasm-hash a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e --out-file target/blend-fixture/pool.wasm
 stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bcfd0bb7371b7907135755dbe09ed434d755ca9 --out-file target/blend-fixture/factory.wasm
 cargo run --locked --offline --example verify_blend
+```
+
+To also verify an in-place upgrade, provide the reviewed B01 game Wasm. The example checks the digest and tests that the original claim survives and cannot be replayed.
+
+```bash
+mkdir -p target/quest-check
+stellar contract fetch --network testnet --wasm-hash de0b9e7fc021244c3c9c77ae7c76eeb9ae6c7d7dd96c2cee4d09101c0a8c81e0 --out-file target/quest-check/b01.wasm
+cargo run --locked --offline --example verify_blend -- target/quest-check/b01.wasm
 ```
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)

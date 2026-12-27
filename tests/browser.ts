@@ -1147,6 +1147,15 @@ try {
 	assert.equal(await cards.count(), 4);
 	assert.equal(await missions.getByText(/Exploration complete/).count(), 0);
 	const allPlanets = cards.filter({ hasText: "Visit all planets" });
+	const shortcut = missions.getByRole("button", {
+		name: /G07 · Visit all planets/,
+	});
+	await shortcut.getByText("6 / 8 visited · +100 XP").waitFor();
+	await shortcut.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.screenshot({ path: "test-results/genesis-shortcut.png" });
+	await shortcut.click();
+	assert.ok(await allPlanets.evaluate((el) => document.activeElement === el));
+	assert.equal(await allPlanets.count(), 1);
 	await allPlanets.getByText("6 / 8 planets visited").waitFor();
 	await allPlanets.getByText("Still to visit · Soroban, Meridian").waitFor();
 	assert.equal(
@@ -1173,6 +1182,7 @@ try {
 	await reward.getByText("150 / 200 XP").waitFor();
 	await click("Continue");
 	await missions.getByText("4 of 4 completed").waitFor();
+	assert.equal(await shortcut.count(), 0);
 	await missions.getByText(/Exploration complete/).waitFor();
 	assert.equal(await cards.count(), 3);
 	assert.equal(await cards.filter({ hasText: /Inactive/i }).count(), 3);
@@ -1196,8 +1206,8 @@ try {
 		"https://testnet.blend.capital/",
 	);
 	assert.equal(await openBlend.getAttribute("rel"), "noopener noreferrer");
-	await click("Check XLM supply");
-	await pilot.getByText(/No XLM supply found/).waitFor();
+	await click("Check position");
+	await pilot.getByText(/No eligible supply found/).waitFor();
 	await page.evaluate(() => {
 		document.body.dataset.blendPosition = "supplied";
 	});
@@ -1207,7 +1217,9 @@ try {
 	);
 	await openBlend.click();
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-	await pilot.getByText(/XLM supply detected/).waitFor();
+	await pilot.getByText("Supplied · XLM").waitFor();
+	await pilot.getByText("No USDC supplied").waitFor();
+	await pilot.getByText("1 of 3 distinct assets supplied").waitFor();
 	const claimBlend = pilot.getByRole("button", { name: "Claim XP" });
 	assert.equal(await claimBlend.count(), 0);
 	const prior = await page.evaluate(() => {
@@ -1219,7 +1231,7 @@ try {
 	assert.equal(await claimBlend.count(), 0);
 	await click("View Genesis quests");
 	await missions.getByText("4 of 5 completed").waitFor();
-	await click("View Blend quest");
+	await click("View Blend quest · B01");
 	await page.evaluate((saved) => {
 		const player: Status = JSON.parse(saved);
 		player.location.planet = 2;
@@ -1227,13 +1239,13 @@ try {
 		document.body.dataset.blendPosition = "unavailable";
 	}, prior);
 	await click("Refresh from Testnet");
-	await click("Check XLM supply");
+	await click("Check position");
 	await pilot.getByText(/Couldn’t verify/).waitFor();
 	assert.equal(await claimBlend.count(), 0);
 	await page.evaluate(() => {
 		document.body.dataset.blendPosition = "supplied";
 	});
-	await click("Check XLM supply");
+	await click("Check position");
 	await claimBlend.waitFor();
 	for (const [width, height] of [
 		[1440, 900],
@@ -1252,19 +1264,131 @@ try {
 	await reward.getByText(/B01/).waitFor();
 	await reward.getByText("+50 XP", { exact: true }).waitFor();
 	await click("Continue");
-	await pilot.getByText(/XP claimed · Supply verified/).waitFor();
+	await pilot.getByText(/XP claimed · Position verified/).waitFor();
 	assert.equal(await claimBlend.count(), 0);
+	await pilot.getByText("B02 · USDC supplier").waitFor();
+	await pilot.getByText("B03 · Diversified supplier").waitFor();
+	// Enable the new catalog, preserving the B01 claim made on the old version.
+	await page.evaluate(() => {
+		document.body.dataset.blendActive = "all";
+		document.body.dataset.blendPosition = "pair";
+	});
+	await click("Refresh from Testnet");
+	await pilot.getByText("1 of 7 completed").waitFor();
+	assert.equal(await pilot.locator(".blend-preview").count(), 0);
+	const usdc = pilot.getByRole("article", { name: "USDC supplier" });
+	const diversity = pilot.getByRole("article", {
+		name: "Diversified supplier",
+	});
+	await click("Check position");
+	await diversity.getByText("2 of 3 distinct assets supplied").waitFor();
+	assert.equal(
+		await diversity.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
+	await usdc.getByRole("button", { name: "Claim XP" }).click();
+	await page.getByText("USDC supplier · Reward · 50 XP · 5 energy").waitFor();
+	await click("Confirm in Varial");
+	await reward.getByText(/B02/).waitFor();
+	await reward.getByText("+50 XP", { exact: true }).waitFor();
+	await click("Continue");
+	await pilot.getByText("2 of 7 completed").waitFor();
+	await pilot.getByText("Hide completed").click();
+	assert.equal(await pilot.getByRole("article").count(), 5);
+	await page.evaluate(() => {
+		document.body.dataset.blendPosition = "diverse";
+	});
+	await click("Check position");
+	await diversity.getByText("3 of 3 distinct assets supplied").waitFor();
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await diversity.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await pilot.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({
+			path: `test-results/blend-diversity-${width}.png`,
+		});
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await diversity.getByRole("button", { name: "Claim XP" }).click();
+	await page
+		.getByText("Diversified supplier · Reward · 100 XP · 10 energy")
+		.waitFor();
+	await click("Confirm in Varial");
+	await reward.getByText(/B03/).waitFor();
+	await reward.getByText("+100 XP", { exact: true }).waitFor();
+	await click("Continue");
+	await pilot.getByText("3 of 7 completed").waitFor();
+	const claimMission = async (name: string, code: string, xp: number) => {
+		const card = pilot.getByRole("article", { name });
+		await card.getByRole("button", { name: "Claim XP" }).click();
+		await page.getByText(new RegExp(`${name} · Reward · ${xp} XP`)).waitFor();
+		await click("Confirm in Varial");
+		await reward.getByText(new RegExp(code)).waitFor();
+		await reward.getByText(`+${xp} XP`, { exact: true }).waitFor();
+		await click("Continue");
+		await card.waitFor({ state: "detached" });
+	};
+	await pilot.getByText("Claim B06 first.").waitFor();
+	await pilot.getByText(/B07 · Medium · Locked/i).waitFor();
+	await claimMission("Collateral ready", "B05", 50);
+	assert.equal(await claimBlend.count(), 0);
+	await page.evaluate(() => {
+		document.body.dataset.blendPosition = "loan";
+	});
+	await click("Check position");
+	const loan = pilot.getByRole("article", { name: "First loan" });
+	await loan.getByText("Borrowed · wBTC").waitFor();
+	await pilot
+		.getByText("Clear all pool debt first.", { exact: true })
+		.waitFor();
+	assert.equal(await claimBlend.count(), 1);
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await loan.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await pilot.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/blend-loan-${width}.png` });
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await claimMission("First loan", "B06", 100);
+	await pilot.getByText("Pool debt remains. Check for interest.").waitFor();
+	assert.equal(await claimBlend.count(), 0);
+	await page.evaluate(() => {
+		document.body.dataset.blendPosition = "diverse";
+	});
+	await click("Check position");
+	await pilot.getByText("All pool debt cleared.").waitFor();
+	await claimMission("Debt free", "B07", 100);
+	assert.equal(await claimBlend.count(), 0);
+	await page.evaluate(() => {
+		delete document.body.dataset.blendPosition;
+	});
+	await click("Check position");
+	await pilot.getByText("Supply closed · No pool debt").waitFor();
+	await claimMission("First withdrawal", "B04", 50);
+	await pilot.getByText("7 of 7 completed").waitFor();
+	assert.equal(await claimBlend.count(), 0);
+	await pilot.getByText("Hide completed").click();
+	await click("View Genesis quests");
+	await missions.getByText("11 of 11 completed").waitFor();
+	for (const code of ["B01", "B02", "B03", "B04", "B05", "B06", "B07"])
+		await missions.getByText(new RegExp(`${code} .*Claimed`, "i")).waitFor();
 	await page.evaluate((saved) => {
 		delete document.body.dataset.blendActive;
 		delete document.body.dataset.blendPosition;
 		sessionStorage.setItem("fixture-player", saved);
 	}, prior);
 	await click("Refresh from Testnet");
-	await pilot.getByText(/XP requires a game contract upgrade/).waitFor();
-	await click("View Genesis quests");
 	await missions.getByText("4 of 4 completed").waitFor();
 	console.log(
-		"Passed Blend v2.1 preview, return, location, RPC failure, review and one-time XP",
+		"Passed Blend v2.1 preview, return, location, RPC failure, B01–B07, filters and one-time XP",
 	);
 	// Contract order, indexed order and displayed order deliberately differ.
 	const [self, leader, moderator, member, former] = [1, 2, 3, 4, 5].map(

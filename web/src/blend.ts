@@ -43,28 +43,74 @@ async function checkDeployment() {
 	}
 }
 
-export function hasXlmSupply(positions: unknown): boolean {
-	function shares(map: unknown) {
-		if (!map || typeof map !== "object" || Array.isArray(map))
-			throw Error("Invalid position");
-		if (!Object.hasOwn(map, "0")) return 0n;
-		const value = (map as Record<string, unknown>)[0];
-		if (typeof value !== "bigint" || value < 0n) throw Error("Invalid balance");
-		return value;
+// Reserve order in the reviewed Testnet v2.1 pool. Symbols are display labels only.
+const assets = [
+	["XLM", Asset.native().contractId(pass)],
+	["wETH", "CAZAQB3D7KSLSNOSQKYD2V4JP5V2Y3B4RDJZRLBFCCIXDCTE3WHSY3UE"],
+	["wBTC", "CAP5AMC2OHNVREO66DFIN6DHJMPOBAJ2KCDDIMFBR7WWJH5RZBFM3UEI"],
+	["USDC", "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU"],
+] as const;
+export type BlendAsset = (typeof assets)[number][0];
+
+export type BlendPosition = {
+	supplied: BlendAsset[];
+	collateral: BlendAsset[];
+	borrowed: BlendAsset[];
+	debtFree: boolean;
+};
+
+export function blendPosition(
+	reserves: unknown,
+	positions: unknown,
+): BlendPosition {
+	function balances(map: unknown): Record<number, bigint> {
+		if (
+			!map ||
+			typeof map !== "object" ||
+			Array.isArray(map) ||
+			!Object.entries(map).every(
+				([key, amount]) =>
+					/^(0|[1-9]\d*)$/.test(key) &&
+					typeof amount === "bigint" &&
+					amount >= 0n,
+			)
+		)
+			throw Error("Invalid balance map");
+		return map as Record<number, bigint>;
+	}
+	function shares(map: Record<number, bigint>, index: number) {
+		if (!Object.hasOwn(map, index)) return 0n;
+		return map[index];
 	}
 	if (
+		!Array.isArray(reserves) ||
+		!assets.every(([, address], i) => reserves[i] === address) ||
 		!positions ||
 		typeof positions !== "object" ||
 		!("collateral" in positions) ||
-		!("supply" in positions)
+		!("supply" in positions) ||
+		!("liabilities" in positions)
 	)
 		throw Error("Invalid positions");
-	const supplied = shares(positions.supply);
-	const collateral = shares(positions.collateral);
-	return supplied > 0n || collateral > 0n;
+	const supply = balances(positions.supply);
+	const collateral = balances(positions.collateral);
+	const liabilities = balances(positions.liabilities);
+	const result: BlendPosition = {
+		supplied: [],
+		collateral: [],
+		borrowed: [],
+		debtFree: Object.keys(liabilities).length === 0,
+	};
+	for (const [index, [symbol]] of assets.entries()) {
+		const pledged = shares(collateral, index) > 0n;
+		if (shares(supply, index) > 0n || pledged) result.supplied.push(symbol);
+		if (pledged) result.collateral.push(symbol);
+		if (shares(liabilities, index) > 0n) result.borrowed.push(symbol);
+	}
+	return result;
 }
 
-// An advisory read works before B01 is deployed. Only claim_xp can award XP.
+// One advisory read covers all quests. Only claim_xp can award XP.
 export async function checkBlend(wallet: string) {
 	if (!StrKey.isValidEd25519PublicKey(wallet))
 		throw Error("Expected a Stellar account");
@@ -74,11 +120,6 @@ export async function checkBlend(wallet: string) {
 		simulateRead(pool, "get_positions", [addr(wallet)]),
 		checkDeployment(),
 	]);
-	if (
-		registered !== true ||
-		!Array.isArray(reserves) ||
-		reserves[0] !== Asset.native().contractId(pass)
-	)
-		throw Error("Unexpected Blend pool");
-	return hasXlmSupply(positions);
+	if (registered !== true) throw Error("Unexpected Blend pool");
+	return blendPosition(reserves, positions);
 }

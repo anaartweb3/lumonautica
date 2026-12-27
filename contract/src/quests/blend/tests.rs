@@ -66,7 +66,8 @@ fn reads_only_the_claimant_and_native_reserve_in_the_v21_pool() {
     let a = Address::generate(&e);
     let other = Address::generate(&e);
     let xlm = Address::from_str(&e, XLM);
-    let check = |account| e.as_contract(&id, || supplied(&e, &pool, &factory, account));
+    let check =
+        |account| e.as_contract(&id, || qualifies(&e, &pool, &factory, account, XLM_SUPPLY));
     let set =
         |balance: &Positions| e.as_contract(&pool, || e.storage().persistent().set(&a, balance));
     e.as_contract(&pool, || {
@@ -94,7 +95,7 @@ fn reads_only_the_claimant_and_native_reserve_in_the_v21_pool() {
         e.storage().instance().set(&0u32, &vec![&e, xlm.clone()]);
         e.storage().persistent().set(&a, &p);
     });
-    assert!(!e.as_contract(&id, || supplied(&e, &legacy, &factory, &a)));
+    assert!(!e.as_contract(&id, || qualifies(&e, &legacy, &factory, &a, XLM_SUPPLY)));
     e.as_contract(&pool, || {
         e.storage()
             .instance()
@@ -104,39 +105,182 @@ fn reads_only_the_claimant_and_native_reserve_in_the_v21_pool() {
 }
 
 #[test]
+fn counts_distinct_pinned_reserves_and_rechecks_after_withdrawal() {
+    let e = test_env();
+    let id = game(&e);
+    let pool = e.register_at(&Address::from_str(&e, POOL), MockPool, ());
+    let factory = e.register_at(&Address::from_str(&e, FACTORY), MockFactory, ());
+    let a = Address::generate(&e);
+    let reserves = [XLM, WETH, WBTC, USDC].map(|s| Address::from_str(&e, s));
+    let mut list = Vec::from_array(&e, reserves);
+    let mut p = Positions {
+        supply: Map::from_array(&e, [(0, i128::MAX), (3, 1), (4, 1)]),
+        collateral: Map::from_array(&e, [(0, i128::MAX)]),
+        liabilities: Map::from_array(&e, [(1, i128::MAX)]),
+    };
+    let set = |p: &Positions, list: &Vec<Address>| {
+        e.as_contract(&pool, || {
+            e.storage().instance().set(&0u32, list);
+            e.storage().persistent().set(&a, p);
+        })
+    };
+    let check = |quest| e.as_contract(&id, || qualifies(&e, &pool, &factory, &a, quest));
+    set(&p, &list);
+    assert!(check(USDC_SUPPLY));
+    assert!(!check(DIVERSITY));
+    p.collateral.set(2, 1);
+    set(&p, &list);
+    assert!(check(DIVERSITY));
+    p.supply.remove(3);
+    set(&p, &list);
+    assert!(!check(USDC_SUPPLY));
+    assert!(!check(DIVERSITY));
+    p.supply.set(1, 1);
+    set(&p, &list);
+    assert!(check(DIVERSITY));
+    p.collateral.set(3, 1);
+    p.supply.remove(0);
+    p.collateral.remove(0);
+    set(&p, &list);
+    assert!(check(USDC_SUPPLY));
+    assert!(check(DIVERSITY));
+    list.set(3, Address::generate(&e));
+    set(&p, &list);
+    assert!(!check(USDC_SUPPLY));
+    assert!(!check(DIVERSITY));
+}
+
+#[test]
+fn closing_positions_requires_the_same_wallet_prior_claim_and_reviewed_reserves() {
+    let e = test_env();
+    let id = game(&e);
+    let pool = e.register_at(&Address::from_str(&e, POOL), MockPool, ());
+    let factory = e.register_at(&Address::from_str(&e, FACTORY), MockFactory, ());
+    let a = Address::generate(&e);
+    let other = Address::generate(&e);
+    let list = Vec::from_array(&e, RESERVES.map(|s| Address::from_str(&e, s)));
+    let check = |who, quest| e.as_contract(&id, || qualifies(&e, &pool, &factory, who, quest));
+    let set = |p: &Positions, reserves: &Vec<Address>| {
+        e.as_contract(&pool, || {
+            e.storage().instance().set(&0u32, reserves);
+            e.storage().persistent().set(&a, p);
+        })
+    };
+    let mut p = Positions {
+        supply: Map::new(&e),
+        collateral: Map::new(&e),
+        liabilities: Map::new(&e),
+    };
+    set(&p, &list);
+    assert!(!check(&a, WITHDRAWAL));
+    assert!(!check(&a, DEBT_FREE));
+    e.as_contract(&id, || {
+        for q in [USDC_SUPPLY, BORROW] {
+            let award = Award {
+                rule: rule(&e, q, true),
+                evidence: 1 << HOME,
+                at: e.ledger().timestamp(),
+            };
+            crate::state::put(&e, &Key::Claim(a.clone(), q), &award);
+        }
+    });
+    assert!(!check(&a, WITHDRAWAL));
+    assert!(!check(&a, DEBT_FREE));
+    e.ledger().set_timestamp(e.ledger().timestamp() + 1);
+    assert!(check(&a, WITHDRAWAL));
+    assert!(check(&a, DEBT_FREE));
+    assert!(!check(&other, WITHDRAWAL));
+    assert!(!check(&other, DEBT_FREE));
+    let mut changed = list.clone();
+    changed.set(3, Address::generate(&e));
+    set(&p, &changed);
+    assert!(!check(&a, WITHDRAWAL));
+    assert!(!check(&a, DEBT_FREE));
+    p.supply.set(3, 1);
+    set(&p, &list);
+    assert!(!check(&a, WITHDRAWAL));
+    assert!(!check(&a, COLLATERAL));
+    p.supply.remove(3);
+    p.collateral.set(3, i128::MAX);
+    p.liabilities.set(3, i128::MAX);
+    set(&p, &changed);
+    assert!(!check(&a, COLLATERAL));
+    assert!(!check(&a, BORROW));
+    set(&p, &list);
+    assert!(check(&a, COLLATERAL));
+    assert!(check(&a, BORROW));
+    p.liabilities.remove(3);
+    set(&p, &list);
+    assert!(!check(&a, WITHDRAWAL));
+    p.collateral.remove(3);
+    p.liabilities.set(99, 1);
+    set(&p, &list);
+    assert!(!check(&a, BORROW));
+    assert!(!check(&a, DEBT_FREE));
+    assert!(!check(&a, WITHDRAWAL));
+}
+
+#[test]
 fn testnet_only_and_fails_closed_before_awarding() {
     let e = Env::default();
     let c = GameClient::new(&e, &game(&e));
     assert_eq!(c.atlas().quests.len(), 7);
     e.mock_all_auths();
     let a = Address::generate(&e);
-    assert_eq!(c.try_claim_xp(&a, &ID), Err(Ok(Error::Network.into())));
+    for id in IDS {
+        assert_eq!(c.try_claim_xp(&a, &id), Err(Ok(Error::Network.into())));
+    }
 
     let e = test_env();
     let c = GameClient::new(&e, &game(&e));
-    let q = c.atlas().quests.last().unwrap();
-    assert_eq!(
-        (q.id, q.home, q.xp, q.energy, q.active),
-        (ID, HOME, 50, 5, true)
-    );
-    assert!(c.try_configure_quest(&ID, &1, &true, &500, &0).is_err());
+    let quests = c.atlas().quests;
+    assert_eq!(quests.len(), 14);
+    for (id, level, xp, energy) in [
+        (8, 1, 50, 5),
+        (9, 1, 50, 5),
+        (10, 2, 100, 10),
+        (11, 1, 50, 5),
+        (12, 1, 50, 5),
+        (13, 2, 100, 10),
+        (14, 2, 100, 10),
+    ] {
+        let q = quests.get(id - 1).unwrap();
+        assert_eq!(
+            (q.id, q.home, q.min_level, q.xp, q.energy, q.active),
+            (id, HOME, level, xp, energy, true)
+        );
+        assert!(c.try_configure_quest(&id, &1, &true, &500, &0).is_err());
+    }
     let a = Address::generate(&e);
-    assert!(c.try_claim_xp(&a, &ID).is_err());
+    assert!(c.try_claim_xp(&a, &XLM_SUPPLY).is_err());
     c.register(&a, &String::from_str(&e, "Scout"));
-    assert_eq!(c.try_claim_xp(&a, &ID), Err(Ok(Error::Unavailable.into())));
+    for id in IDS {
+        assert_eq!(c.try_claim_xp(&a, &id), Err(Ok(Error::Unavailable.into())));
+    }
     c.travel(&a, &vec![&e, 0, 1, HOME]);
-    assert!(c.mock_auths(&[]).try_claim_xp(&a, &ID).is_err());
-    assert_eq!(c.try_claim_xp(&a, &ID), Err(Ok(Error::Unavailable.into())));
+    assert!(c.mock_auths(&[]).try_claim_xp(&a, &USDC_SUPPLY).is_err());
+    assert_eq!(
+        c.try_claim_xp(&a, &XLM_SUPPLY),
+        Err(Ok(Error::Unavailable.into()))
+    );
+    assert_eq!(c.try_claim_xp(&a, &DIVERSITY), Err(Ok(Error::Level.into())));
+    assert_eq!(c.try_claim_xp(&a, &BORROW), Err(Ok(Error::Level.into())));
+    assert_eq!(c.try_claim_xp(&a, &DEBT_FREE), Err(Ok(Error::Level.into())));
     e.register_at(&Address::from_str(&e, POOL), MockPool, ());
     e.register_at(&Address::from_str(&e, FACTORY), MockFactory, ());
     // Native doubles at the correct addresses still fail the production code pins.
-    assert_eq!(c.try_claim_xp(&a, &ID), Err(Ok(Error::Unavailable.into())));
+    assert_eq!(
+        c.try_claim_xp(&a, &USDC_SUPPLY),
+        Err(Ok(Error::Unavailable.into()))
+    );
     let mut world = c.atlas().planets.get(HOME).unwrap();
     world.active = false;
     world.version += 1;
     c.configure_planet(&world);
-    assert!(!c.atlas().quests.last().unwrap().active);
-    assert_eq!(c.try_claim_xp(&a, &ID), Err(Ok(Error::Unavailable.into())));
+    for id in IDS {
+        assert!(!c.atlas().quests.get(id - 1).unwrap().active);
+        assert_eq!(c.try_claim_xp(&a, &id), Err(Ok(Error::Unavailable.into())));
+    }
     let st = c.status(&a).unwrap();
     assert_eq!(
         (st.player.energy, st.player.xp, st.claimed.len()),

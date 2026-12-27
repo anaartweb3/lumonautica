@@ -2167,6 +2167,40 @@ dialog[open]::backdrop {
 .sheet .itinerary .simulate:hover {
 	background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+.sheet .exploration-track {
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	gap: 12px;
+	padding: 13px 15px;
+	background: linear-gradient(110deg, #29678342, #14294555);
+	border-color: #3e7392;
+	color: #a5edff;
+	text-align: left;
+}
+.sheet .exploration-track span span {
+	display: block;
+	margin-top: 3px;
+	color: #c4cce1;
+	font-size: 13px;
+}
+#all-planets-quest {
+	scroll-margin-block: 72px;
+}
+.blend-quest {
+	display: grid;
+	grid-template-columns: 100%;
+	gap: 14px;
+}
+.sheet .blend-mission small {
+	color: var(--accent);
+}
+.blend-preview > div {
+	padding-top: 10px;
+	border-top: 1px solid var(--line);
+}
+.blend-preview p {
+	margin-top: 4px;
+}
 .blend-quest a {
 	border: 1px solid;
 	border-radius: 12px;
@@ -2179,6 +2213,12 @@ dialog[open]::backdrop {
 }
 .blend-error {
 	color: #ffaab6;
+}
+.blend-mission .blend-caution {
+	color: #ffda9d;
+	font-size: 13px;
+	border-left: 2px solid #ecb467;
+	padding-left: 10px;
 }
 .simulate:hover svg {
 	translate: 3px;

@@ -10,11 +10,11 @@ import {
 	numberOfVisits,
 	claimState,
 	BLEND_PLANET,
-	BLEND_SUPPLY,
+	isBlendQuest,
 	questCode,
 } from "./game.ts";
 import { BlendQuest } from "./BlendQuest.tsx";
-import { QuestClaim } from "./QuestClaim.tsx";
+import { QuestClaim, useQuestFilter } from "./QuestClaim.tsx";
 import { Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
@@ -110,9 +110,11 @@ export function PlanetSheet({
 	const route = shortest(atlas.paths, status?.location.planet ?? 0, p.id);
 	const sky = useSky();
 	const blend = !readOnly && network && p.id === BLEND_PLANET && p.active;
-	const quest = atlas.quests.find(
-		(q) => q.id === BLEND_SUPPLY && q.home === BLEND_PLANET,
+	const quests = atlas.quests.filter(
+		(q) => isBlendQuest(q.id) && q.home === BLEND_PLANET && q.active,
 	);
+	const exploration =
+		p.id === 0 && !readOnly && atlas.quests.find((q) => q.id === 7 && q.active);
 	const hops = route.length - 1,
 		energy = status?.player.energy ?? 100;
 	return (
@@ -126,8 +128,8 @@ export function PlanetSheet({
 				{readOnly
 					? "Mainnet · Map preview only"
 					: blend
-						? quest?.active
-							? "Lending · Blend quest"
+						? quests.length
+							? "Lending · Blend missions"
 							: "Lending · Testnet preview"
 						: p.id
 							? p.id === 6
@@ -137,7 +139,34 @@ export function PlanetSheet({
 									: "Preview · travel available · no DApp quests yet"
 							: "Home port · Genesis quests"}
 			</small>
-			<p>{p.description}</p>
+			{exploration && status && !status.claimed.some((c) => c.rule.id === 7) ? (
+				<button
+					type="button"
+					className="exploration-track"
+					onClick={() => {
+						const card = document.getElementById("all-planets-quest");
+						card?.focus({ preventScroll: true });
+						card?.scrollIntoView({
+							block: "center",
+							behavior: moving ? "smooth" : "instant",
+						});
+					}}
+				>
+					<Icon name="flag" />
+					<span>
+						<strong>G07 · {exploration.name}</strong>
+						<span>
+							{status.earned.some((c) => c.rule.id === 7)
+								? "Ready to claim"
+								: `${numberOfVisits(status) + 1} / ${atlas.planets.length} visited`}{" "}
+							· +{exploration.xp} XP
+						</span>
+					</span>
+					<Icon name="chevron" />
+				</button>
+			) : (
+				<p>{p.description}</p>
+			)}
 			{!readOnly && <VisitorCount key={p.id} p={p} network={network} />}
 			{!p.active && <p>Inactive · Travel remains available.</p>}
 			{!blend && p.url && p.url === origins[p.id] && (
@@ -184,7 +213,7 @@ export function PlanetSheet({
 			{blend && (
 				<BlendQuest
 					key={wallet}
-					{...{ wallet, status, quest, playable, syncingClaim, act }}
+					{...{ wallet, status, quests, playable, syncingClaim, act }}
 				/>
 			)}
 			{p.id === 0 ? (
@@ -199,8 +228,6 @@ export function PlanetSheet({
 		</>
 	);
 }
-
-const filterKey = "lumonautica:hideCompleted";
 
 function PlanetProgress({
 	planets,
@@ -248,21 +275,7 @@ function MissionLog({
 	| "syncingClaim"
 	| "select"
 >) {
-	const [hideCompleted, setHideCompleted] = useState(() => {
-		try {
-			return localStorage.getItem(filterKey) === "true";
-		} catch {
-			return false;
-		}
-	});
-	function changeFilter(hide: boolean) {
-		setHideCompleted(hide);
-		try {
-			localStorage.setItem(filterKey, String(hide));
-		} catch {
-			// The switch still works when browser storage is unavailable.
-		}
-	}
+	const { hideCompleted, filter } = useQuestFilter();
 	const active = atlas.quests.filter((q) => q.active);
 	const completed = active.filter((q) =>
 		status?.claimed.some((c) => c.rule.id === q.id),
@@ -278,16 +291,7 @@ function MissionLog({
 							: `${active.length} active quests`}
 					</div>
 				</div>
-				<label className="quest-filter">
-					Hide completed
-					<input
-						type="checkbox"
-						role="switch"
-						aria-checked={hideCompleted}
-						checked={hideCompleted}
-						onChange={(e) => changeFilter(e.currentTarget.checked)}
-					/>
-				</label>
+				{filter}
 			</div>
 			{active.length > 0 && completed === active.length && (
 				<p>Exploration complete. You’ve claimed all active quests.</p>
@@ -303,7 +307,12 @@ function MissionLog({
 						a.rule.difficulty - b.rule.difficulty,
 				)
 				.map(({ stage, rule: q, claimed, earned }) => (
-					<article key={q.id} className="box">
+					<article
+						key={q.id}
+						className="box"
+						id={q.id === 7 ? "all-planets-quest" : undefined}
+						tabIndex={q.id === 7 ? -1 : undefined}
+					>
 						<small>
 							{questCode(q.id)} · {["", "Easy", "Medium", "Hard"][q.difficulty]}{" "}
 							· {readOnly && q.active ? "Preview" : stage}
@@ -326,9 +335,9 @@ function MissionLog({
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>
-						{q.id === BLEND_SUPPLY && q.active && !claimed && !readOnly && (
+						{isBlendQuest(q.id) && q.active && !claimed && !readOnly && (
 							<button type="button" onClick={() => select(BLEND_PLANET)}>
-								View Blend quest <Icon name="arrow" />
+								View Blend quest · {questCode(q.id)} <Icon name="arrow" />
 							</button>
 						)}
 						{claimed && (

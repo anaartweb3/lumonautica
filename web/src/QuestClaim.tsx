@@ -1,4 +1,38 @@
+import { useState } from "react";
 import type { Act, Quest, Status } from "./game.ts";
+
+const filterKey = "lumonautica:hideCompleted";
+
+export function useQuestFilter() {
+	const [hideCompleted, setHideCompleted] = useState(() => {
+		try {
+			return localStorage.getItem(filterKey) === "true";
+		} catch {
+			return false;
+		}
+	});
+	function changeFilter(hide: boolean) {
+		setHideCompleted(hide);
+		try {
+			localStorage.setItem(filterKey, String(hide));
+		} catch {
+			// The switch still works when browser storage is unavailable.
+		}
+	}
+	const filter = (
+		<label className="quest-filter">
+			Hide completed
+			<input
+				type="checkbox"
+				role="switch"
+				aria-checked={hideCompleted}
+				checked={hideCompleted}
+				onChange={(e) => changeFilter(e.currentTarget.checked)}
+			/>
+		</label>
+	);
+	return { hideCompleted, filter };
+}
 
 export function QuestClaim({
 	quest,

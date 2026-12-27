@@ -10,7 +10,8 @@ import {
 } from "@stellar/stellar-sdk";
 import { encode, checkAuth, reconcile } from "../web/src/wallet.ts";
 import { server } from "../web/src/chain.ts";
-import { hasXlmSupply } from "../web/src/blend.ts";
+import { blendPosition } from "../web/src/blend.ts";
+import { blendProgress } from "../web/src/blendMissions.ts";
 import {
 	shortest,
 	threshold,
@@ -24,19 +25,60 @@ import {
 import { deployment } from "../api/config.ts";
 import { application } from "../api/app.ts";
 
-test("Blend counts native supplied or collateral shares, never debt or other reserves", () => {
+test("Blend counts each pinned reserve once, excluding debt, unknown and mismatched assets", () => {
+	const reserves = [
+		Asset.native().contractId(Networks.TESTNET),
+		"CAZAQB3D7KSLSNOSQKYD2V4JP5V2Y3B4RDJZRLBFCCIXDCTE3WHSY3UE",
+		"CAP5AMC2OHNVREO66DFIN6DHJMPOBAJ2KCDDIMFBR7WWJH5RZBFM3UEI",
+		"CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+	];
 	const empty = { supply: {}, collateral: {}, liabilities: { 0: 7n } };
-	assert.equal(hasXlmSupply(empty), false);
-	assert.equal(hasXlmSupply({ ...empty, supply: { 1: 100n } }), false);
-	assert.equal(hasXlmSupply({ ...empty, collateral: { 0: 1n } }), true);
-	assert.equal(hasXlmSupply({ ...empty, supply: { 0: 2n ** 126n } }), true);
+	assert.deepEqual(blendPosition(reserves, empty), {
+		supplied: [],
+		collateral: [],
+		borrowed: ["XLM"],
+		debtFree: false,
+	});
+	assert.deepEqual(
+		blendPosition(reserves, { ...empty, supply: { 4: 100n } }).supplied,
+		[],
+	);
+	const position = {
+		...empty,
+		collateral: { 0: 1n, 3: 1n },
+		supply: { 3: 2n ** 126n, 1: 1n, 2: 0n },
+	};
+	const result = blendPosition(reserves, position);
+	assert.deepEqual(result.supplied, ["XLM", "wETH", "USDC"]);
+	assert.deepEqual(result.collateral, ["XLM", "USDC"]);
+	assert.ok(blendProgress(12, result, null).ready);
+	assert.ok(blendProgress(13, result, null).ready);
+	assert.throws(() => blendPosition(reserves.with(3, reserves[2]), position));
+	assert.deepEqual(
+		blendPosition(reserves, { ...empty, supply: { 2: 1n } }).supplied,
+		["wBTC"],
+	);
+	const extraDebt = blendPosition(reserves, {
+		...empty,
+		liabilities: { 5: 1n },
+	});
+	assert.equal(extraDebt.debtFree, false);
+	assert.equal(blendProgress(13, extraDebt, null).ready, false);
+	const cleared = blendPosition(reserves, { ...empty, liabilities: {} });
+	assert.equal(cleared.debtFree, true);
+	for (const id of [11, 12, 13, 14])
+		assert.equal(blendProgress(id, cleared, null).ready, false);
+	assert.throws(() => blendPosition(reserves.toReversed(), position));
 	for (const bad of [
 		null,
 		{},
 		{ ...empty, supply: { 0: "1" } },
 		{ ...empty, collateral: { 0: -1n } },
+		{ ...empty, liabilities: null },
+		{ ...empty, liabilities: { 2: -1n } },
+		{ ...empty, liabilities: [] },
 	])
-		assert.throws(() => hasXlmSupply(bad));
+		assert.throws(() => blendPosition(reserves, bad));
 });
 
 test("Lumonaut names follow the contract's ASCII, length and reservation rules", () => {
