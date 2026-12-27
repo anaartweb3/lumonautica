@@ -129,13 +129,22 @@ fn main() {
         &e,
         0xd0e74cfd73b68a0d5bb8c8e3ea3894c3ef96f2f33d7b57ed74923630a64bb40e
     );
+    let release4 = bytesn!(
+        &e,
+        0xf2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f
+    );
     let previous = std::env::args().nth(1).map(|path| {
         let bytes = std::fs::read(path).unwrap();
         let digest = e.crypto().sha256(&Bytes::from_slice(&e, &bytes)).to_array();
-        assert!(digest == b01.to_array() || digest == release2.to_array());
-        (bytes, digest == release2.to_array())
+        assert!([b01.to_array(), release2.to_array(), release4.to_array()].contains(&digest));
+        (bytes, digest)
     });
-    let from_release2 = previous.as_ref().is_some_and(|(_, legacy)| *legacy);
+    let from_release2 = previous
+        .as_ref()
+        .is_some_and(|(_, hash)| *hash == release2.to_array());
+    let from_release4 = previous
+        .as_ref()
+        .is_some_and(|(_, hash)| *hash == release4.to_array());
     let id = e.register(
         previous
             .as_ref()
@@ -152,6 +161,7 @@ fn main() {
         c.travel(who, &vec![&e, 0, 1, 2]);
     }
     assert!(c.try_claim_xp(&other, &8).is_err());
+    assert!(c.try_claim_xp(&player, &4).is_err()); // Position without a Blend claim
     assert!(c.mock_auths(&[]).try_claim_xp(&player, &8).is_err());
     let mut planet = c.atlas().planets.get(2).unwrap();
     planet.active = false;
@@ -194,7 +204,7 @@ fn main() {
             e.storage().persistent().set(&key, &p);
         })
     };
-    if previous.is_some() {
+    if previous.is_some() && !from_release4 {
         if from_release2 {
             assert_eq!(c.atlas().quests.get(10).unwrap().version, 1);
             assert_eq!(c.atlas().quests.get(11).unwrap().version, 1);
@@ -233,6 +243,14 @@ fn main() {
         println!("Preserved the B01 claim after a local schema 2 upgrade");
     }
     assert_eq!(c.atlas().quests.len(), 13);
+    assert_eq!(
+        c.status(&player)
+            .unwrap()
+            .earned
+            .iter()
+            .any(|a| a.rule.id == 4),
+        !from_release4
+    );
     assert_eq!(c.atlas().quests.get(10).unwrap().version, 2);
     assert_eq!(c.atlas().quests.get(11).unwrap().version, 2);
     if !from_release2 {
@@ -294,6 +312,35 @@ fn main() {
     for i in 0..st.claimed.len() {
         assert_eq!(st.claimed.get(i).unwrap().rule.id, i + 8);
     }
+    if from_release4 {
+        assert!(!c.atlas().quests.get(3).unwrap().active);
+        assert!(c.try_claim_xp(&player, &4).is_err());
+        let hash = e.deployer().upload_contract_wasm(wasm.as_slice());
+        c.upgrade(&1, &hash);
+        assert_eq!(c.settings().schema, 2);
+        println!("Upgraded the release 4 Wasm locally with all six Blend quests already claimed");
+    }
+    // Historical claims survive a closed position, travel away and deactivation.
+    c.travel(&player, &vec![&e, 2, 1]);
+    planet.active = false;
+    planet.version += 1;
+    c.configure_planet(&planet);
+    let before = c.status(&player).unwrap();
+    assert_eq!(before.player.xp, st.player.xp);
+    assert_eq!(before.claimed.len(), st.claimed.len());
+    let bonus = before.earned.iter().find(|a| a.rule.id == 4).unwrap();
+    assert_eq!(
+        (bonus.rule.xp, bonus.rule.energy, bonus.evidence),
+        (50, 0, 4)
+    );
+    assert_eq!(bonus.at, st.claimed.first().unwrap().at);
+    claim(4);
+    let after = c.status(&player).unwrap();
+    assert_eq!(after.player.xp, before.player.xp + 50);
+    assert_eq!(after.player.energy, before.player.energy);
+    assert_eq!(after.claimed.len(), before.claimed.len() + 1);
+    assert!(!after.earned.iter().any(|a| a.rule.id == 4));
+    println!("Passed one-time G04 bonus from verified Blend history");
     println!(
         "Passed B01–B06 with pinned Blend v2.1 Wasm, B07 retirement, auth and duplicate claim checks"
     );

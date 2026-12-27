@@ -162,7 +162,14 @@ export async function read(_: Network, method: string, key?: string | number) {
 				paths: [74, 5, 10, 181, 8, 8, 129, 72],
 				planets: local.planets.slice(0, 8),
 			}),
-			quests: [...local.quests, ...blendRules()],
+			quests: [
+				...local.quests.map((q) =>
+					q.id === 4 && document.body.dataset.externalBonus
+						? JSON.parse(document.body.dataset.externalBonus)
+						: q,
+				),
+				...blendRules(),
+			],
 			settings: {
 				fee: document.body.dataset.guildFee ?? "500000000",
 				recipient: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2)),

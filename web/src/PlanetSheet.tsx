@@ -309,6 +309,11 @@ function MissionLog({
 	const completed = active.filter((q) =>
 		status?.claimed.some((c) => c.rule.id === q.id),
 	).length;
+	const inactiveBonus = status?.claimed.some(
+		({ rule }) => rule.home === BLEND_PLANET && isBlendQuest(rule.id),
+	)
+		? "Your Blend claim is recorded. This contract hasn’t enabled the Genesis bonus yet. No need to repeat the quest."
+		: "The Genesis bonus for claiming a Blend quest is unavailable on this map.";
 	return (
 		<>
 			<div className="mission-heading">
@@ -348,7 +353,11 @@ function MissionLog({
 						</small>
 						<h3>{q.name}</h3>
 						<p>
-							{q.description}{" "}
+							{q.id === 4 && !q.active
+								? inactiveBonus
+								: q.id === 4 && earned
+									? "Blend quest verified. Claim your Genesis bonus from any planet."
+									: q.description}{" "}
 							{q.id === 1
 								? "Joining requires level 2. Founding is available at level 1."
 								: q.id === 3 && status

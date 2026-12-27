@@ -55,7 +55,7 @@ Playwright needs a matching Chromium build in the environment running the tests.
 
 To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and claims G07 without another flight. It then adds Curve and verifies that landing there cannot award G07 a second time.
 
-G03 accepts any five distinct arrivals beyond Genesis. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+G03 accepts any five distinct arrivals beyond Genesis. G04 v2 requires a verified Blend claim on a supported Testnet game. G05 and G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
 
 ## Curve
 
@@ -70,6 +70,8 @@ TEST_RELEASE3=1 bash tools/ledger-test.sh
 ```
 
 ## Blend v2.1 Testnet pilot
+
+On an upgraded game, claim XP for any one B01–B06 quest. Open **Genesis → Mission log** from any planet to claim G04 for another 50 XP at zero energy cost. Earlier Blend claims on this game count automatically. No return flight or new Blend transaction is needed. Release 4 still shows G04 as inactive.
 
 On a configured Testnet site, connect your test wallet and open Blend. Opening Blend or selecting **Refresh from Testnet** reloads your supplies, collateral and loans. Use **Check position** or B06’s **Recheck loan** if you just borrowed in another tab. **Open Blend Testnet** takes you to the official app. The [Blend quests](docs/MVP.md#blend-v21-quests) verify your v2.1 position again when you claim. Older contracts show previews for unsupported quests.
 
@@ -86,7 +88,7 @@ stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bc
 cargo run --locked --offline --example verify_blend
 ```
 
-To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims.
+To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward.
 
 ```bash
 mkdir -p target/quest-check
@@ -94,6 +96,8 @@ stellar contract fetch --network testnet --wasm-hash d0e74cfd73b68a0d5bb8c8e3ea3
 cargo run --locked --offline --example verify_blend -- target/quest-check/blend-release2.wasm
 stellar contract fetch --network testnet --wasm-hash de0b9e7fc021244c3c9c77ae7c76eeb9ae6c7d7dd96c2cee4d09101c0a8c81e0 --out-file target/quest-check/b01.wasm
 cargo run --locked --offline --example verify_blend -- target/quest-check/b01.wasm
+stellar contract fetch --network testnet --wasm-hash f2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f --out-file target/quest-check/release4.wasm
+cargo run --locked --offline --example verify_blend -- target/quest-check/release4.wasm
 ```
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)

@@ -3,6 +3,7 @@ use soroban_sdk::{Address, Env, String, assert_with_error, contracttype};
 
 pub mod blend;
 
+const EXTERNAL: u32 = 4;
 pub const ALL_PLANETS: u32 = 7;
 
 #[contracttype]
@@ -145,14 +146,27 @@ pub fn add_all_planets(e: &Env) {
     put(e, &key, &rule);
 }
 pub fn read(e: &Env, id: u32) -> Quest {
-    need(e, &Key::Quest(id))
+    let mut q: Quest = need(e, &Key::Quest(id));
+    // Testnet G04 v2 supersedes the dormant definition on existing deployments
+    // as well as fresh games. Its terms are fixed for historical claims.
+    if id == EXTERNAL && blend::testnet(e) {
+        q.version = 2;
+        q.active = true;
+        q.xp = 50;
+        q.energy = 0;
+        q.description = String::from_str(
+            e,
+            "Claim XP for any Blend quest, then claim this bonus here. Past claims count.",
+        );
+    }
+    q
 }
 pub fn configure(e: &Env, id: u32, expected: u32, active: bool, xp: u32, energy: u32) {
     let old = read(e, id);
     assert_with_error!(e, old.version == expected, Error::Version);
     assert_with_error!(
         e,
-        id != ALL_PLANETS && xp > 0 && energy <= 100 && (!active || id <= 3),
+        !matches!(id, EXTERNAL | ALL_PLANETS) && xp > 0 && energy <= 100 && (!active || id <= 3),
         Error::Config
     );
     // Keep the five-stop route possible without guild membership or a refill.
@@ -208,6 +222,20 @@ fn legacy_exploration(e: &Env, a: &Address) -> Option<Award> {
 
 // The caller checks the permanent claim record before looking for a reward.
 pub fn pending(e: &Env, a: &Address, id: u32) -> Option<Award> {
+    if id == EXTERNAL && blend::testnet(e) {
+        // A permanent claim is the proof. A visit, a live pool position or a
+        // pending reward alone cannot unlock G04. No new Blend call is needed.
+        let at = blend::IDS
+            .into_iter()
+            .filter_map(|quest| get::<Award>(e, &Key::Claim(a.clone(), quest)))
+            .map(|award| award.at)
+            .min()?;
+        return Some(Award {
+            rule: read(e, EXTERNAL),
+            evidence: 1 << blend::HOME,
+            at,
+        });
+    }
     get(e, &Key::Earned(a.clone(), id)).or_else(|| {
         if id == ALL_PLANETS {
             legacy_exploration(e, a)
@@ -281,7 +309,7 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     if e.storage().persistent().has(&key) {
         remove(e, &key);
     } else {
-        // Legacy exploration and live position checks qualify during the claim.
+        // Derived entitlements and live position checks qualify during the claim.
         event(e, "earned", (a, &award));
     }
     put(e, &claim, &award);

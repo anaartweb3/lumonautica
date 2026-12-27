@@ -50,6 +50,72 @@ fn test_env() -> Env {
 }
 
 #[test]
+fn genesis_external_bonus_uses_only_the_claimants_verified_blend_history() {
+    let e = test_env();
+    let id = game(&e);
+    let c = GameClient::new(&e, &id);
+    let q = c.atlas().quests.get(3).unwrap();
+    assert_eq!(
+        (
+            q.id,
+            q.version,
+            q.active,
+            q.home,
+            q.min_level,
+            q.xp,
+            q.energy
+        ),
+        (4, 2, true, 0, 1, 50, 0)
+    );
+    assert!(c.try_configure_quest(&4, &2, &false, &1, &0).is_err());
+    assert!(c.try_configure_quest(&4, &2, &true, &999, &0).is_err());
+    let visitor = Address::generate(&e);
+    c.register(&visitor, &String::from_str(&e, "Visitor"));
+    c.travel(&visitor, &vec![&e, 0, 1, HOME]);
+    c.claim_xp(&visitor, &2);
+    assert_eq!(
+        c.try_claim_xp(&visitor, &4),
+        Err(Ok(Error::Unavailable.into()))
+    );
+
+    // Model a previously verified claim for each possible first Blend quest.
+    // Neither the pool nor a live position is present in this fixture.
+    for (quest, name) in IDS
+        .into_iter()
+        .zip(["One", "Two", "Three", "Four", "Five", "Six"])
+    {
+        let a = Address::generate(&e);
+        c.register(&a, &String::from_str(&e, name));
+        let award = Award {
+            rule: rule(&e, quest, true),
+            evidence: 1 << HOME,
+            at: 100,
+        };
+        e.as_contract(&id, || {
+            crate::state::put(&e, &Key::Claim(a.clone(), quest), &award);
+        });
+        let status = c.status(&a).unwrap();
+        assert_eq!(status.earned.len(), 1);
+        let bonus = status.earned.first().unwrap();
+        assert_eq!(
+            (bonus.rule.id, bonus.at, bonus.evidence),
+            (4, 100, 1 << HOME)
+        );
+        assert!(c.mock_auths(&[]).try_claim_xp(&a, &4).is_err());
+        c.claim_xp(&a, &4);
+        assert_eq!(c.try_claim_xp(&a, &4), Err(Ok(Error::Claimed.into())));
+        let status = c.status(&a).unwrap();
+        assert_eq!((status.player.xp, status.player.energy), (50, 100));
+        assert!(status.earned.is_empty());
+        assert_eq!(status.claimed.len(), 2);
+    }
+    assert_eq!(
+        c.try_claim_xp(&visitor, &4),
+        Err(Ok(Error::Unavailable.into()))
+    );
+}
+
+#[test]
 fn reads_only_the_claimant_and_native_reserve_in_the_v21_pool() {
     let e = test_env();
     let id = game(&e);
@@ -239,6 +305,7 @@ fn testnet_only_and_fails_closed_before_awarding() {
     let e = Env::default();
     let c = GameClient::new(&e, &game(&e));
     assert_eq!(c.atlas().quests.len(), 7);
+    assert!(!c.atlas().quests.get(3).unwrap().active);
     e.mock_all_auths();
     let a = Address::generate(&e);
     for id in IDS {

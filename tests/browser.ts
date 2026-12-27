@@ -1328,6 +1328,11 @@ try {
 	assert.doesNotMatch(await pilot.innerText(), /B07|Debt free/i);
 	await click("View Genesis quests");
 	await missions.getByText("5 of 10 completed").waitFor();
+	const bonus = missions
+		.getByRole("article")
+		.filter({ hasText: "Complete your first external DApp quest" });
+	await bonus.getByText(/Your Blend claim is recorded/).waitFor();
+	assert.equal(await bonus.getByRole("button").count(), 0);
 	assert.doesNotMatch(await missions.innerText(), /B07|Debt free/i);
 	await click("View Blend quest · B02");
 	await page.evaluate(() => {
@@ -1523,7 +1528,55 @@ try {
 		.getByRole("button", { name: /^Genesis/ })
 		.first()
 		.click();
+	// A new catalog alone cannot unlock G04. Only a contract entitlement can.
+	await page.evaluate(
+		(rule) => {
+			document.body.dataset.externalBonus = JSON.stringify(rule);
+		},
+		{
+			...local.quests[3],
+			active: true,
+			version: 2,
+			description:
+				"Claim XP for any Blend quest, then claim this bonus here. Past claims count.",
+		},
+	);
+	await click("Refresh from Testnet");
+	await missions.getByText("10 of 11 completed").waitFor();
+	assert.equal(await bonus.getByRole("button").count(), 0);
+	await page.evaluate(() => {
+		const status: Status = JSON.parse(
+			sessionStorage.getItem("fixture-player") ?? "null",
+		);
+		const first = status.claimed.find((a) => a.rule.id === 8);
+		if (!first) throw Error("Missing B01 fixture");
+		status.earned.push({
+			rule: JSON.parse(document.body.dataset.externalBonus ?? "null"),
+			at: first.at,
+			evidence: 4,
+		});
+		sessionStorage.setItem("fixture-player", JSON.stringify(status));
+	});
+	await click("Refresh from Testnet");
+	await bonus.getByText(/Blend quest verified/).waitFor();
+	await bonus.getByRole("button", { name: "Claim XP" }).click();
+	await page
+		.getByText(
+			"Complete your first external DApp quest · Reward · 50 XP · 0 energy",
+		)
+		.waitFor();
+	await click("Confirm in Varial");
+	await reward.getByText(/G04/).waitFor();
+	await reward.getByText("+50 XP", { exact: true }).waitFor();
+	await click("Continue");
+	await missions.getByText("11 of 11 completed").waitFor();
+	await bonus.getByText(/G04 · Easy · Claimed/i).waitFor();
+	assert.equal(await bonus.getByRole("button").count(), 0);
+	console.log(
+		"Passed G04 inactive, awaiting entitlement, verified and claimed states",
+	);
 	await page.evaluate((saved) => {
+		delete document.body.dataset.externalBonus;
 		delete document.body.dataset.blendActive;
 		delete document.body.dataset.blendPosition;
 		sessionStorage.setItem("fixture-player", saved);
