@@ -2167,6 +2167,19 @@ dialog[open]::backdrop {
 .sheet .itinerary .simulate:hover {
 	background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
+.blend-quest a {
+	border: 1px solid;
+	border-radius: 12px;
+}
+.blend-status:empty {
+	display: none;
+}
+.blend-success {
+	color: var(--accent);
+}
+.blend-error {
+	color: #ffaab6;
+}
 .simulate:hover svg {
 	translate: 3px;
 	transition: translate 0.2s;

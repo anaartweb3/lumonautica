@@ -20,6 +20,7 @@ import {
 	type Feedback,
 	type Network,
 	type Quest,
+	BLEND_SUPPLY,
 	type Status,
 	local,
 	type Atlas,
@@ -254,6 +255,14 @@ function Game({
 			since: number;
 		} | null>(null),
 		[quote, setQuote] = useState<Quote | null>(null);
+	// B01 qualifies during the claim. Genesis awards keep their original earned terms.
+	const quotedRule =
+		quote?.method === "claim_xp"
+			? (status?.earned.find((item) => item.rule.id === quote.args[0])?.rule ??
+				(quote.args[0] === BLEND_SUPPLY
+					? atlas.quests.find((q) => q.id === BLEND_SUPPLY && q.active)
+					: undefined))
+			: undefined;
 	const nextVisit = useRef(1);
 	const [visits, setVisits] = useState<ProfileVisit[]>([]),
 		[viaList, setList] = useState(false),
@@ -403,8 +412,11 @@ function Game({
 				setSyncIssue("");
 				// A pending submission can settle after the initial confirmation window.
 				if (reconciled && player && status) {
-					const claimed = player.claimed.find((c) =>
-						status.earned.some((e) => e.rule.id === c.rule.id),
+					const claimed = player.claimed.find(
+						(c) =>
+							!status.claimed.some(
+								(previous) => previous.rule.id === c.rule.id,
+							),
 					);
 					if (claimed) {
 						say("");
@@ -545,9 +557,6 @@ function Game({
 	function confirm() {
 		if (!quote || !network) return;
 		const q = quote;
-		const award =
-			q.method === "claim_xp" &&
-			status?.earned.find((item) => item.rule.id === q.args[0]);
 		setQuote(null);
 		void perform(async (token, report) => {
 			const sdk = await import("./wallet.ts");
@@ -560,10 +569,9 @@ function Game({
 			);
 			if (session.current !== token) return;
 			setStage(null);
-			if (award && status) {
-				// The contract consumes the saved entitlement, even if the quest was edited.
+			if (quotedRule && status) {
 				say("");
-				setReward({ rule: award.rule, before: status });
+				setReward({ rule: quotedRule, before: status });
 			} else if (q.method === "register") {
 				// The ledger has confirmed the signed name. Profile reads may lag.
 				setRegisteredName(String(q.args[0]));
@@ -835,7 +843,10 @@ function Game({
 										(total, q) => total + (q.active ? q.xp : 0),
 										0,
 									)}{" "}
-									XP in total. Claim your rewards in the Genesis mission log.
+									XP in total. See all missions in the Genesis mission log.
+									{atlas.quests.some(
+										(q) => q.id === BLEND_SUPPLY && q.active,
+									) && " Claim Blend supplier on the Blend planet."}
 								</p>
 								<p>
 									Pan with arrow keys, zoom with + or −, and press Home to
@@ -947,7 +958,11 @@ function Game({
 											{!world.active
 												? "Inactive"
 												: world.id
-													? "Preview"
+													? atlas.quests.some(
+															(q) => q.home === world.id && q.active,
+														)
+														? "Quest available"
+														: "Preview"
 													: "Genesis quests"}{" "}
 											· {shortest(atlas.paths, current, world.id).length - 1}{" "}
 											hops
@@ -1055,19 +1070,10 @@ function Game({
 								{quote.labels[i]} · {reviewValue(quote, i, atlas)}
 							</p>
 						))}
-						{quote.method === "claim_xp" && (
+						{quotedRule && (
 							<p>
-								Reward ·{" "}
-								{
-									status?.earned.find((item) => item.rule.id === quote.args[0])
-										?.rule.xp
-								}{" "}
-								XP ·{" "}
-								{
-									status?.earned.find((item) => item.rule.id === quote.args[0])
-										?.rule.energy
-								}{" "}
-								energy
+								{quotedRule.name} · Reward · {quotedRule.xp} XP ·{" "}
+								{quotedRule.energy} energy
 							</p>
 						)}
 						{quote.method === "travel" && Array.isArray(quote.args[0]) && (

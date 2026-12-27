@@ -1,6 +1,8 @@
 use crate::{galaxy, players, state::*};
 use soroban_sdk::{Address, Env, String, assert_with_error, contracttype};
 
+pub mod blend;
+
 pub const ALL_PLANETS: u32 = 7;
 
 #[contracttype]
@@ -12,6 +14,7 @@ pub enum Objective {
     Worlds,
     Medium,
     AllPlanets,
+    BlendSupply,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -256,8 +259,11 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     let key = Key::Earned(a.clone(), id);
     let claim = Key::Claim(a.clone(), id);
     assert_with_error!(e, !e.storage().persistent().has(&claim), Error::Claimed);
-    let award =
-        pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable));
+    let award = if id == blend::ID {
+        blend::award(e, a)
+    } else {
+        pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable))
+    };
     let mut c = counts(e, a);
     c.homes |= 1 << award.rule.home;
     if award.rule.difficulty == 2 {
@@ -267,7 +273,7 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     if e.storage().persistent().has(&key) {
         remove(e, &key);
     } else {
-        // A pre-upgrade completion is materialized by this authenticated claim.
+        // Legacy exploration and live position checks qualify during the claim.
         event(e, "earned", (a, &award));
     }
     put(e, &claim, &award);

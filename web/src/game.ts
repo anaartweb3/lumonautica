@@ -20,6 +20,10 @@ export type Quest = {
 	active: boolean;
 };
 export type Award = { rule: Quest; at: number; evidence: number };
+export const BLEND_PLANET = 2;
+export const BLEND_SUPPLY = 8;
+export const questCode = (id: number) =>
+	id === BLEND_SUPPLY ? "B01" : `G${String(id).padStart(2, "0")}`;
 export type Player = {
 	name: string;
 	xp: string;

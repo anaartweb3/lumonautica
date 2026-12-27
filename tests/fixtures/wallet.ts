@@ -18,6 +18,24 @@ export * from "../../web/src/wallet.ts";
 
 // Keep the simulated player across reloads in this test tab only.
 const playerKey = "fixture-player";
+const blend = {
+	id: 8,
+	home: 2,
+	active: true,
+	min_level: 1,
+	xp: 50,
+	energy: 5,
+	difficulty: 1,
+	version: 1,
+	name: "Blend supplier",
+	description:
+		"Hold a positive test XLM supply in Blend’s Testnet v2.1 pool and claim on Blend.",
+};
+export async function checkBlend() {
+	const state = document.body.dataset.blendPosition;
+	if (state === "unavailable") throw Error("RPC unavailable");
+	return state === "supplied";
+}
 
 // Pause at real UI boundaries so the browser tests don't rely on wall-clock delays.
 function nextStage() {
@@ -45,6 +63,9 @@ export async function read(_: Network, method: string, key?: string | number) {
 	if (method === "atlas")
 		return {
 			...local,
+			quests: document.body.dataset.blendActive
+				? [...local.quests, blend]
+				: local.quests,
 			settings: {
 				fee: document.body.dataset.guildFee ?? "500000000",
 				recipient: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2)),
@@ -138,8 +159,15 @@ export async function submit(
 		const saved = sessionStorage.getItem(playerKey);
 		if (!saved) throw Error("Missing test player");
 		const status: Status = JSON.parse(saved);
-		const award = status.earned.find((c) => c.rule.id === quote.args[0]);
+		const award =
+			quote.args[0] === blend.id &&
+			document.body.dataset.blendActive &&
+			status.location.planet === blend.home &&
+			(await checkBlend())
+				? { rule: blend, at: status.time, evidence: 1 << blend.home }
+				: status.earned.find((c) => c.rule.id === quote.args[0]);
 		if (!award) throw Error("Missing test reward");
+		status.player.energy -= award.rule.energy;
 		if (document.body.dataset.confirmClaim === "delayed")
 			document.body.dataset.oldProfile = saved;
 		status.earned = status.earned.filter((c) => c !== award);

@@ -9,7 +9,12 @@ import {
 	origins,
 	numberOfVisits,
 	claimState,
+	BLEND_PLANET,
+	BLEND_SUPPLY,
+	questCode,
 } from "./game.ts";
+import { BlendQuest } from "./BlendQuest.tsx";
+import { QuestClaim } from "./QuestClaim.tsx";
 import { Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
@@ -104,6 +109,10 @@ export function PlanetSheet({
 }: Props) {
 	const route = shortest(atlas.paths, status?.location.planet ?? 0, p.id);
 	const sky = useSky();
+	const blend = !readOnly && network && p.id === BLEND_PLANET && p.active;
+	const quest = atlas.quests.find(
+		(q) => q.id === BLEND_SUPPLY && q.home === BLEND_PLANET,
+	);
 	const hops = route.length - 1,
 		energy = status?.player.energy ?? 100;
 	return (
@@ -116,18 +125,22 @@ export function PlanetSheet({
 			<small style={theme(p.art)}>
 				{readOnly
 					? "Mainnet · Map preview only"
-					: p.id
-						? p.id === 6
-							? "Technical · Preview"
-							: p.id === 7
-								? "Diplomatic · Preview"
-								: "Preview · travel available · no DApp quests yet"
-						: "Home port · Genesis quests"}
+					: blend
+						? quest?.active
+							? "Lending · Blend quest"
+							: "Lending · Testnet preview"
+						: p.id
+							? p.id === 6
+								? "Technical · Preview"
+								: p.id === 7
+									? "Diplomatic · Preview"
+									: "Preview · travel available · no DApp quests yet"
+							: "Home port · Genesis quests"}
 			</small>
 			<p>{p.description}</p>
 			{!readOnly && <VisitorCount key={p.id} p={p} network={network} />}
 			{!p.active && <p>Inactive · Travel remains available.</p>}
-			{p.url && p.url === origins[p.id] && (
+			{!blend && p.url && p.url === origins[p.id] && (
 				<a href={p.url} target="_blank" rel="noopener noreferrer">
 					Visit {new URL(p.url).hostname}
 					<Icon name="external" size={15} />
@@ -168,9 +181,15 @@ export function PlanetSheet({
 			)}
 			{!network && pending}
 			{!status && (!wallet || network) && start}
+			{blend && (
+				<BlendQuest
+					key={wallet}
+					{...{ wallet, status, quest, playable, syncingClaim, act }}
+				/>
+			)}
 			{p.id === 0 ? (
 				<MissionLog
-					{...{ atlas, status, readOnly, act, playable, syncingClaim }}
+					{...{ atlas, status, readOnly, act, playable, syncingClaim, select }}
 				/>
 			) : (
 				<button type="button" onClick={() => select(0)}>
@@ -213,6 +232,7 @@ function PlanetProgress({
 
 function MissionLog({
 	atlas,
+	select,
 	status,
 	readOnly,
 	act,
@@ -220,7 +240,13 @@ function MissionLog({
 	syncingClaim,
 }: Pick<
 	Props,
-	"atlas" | "status" | "readOnly" | "act" | "playable" | "syncingClaim"
+	| "atlas"
+	| "status"
+	| "readOnly"
+	| "act"
+	| "playable"
+	| "syncingClaim"
+	| "select"
 >) {
 	const [hideCompleted, setHideCompleted] = useState(() => {
 		try {
@@ -279,8 +305,8 @@ function MissionLog({
 				.map(({ stage, rule: q, claimed, earned }) => (
 					<article key={q.id} className="box">
 						<small>
-							G0{q.id} · {["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
-							{readOnly && q.active ? "Preview" : stage}
+							{questCode(q.id)} · {["", "Easy", "Medium", "Hard"][q.difficulty]}{" "}
+							· {readOnly && q.active ? "Preview" : stage}
 						</small>
 						<h3>{q.name}</h3>
 						<p>
@@ -300,6 +326,11 @@ function MissionLog({
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>
+						{q.id === BLEND_SUPPLY && q.active && !claimed && !readOnly && (
+							<button type="button" onClick={() => select(BLEND_PLANET)}>
+								View Blend quest <Icon name="arrow" />
+							</button>
+						)}
 						{claimed && (
 							<p>
 								Earned{" "}
@@ -312,31 +343,12 @@ function MissionLog({
 											.join(", ")}
 							</p>
 						)}
-						{earned &&
-							status &&
-							(syncingClaim === q.id ? (
-								<p role="status">
-									XP claimed. Refresh from Testnet to update your profile.
-								</p>
-							) : q.energy > status.player.energy ? (
-								<p>
-									Ready around{" "}
-									{new Date(
-										(Number(status.player.clock) +
-											360 * (q.energy - status.player.energy)) *
-											1000,
-									).toLocaleTimeString()}
-								</p>
-							) : (
-								<button
-									className="primary"
-									type="button"
-									disabled={!playable}
-									onClick={() => act("claim_xp", q.id)}
-								>
-									Claim XP
-								</button>
-							))}
+						{earned && status && (
+							<QuestClaim
+								quest={q}
+								{...{ status, playable, act, syncingClaim }}
+							/>
+						)}
 					</article>
 				))}
 		</>

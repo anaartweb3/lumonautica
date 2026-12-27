@@ -303,7 +303,9 @@ export function Galaxy({
 									? ", current location"
 									: ", starting planet"
 								: "") +
-							(p.id ? ", preview" : ", quests")
+							(!p.id || atlas.quests.some((q) => q.home === p.id && q.active)
+								? ", quests"
+								: ", preview")
 						}
 						style={{ ...theme(p.art), left: x, top: y, width: d, height: d }}
 						onClick={(e) => {
@@ -336,7 +338,9 @@ export function Galaxy({
 										{(path.length - 1) * 5} energy
 									</>
 								) : p.id ? (
-									p.id === 6 ? (
+									atlas.quests.some((q) => q.home === p.id && q.active) ? (
+										"Quest available"
+									) : p.id === 6 ? (
 										"Technical"
 									) : p.id === 7 ? (
 										"Diplomatic"

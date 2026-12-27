@@ -223,6 +223,11 @@ if (legacy) {
 }
 assert.equal((await read("settings")).release, 2);
 assert.equal((await read("settings")).schema, 2);
+// The standalone network is deliberately outside the Testnet pilot.
+await assert.rejects(
+	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(8))),
+	/Contract, #20/,
+);
 const ready = await read("status", addr(explorer.publicKey()));
 assert.equal(ready.player.xp, "150");
 assert.equal(ready.earned.length, 1);

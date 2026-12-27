@@ -88,14 +88,23 @@ export async function read<T>(
 	method: "atlas" | "status" | "player" | "guild",
 	key?: string | number,
 ): Promise<T> {
+	const args =
+		key === undefined ? [] : [typeof key === "string" ? addr(key) : u32(key)];
+	const value = await simulateRead(n.contract, method, args);
+	return JSON.parse(asJson(value) ?? "null");
+}
+
+export async function simulateRead(
+	contract: string,
+	method: string,
+	args: xdr.ScVal[],
+): Promise<unknown> {
 	const source = new Account(
 		StrKey.encodeEd25519PublicKey(new Uint8Array(32)),
 		"0",
 	);
-	const args =
-		key === undefined ? [] : [typeof key === "string" ? addr(key) : u32(key)];
 	const sim = await server.simulateTransaction(
-		builder(source, n.contract, method, args),
+		builder(source, contract, method, args),
 	);
 	if (
 		!rpc.Api.isSimulationSuccess(sim) ||
@@ -103,5 +112,5 @@ export async function read<T>(
 		rpc.Api.isSimulationRestore(sim)
 	)
 		notice("State unavailable. Check the deployment and storage.");
-	return JSON.parse(asJson(scValToNative(sim.result.retval)) ?? "null");
+	return scValToNative(sim.result.retval);
 }

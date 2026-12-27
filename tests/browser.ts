@@ -396,6 +396,10 @@ try {
 	await page.getByRole("dialog", { name: "Genesis" }).waitFor();
 	assert.equal(await page.locator(".planet-visitors").count(), 0);
 	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: /^Blend/ }).click();
+	await page.getByRole("dialog", { name: "Blend" }).waitFor();
+	assert.equal(await page.locator(".blend-quest").count(), 0);
+	await page.keyboard.press("Escape");
 	assert.deepEqual(requests, []);
 	await click("Switch network, Mainnet");
 	await click("Testnet");
@@ -1181,6 +1185,86 @@ try {
 	assert.deepEqual(failures, []);
 	console.log(
 		"Passed XP claims, delayed profile, level-up, guild impact and persistent completed quest filter",
+	);
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: /^Blend/ }).click();
+	const pilot = page.locator(".blend-quest");
+	await pilot.getByText(/XP requires a game contract upgrade/).waitFor();
+	const openBlend = pilot.getByRole("link", { name: "Open Blend Testnet" });
+	assert.equal(
+		await openBlend.getAttribute("href"),
+		"https://testnet.blend.capital/",
+	);
+	assert.equal(await openBlend.getAttribute("rel"), "noopener noreferrer");
+	await click("Check XLM supply");
+	await pilot.getByText(/No XLM supply found/).waitFor();
+	await page.evaluate(() => {
+		document.body.dataset.blendPosition = "supplied";
+	});
+	// Exercise return detection without visiting an external site.
+	await openBlend.evaluate((a) =>
+		a.addEventListener("click", (e) => e.preventDefault(), { once: true }),
+	);
+	await openBlend.click();
+	await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+	await pilot.getByText(/XLM supply detected/).waitFor();
+	const claimBlend = pilot.getByRole("button", { name: "Claim XP" });
+	assert.equal(await claimBlend.count(), 0);
+	const prior = await page.evaluate(() => {
+		document.body.dataset.blendActive = "yes";
+		return sessionStorage.getItem("fixture-player") ?? "";
+	});
+	await click("Refresh from Testnet");
+	await pilot.getByText(/Travel to Blend first/).waitFor();
+	assert.equal(await claimBlend.count(), 0);
+	await click("View Genesis quests");
+	await missions.getByText("4 of 5 completed").waitFor();
+	await click("View Blend quest");
+	await page.evaluate((saved) => {
+		const player: Status = JSON.parse(saved);
+		player.location.planet = 2;
+		sessionStorage.setItem("fixture-player", JSON.stringify(player));
+		document.body.dataset.blendPosition = "unavailable";
+	}, prior);
+	await click("Refresh from Testnet");
+	await click("Check XLM supply");
+	await pilot.getByText(/Couldn’t verify/).waitFor();
+	assert.equal(await claimBlend.count(), 0);
+	await page.evaluate(() => {
+		document.body.dataset.blendPosition = "supplied";
+	});
+	await click("Check XLM supply");
+	await claimBlend.waitFor();
+	for (const [width, height] of [
+		[1440, 900],
+		[390, 844],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		await pilot.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await pilot.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/blend-quest-${width}.png` });
+	}
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await claimBlend.click();
+	await page.getByText("Blend supplier · Reward · 50 XP · 5 energy").waitFor();
+	await click("Confirm in Varial");
+	await reward.getByText(/B01/).waitFor();
+	await reward.getByText("+50 XP", { exact: true }).waitFor();
+	await click("Continue");
+	await pilot.getByText(/XP claimed · Supply verified/).waitFor();
+	assert.equal(await claimBlend.count(), 0);
+	await page.evaluate((saved) => {
+		delete document.body.dataset.blendActive;
+		delete document.body.dataset.blendPosition;
+		sessionStorage.setItem("fixture-player", saved);
+	}, prior);
+	await click("Refresh from Testnet");
+	await pilot.getByText(/XP requires a game contract upgrade/).waitFor();
+	await click("View Genesis quests");
+	await missions.getByText("4 of 4 completed").waitFor();
+	console.log(
+		"Passed Blend v2.1 preview, return, location, RPC failure, review and one-time XP",
 	);
 	// Contract order, indexed order and displayed order deliberately differ.
 	const [self, leader, moderator, member, former] = [1, 2, 3, 4, 5].map(

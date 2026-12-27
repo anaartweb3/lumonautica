@@ -105,6 +105,10 @@ impl Game {
                 earned.push_back(q)
             }
         }
+        // No external calls on profile reads. B01 is verified and claimed atomically.
+        if let Some(q) = get(&e, &Key::Claim(a.clone(), quests::blend::ID)) {
+            claimed.push_back(q);
+        }
         Some(Status {
             location: galaxy::location(&e, &a),
             level: players::level(player.xp),
@@ -124,6 +128,9 @@ impl Game {
         let mut quests = Vec::new(&e);
         for id in 1..=quests::ALL_PLANETS {
             quests.push_back(quests::read(&e, id))
+        }
+        if quests::blend::testnet(&e) {
+            quests.push_back(quests::blend::rule(&e));
         }
         Atlas {
             settings: settings(&e),

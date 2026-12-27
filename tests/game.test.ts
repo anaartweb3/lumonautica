@@ -10,6 +10,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { encode, checkAuth, reconcile } from "../web/src/wallet.ts";
 import { server } from "../web/src/chain.ts";
+import { hasXlmSupply } from "../web/src/blend.ts";
 import {
 	shortest,
 	threshold,
@@ -22,6 +23,21 @@ import {
 } from "../web/src/game.ts";
 import { deployment } from "../api/config.ts";
 import { application } from "../api/app.ts";
+
+test("Blend counts native supplied or collateral shares, never debt or other reserves", () => {
+	const empty = { supply: {}, collateral: {}, liabilities: { 0: 7n } };
+	assert.equal(hasXlmSupply(empty), false);
+	assert.equal(hasXlmSupply({ ...empty, supply: { 1: 100n } }), false);
+	assert.equal(hasXlmSupply({ ...empty, collateral: { 0: 1n } }), true);
+	assert.equal(hasXlmSupply({ ...empty, supply: { 0: 2n ** 126n } }), true);
+	for (const bad of [
+		null,
+		{},
+		{ ...empty, supply: { 0: "1" } },
+		{ ...empty, collateral: { 0: -1n } },
+	])
+		assert.throws(() => hasXlmSupply(bad));
+});
 
 test("Lumonaut names follow the contract's ASCII, length and reservation rules", () => {
 	for (const name of [

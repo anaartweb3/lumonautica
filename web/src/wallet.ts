@@ -14,11 +14,13 @@ import { addr, builder, hex, pass, server, u32, verify } from "./chain.ts";
 import {
 	type Action,
 	actions,
+	BLEND_SUPPLY,
 	type Arg,
 	type Network,
 	notice,
 } from "./game.ts";
 export { read } from "./chain.ts";
+export { checkBlend } from "./blend.ts";
 export const fields: Record<Action, string[]> = {
 	register: ["Name"],
 	travel: ["Route"],
@@ -324,7 +326,18 @@ export async function prepare(
 	const raw = builder(await verify(n, a), n.contract, method, values);
 	report("simulating");
 	const sim = await server.simulateTransaction(raw);
-	if (rpc.Api.isSimulationError(sim)) throw Error(sim.error);
+	if (rpc.Api.isSimulationError(sim)) {
+		if (
+			method === "claim_xp" &&
+			args[0] === BLEND_SUPPLY &&
+			sim.error.includes("Contract, #9)")
+		)
+			notice(
+				"Check that you’re on Blend and still supplying XLM in Testnet v2.1, then check your position again.",
+				"Blend supply couldn’t be verified",
+			);
+		throw Error(sim.error);
+	}
 	if (!sim.result || rpc.Api.isSimulationRestore(sim))
 		notice("Storage restore required. Contact the administrator.");
 	checkAuth(sim.result.auth, n.contract, method, values);

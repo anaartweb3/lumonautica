@@ -10,6 +10,7 @@ import {
 	type Problem,
 	type Quest,
 	type Status,
+	questCode,
 	threshold,
 } from "./game.ts";
 
@@ -173,7 +174,7 @@ export function ClaimReward({
 				<img alt="" src="/mark.svg" width={72} height={72} />
 				<strong>+{rule.xp} XP</strong>
 			</div>
-			<small>G{String(rule.id).padStart(2, "0")} · Stellar Testnet</small>
+			<small>{questCode(rule.id)} · Stellar Testnet</small>
 			<h3>{rule.name}</h3>
 			<div role="status" aria-atomic="true">
 				{status ? (

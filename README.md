@@ -55,6 +55,19 @@ Playwright needs a matching Chromium build in the environment running the tests.
 
 To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and claims G07 without another flight.
 
-All five DApps, technical Soroban and diplomatic Meridian are previews. G03 accepts any five distinct arrivals beyond Genesis. Only the game verifies exploration. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+G03 accepts any five distinct arrivals beyond Genesis. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+
+## Blend v2.1 Testnet pilot
+
+On a configured Testnet site, open Blend and use **Check XLM supply** with your connected wallet. **Open Blend Testnet** takes you to the official app. The new [B01 quest](docs/MVP.md#b01--blend-supplier) checks your position again when you claim. The older deployment allows the read-only check without awarding XP.
+
+For an optional local interoperability test, first build the game Wasm. Fetch the two pinned public Wasm files once. The example verifies their hashes before loading them and uses an isolated position in a local Soroban host. It requires no wallet, funds or deployment.
+
+```bash
+mkdir -p target/blend-fixture
+stellar contract fetch --network testnet --wasm-hash a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e --out-file target/blend-fixture/pool.wasm
+stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bcfd0bb7371b7907135755dbe09ed434d755ca9 --out-file target/blend-fixture/factory.wasm
+cargo run --locked --offline --example verify_blend
+```
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)
