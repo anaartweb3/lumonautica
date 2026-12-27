@@ -22,6 +22,8 @@ import {
 	questCode,
 	RETIRED_B07,
 	shortest,
+	previewMap,
+	explorationProgress,
 	threshold,
 	local,
 	lumonautNameError,
@@ -307,11 +309,15 @@ test("pending submissions require ledger reconciliation before another attempt",
 
 test("authored map, stable shortest paths and preview-only free route", () => {
 	const { paths, planets, quests } = local;
-	assert.equal(planets.length, 8);
+	assert.equal(planets.length, 9);
 	assert.deepEqual(
 		planets.slice(6).map((p) => p.name),
-		["Soroban", "Meridian"],
+		["Soroban", "Meridian", "Curve"],
 	);
+	assert.equal(planets[8].url, "https://defillama.com/protocol/curve-stellar");
+	assert.equal(planets[8].art, 8);
+	assert.deepEqual(shortest(paths, 0, 8), [0, 1, 2, 8]);
+	assert.deepEqual(shortest(paths, 4, 8), [4, 8]);
 	assert.deepEqual(shortest(paths, 0, 6), [0, 6]);
 	assert.deepEqual(shortest(paths, 0, 7), [0, 3, 7]);
 	assert.deepEqual(shortest(paths, 6, 7), [6, 7]);
@@ -338,6 +344,50 @@ test("authored map, stable shortest paths and preview-only free route", () => {
 	assert.equal(quests[1].xp + quests[2].xp, Number(threshold(2)));
 	assert.equal(2450n - threshold(7), 350n);
 	assert.equal(xlm("500000000"), "50.0");
+});
+test("Curve previews leave the deployed map, routes and quest scope intact", () => {
+	const old = {
+		...local,
+		paths: [74, 5, 10, 181, 8, 8, 129, 72],
+		planets: local.planets.slice(0, 8),
+	};
+	const chart = previewMap(old);
+	assert.equal(chart.planets[8].name, "Curve");
+	assert.equal(old.planets.length, 8);
+	assert.deepEqual(explorationProgress(old, chart, 1 | (1 << 2)), {
+		count: 2,
+		total: 9,
+		remaining: [
+			"Soroswap",
+			"Aquarius",
+			"XOXNO",
+			"Reflx",
+			"Soroban",
+			"Meridian",
+			"Curve",
+		],
+		previews: ["Curve"],
+	});
+	assert.equal(explorationProgress(old, chart, 511).count, 8);
+	assert.deepEqual(explorationProgress(local, local, 255), {
+		count: 8,
+		total: 9,
+		remaining: ["Curve"],
+		previews: [],
+	});
+	assert.deepEqual(explorationProgress(local, local, 511), {
+		count: 9,
+		total: 9,
+		remaining: [],
+		previews: [],
+	});
+	assert.deepEqual(shortest(old.paths, 0, 8), []);
+	for (const { id: a } of old.planets)
+		for (const { id: b } of old.planets)
+			assert.deepEqual(shortest(chart.paths, a, b), shortest(old.paths, a, b));
+	assert.equal(previewMap(local), local);
+	const custom = { ...old, paths: [72, 4, 10, 181, 8, 8, 129, 72] };
+	assert.equal(previewMap(custom), custom);
 });
 test("exact auth scope for a native creation transfer", () => {
 	const game = Asset.native().contractId(Networks.FUTURENET),

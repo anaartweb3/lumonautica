@@ -1691,7 +1691,7 @@ label {
 	position: absolute;
 	width: 216%;
 	height: 132%;
-	background-size: 400% 200%;
+	background-size: 300% 300%;
 	background-repeat: no-repeat;
 }
 .globe canvas {
@@ -1749,6 +1749,20 @@ label {
 		#ff5b83 66%,
 		#ffaf73
 	);
+}
+[data-art="8"] .planet-fallback {
+	--terrain:
+		repeating-linear-gradient(62deg, #04175250 0 1px, transparent 1px 8%),
+		radial-gradient(
+			ellipse at 2% 2%,
+			#1728a8 16%,
+			#00dde1 31%,
+			#96f934 40%,
+			#ff4323 49%,
+			#ffce12 55%,
+			#03dfc9 67%,
+			#103497 78%
+		);
 }
 [data-art="6"] .planet-fallback {
 	--terrain:

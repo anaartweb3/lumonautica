@@ -14,7 +14,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 
 - Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
 - Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
-- Launch with the eight-node graph and G01–G03 and G07 enabled. The Testnet catalog adds B01–B06 on Blend where supported by the deployed contract. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Launch with the nine-node graph and G01–G03 and G07 enabled. The Testnet catalog adds B01–B06 on Blend where supported by the deployed contract. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
 - Keep CI and the general release gate strict. A manual Testnet deployment may use the [reviewed native RustSec exception](SECURITY.md#testnet-only-exception) for the exact locked build. This does not authorize deployment.
 - Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
@@ -30,7 +30,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 
 ### Galaxy
 
-The eight worlds have distinct palettes. Genesis has blue oceans, Soroswap violet lava, Blend green rings, Aquarius pink storm bands, XOXNO multicolored ice and Reflx copper rings. Soroban is a technical world with blue circuitry. Meridian is a diplomatic world with golden cities. Use local surface maps on rotating globes, orbiting moons, star parallax and directional highlights. Allow pausing ambient motion. Provide static views for reduced motion and manual rotation in the planet detail view.
+The nine worlds have distinct palettes. Genesis has blue oceans, Soroswap violet lava, Blend green rings, Aquarius pink storm bands, XOXNO multicolored ice and Reflx copper rings. Soroban is a technical world with blue circuitry. Meridian is a diplomatic world with golden cities. Curve has a rainbow current and a curved grid over cobalt seas. Use local surface maps on rotating globes, orbiting moons, star parallax and directional highlights. Allow pausing ambient motion. Provide static views for reduced motion and manual rotation in the planet detail view.
 
 Hover or focus a world to see the route. Select **Preview flight** to follow the ship through every hop. Keep the route visibly marked as a preview. This is a local visualization with no signing, spending, visit credit or changes to the confirmed location. Show confirmed travel only after ledger confirmation.
 
@@ -162,7 +162,11 @@ Aquarius — Reflx
 Genesis  — Soroban
 Soroban  — Meridian
 Meridian — Aquarius
+Blend    — Curve
+Curve    — XOXNO
 ```
+
+Curve (ID 8) represents [Curve Finance’s Stellar StableSwap deployment](https://news.curve.finance/curve-is-live-on-stellar/). Its panel links to the [Curve Stellar overview on DefiLlama](https://defillama.com/protocol/curve-stellar). There are no swap or liquidity quests. On the original eight-planet deployment Curve offers a flight preview only. Until the contract adds Curve, omit its visitor count and signed travel. The G07 shortcut, progress bar and remaining destinations track all nine visible planets and label Curve as preview-only. The contract still awards XP for the original map during that transition.
 
 All Lumonauts may visit every planet, including inactive or preview locations. No Lumonaut or guild level gates on travel. Deactivation suspends new qualifying quest activity only. Keep the planet, connections, visit history and existing valid claims. No hard deletion or ID reuse.
 
@@ -174,7 +178,7 @@ Require admin graph updates to preserve connectivity to Genesis, including inact
 
 ## 7. Quest system and playable launch content
 
-**Launch decision.** Every planet stays visitable without external transactions. Blend is the first Testnet integration. The remaining DApps are previews. The game contract verifies the MVP actions. Clearly label previews. Do not imply endorsement. Only publish validated official URLs. Describe map visits as game activity in all metrics.
+**Launch decision.** Every planet in the contract stays visitable without external transactions. Blend is the first Testnet integration. The remaining DApps are previews. The game contract verifies the MVP actions. Clearly label previews. Do not imply endorsement. Use verified official links or the specifically reviewed Curve Stellar information page above. Describe map visits as game activity in all metrics.
 
 ### Quest definition
 
@@ -188,7 +192,7 @@ Seven quests are defined at Genesis. The mission log counts active quests across
 |---|---|---|---:|---:|---:|---|
 | G01 | Create or join a guild | Easy | 1 | 50 | 0 | First successful creation or admission. Joining itself requires level 2. |
 | G02 | Visit your first external planet | Easy | 1 | 50 | 0 | First arrival at any destination other than Genesis, including previews. |
-| G03 | Visit five different planets | Easy | 1 | 50 | 0 | Any five of the seven distinct non-Genesis final destinations, including Soroban and Meridian. |
+| G03 | Visit five different planets | Easy | 1 | 50 | 0 | Any five distinct non-Genesis final destinations on the deployed map. |
 | G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | Inactive during the Blend pilot. A visit never satisfies it. |
 | G05 | Complete quests on three different planets | Medium | 3 | 150 | 0 | Inactive until reachable. Requires a claimed quest on Genesis and claimed quests on two distinct other planets. |
 | G06 | Complete five medium quests | Hard | 5 | 300 | 0 | Inactive until five distinct medium quests and level 5 are reachable. |
@@ -196,9 +200,9 @@ Seven quests are defined at Genesis. The mission log counts active quests across
 
 For G05 use the quest's home planet, independent of where the Lumonaut claimed it. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
 
-G07 counts each final destination once. Flying through a planet, previewing a route or opening a planet panel gives no credit. Genesis counts on registration. The reward becomes claimable once, from anywhere, with no guild requirement. Players who already covered the map at migration qualify immediately. Later map additions expand the target for unfinished players and preserve earned and claimed rewards.
+G07 counts each final destination once. Genesis counts on registration. On the nine-planet map the other eight landings must include Curve. Flying through a planet, previewing a route or opening a planet panel gives no credit. The reward becomes claimable once, from anywhere, with no guild requirement. Only a contract entitlement enables the claim. Players who already covered the map at migration qualify immediately. Later map additions expand the target for unfinished players and preserve earned and claimed rewards.
 
-**Free route walkthrough.** Register at Genesis with 100 energy. Travel to Soroswap and claim G02 for 50 XP. Visit Blend, Aquarius and XOXNO in separate journeys. Travel from XOXNO through Aquarius to Reflx in one transaction. Six edges across five journeys consume 30 energy. With no regeneration the Lumonaut has 70 left. Claim G03 for 100 cumulative XP and level 2. Join an open guild for free, then claim G01 for 150 cumulative XP. The guild receives a level contribution of 2. Travel from Reflx through Aquarius to Meridian, then land on Soroban. Claim G07 to finish with 250 XP and 55 energy before regeneration. No external asset exchange is required.
+**Free route walkthrough.** Register at Genesis with 100 energy. Travel to Soroswap and claim G02 for 50 XP. Visit Blend, Aquarius and XOXNO in separate journeys. Travel from XOXNO through Aquarius to Reflx in one transaction. Six edges across five journeys consume 30 energy. With no regeneration the Lumonaut has 70 left. Claim G03 for 100 cumulative XP and level 2. Join an open guild for free, then claim G01 for 150 cumulative XP. The guild receives a level contribution of 2. Travel from Reflx through Aquarius to Meridian, then land on Soroban. On the nine-planet map, continue via Genesis, Soroswap and Blend to Curve. Claim G07 to finish with 250 XP and 35 energy before regeneration. No external asset exchange is required.
 
 **Founder route.** At level 1 create a guild, confirm the fee, then claim G01 for 50 XP. Travel to Soroswap and claim G02 to reach level 2. The guild starts at level 1 and becomes level 2. Complete G03 and G07 to reach the same 250 XP ceiling. Paying does not buy exclusive XP.
 

@@ -51,11 +51,23 @@ Playwright needs a matching Chromium build in the environment running the tests.
 1. Inspect the map, planet list, travel costs and mission log before connecting. Open the leaderboard. An unconfigured deployment has no standings.
 2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, claims G01, visits Soroswap and claims G02. The guild reaches level 2.
 3. The second Lumonaut registers, visits Soroswap, claims G02, then visits Blend, Aquarius, XOXNO and Reflx. The final trip crosses Aquarius. Five distinct arrivals and six hops leave 70 energy before regeneration. Claiming G03 reaches level 2.
-4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. Fly through Aquarius to Meridian, then land on Soroban to finish the map. Claim G07 for 100 XP. The test checks 250 total XP, 55 remaining energy before regeneration, the recipient balance, duplicate rejection, ownership transfer, a same-code upgrade, events and indexed totals.
+4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. Fly through Aquarius to Meridian, then land on Soroban. Continue through Genesis, Soroswap and Blend to Curve to finish the nine-planet map. Claim G07 for 100 XP. The test checks 250 total XP, 35 remaining energy before regeneration, the recipient balance, duplicate rejection, ownership transfer, a same-code upgrade, events and indexed totals.
 
-To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and claims G07 without another flight.
+To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and claims G07 without another flight. It then adds Curve and verifies that landing there cannot award G07 a second time.
 
 G03 accepts any five distinct arrivals beyond Genesis. G04–G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+
+## Curve
+
+Select Curve between Blend and XOXNO to rotate the globe, preview a flight or open [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar). G07 tracks nine planets, including Genesis. On the original eight-planet deployment, the tracker marks Curve as a preview. The [map update](docs/OPERATIONS.md#content-changes) enables recorded visits and makes Curve required for unfinished G07 missions. Earlier awards remain valid. Curve has no DApp quests.
+
+To rehearse the map update with the release 3 binary on a local standalone ledger, run these commands after the locked build. The test verifies the fixture hash, upgrades without a migration, adds Curve and checks that eight landings cannot earn a new G07 reward.
+
+```sh
+mkdir -p target/quest-check
+stellar contract fetch --network testnet --wasm-hash 6721c2ecbf67570b0968fbc0a1ce904acbdb17d5914e5ae2be05c9efacd8abee --out-file target/quest-check/release3.wasm
+TEST_RELEASE3=1 bash tools/ledger-test.sh
+```
 
 ## Blend v2.1 Testnet pilot
 

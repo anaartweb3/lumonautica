@@ -12,7 +12,7 @@ import {
 	rpc,
 	scValToNative,
 	nativeToScVal,
-	type xdr,
+	xdr,
 } from "@stellar/stellar-sdk";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -40,15 +40,22 @@ for (let attempt = 0; attempt < 50; attempt++) {
 }
 assert.equal((await rpcServer.getNetwork()).passphrase, pass);
 const wasm = await readFile("target/wasm32v1-none/release/lumonautica.wasm");
-// Optional compatibility run against the exact previous release, on Standalone only.
+// Pinned upgrade fixtures run on Standalone only.
+const schema1 = process.env.TEST_SCHEMA1 === "1";
+const release3 = process.env.TEST_RELEASE3 === "1";
+assert.ok(!(schema1 && release3), "Choose one upgrade fixture");
 const legacy =
-	process.env.TEST_SCHEMA1 === "1"
-		? await readFile("target/quest-check/schema1.wasm")
+	schema1 || release3
+		? await readFile(
+				`target/quest-check/${schema1 ? "schema1" : "release3"}.wasm`,
+			)
 		: null;
 if (legacy)
 	assert.equal(
 		hex(hash(legacy)),
-		"e2845397125aecff91f55f6fa337ab912b8af4a2e0c1a72ff43373dab88074f3",
+		schema1
+			? "e2845397125aecff91f55f6fa337ab912b8af4a2e0c1a72ff43373dab88074f3"
+			: "6721c2ecbf67570b0968fbc0a1ce904acbdb17d5914e5ae2be05c9efacd8abee",
 	);
 const admin = Keypair.random(),
 	founder = Keypair.random(),
@@ -149,13 +156,27 @@ const publicRead = await rpcServer.simulateTransaction(
 		.build(),
 );
 assert.ok(rpc.Api.isSimulationSuccess(publicRead) && publicRead.result);
-assert.deepEqual(atlas.paths, local.paths);
-assert.deepEqual(atlas.planets, local.planets);
+assert.deepEqual(
+	atlas.paths,
+	legacy ? [74, 5, 10, 181, 8, 8, 129, 72] : local.paths,
+);
+assert.deepEqual(
+	atlas.planets,
+	legacy ? local.planets.slice(0, 8) : local.planets,
+);
 assert.deepEqual(
 	atlas.quests.map(({ objective: _, ...q }: Record<string, unknown>) => q),
-	legacy ? local.quests.slice(0, 6) : local.quests,
+	schema1 ? local.quests.slice(0, 6) : local.quests,
 );
-assert.equal(atlas.settings.schema, legacy ? 1 : 2);
+assert.equal(atlas.settings.schema, schema1 ? 1 : 2);
+if (release3 && legacy) {
+	// A fresh instance starts at release 1. Reproduce the live release marker.
+	for (const expected of [1, 2])
+		await signed(
+			admin,
+			game.call("upgrade", u32(expected), nativeToScVal(hash(legacy))),
+		);
+}
 async function run(a: Keypair, method: Action, ...args: Arg[]) {
 	const values = encode(method, a.publicKey(), args);
 	await signed(a, game.call(method, ...values), (auth) =>
@@ -211,31 +232,79 @@ assert.deepEqual(
 await run(explorer, "travel", [5, 3, 7]);
 const claimAll = game.call("claim_xp", addr(explorer.publicKey()), u32(7));
 await assert.rejects(simulate(explorer, claimAll), /Contract, #9/);
-await run(explorer, "travel", [7, 6]);
+if (!release3) await run(explorer, "travel", [7, 6]);
+const toCurve = [6, 0, 1, 2, 8];
 await signed(admin, game.call("offer_admin", addr(founder.publicKey())));
 await signed(founder, game.call("accept_admin"));
-await signed(founder, game.call("upgrade", u32(1), nativeToScVal(hash(wasm))));
-if (legacy) {
+const expectedRelease = release3 ? 3 : 1;
+await signed(
+	founder,
+	game.call("upgrade", u32(expectedRelease), nativeToScVal(hash(wasm))),
+);
+if (schema1) {
 	const migration = game.call("migrate", u32(1));
 	await signed(founder, migration);
 	await assert.rejects(simulate(founder, migration), /Contract, #19/);
 	console.info("Confirmed schema 1 to 2 migration");
 }
-assert.equal((await read("settings")).release, 2);
+assert.equal((await read("settings")).release, expectedRelease + 1);
 assert.equal((await read("settings")).schema, 2);
 // The standalone network is deliberately outside the Testnet pilot.
 await assert.rejects(
 	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(8))),
 	/Contract, #20/,
 );
+async function addCurve() {
+	// A code upgrade preserves the old graph until an authorized content edit.
+	assert.deepEqual((await read("atlas")).paths, atlas.paths);
+	const curve = xdr.ScVal.scvMap(
+		Object.entries(local.planets[8])
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+			.map(
+				([field, value]) =>
+					new xdr.ScMapEntry({
+						key: nativeToScVal(field, { type: "symbol" }),
+						val: typeof value === "number" ? u32(value) : nativeToScVal(value),
+					}),
+			),
+	);
+	const edit = game.call(
+		"edit_edges",
+		xdr.ScVal.scvVec(local.paths.map(u32)),
+		curve,
+	);
+	await signed(founder, edit);
+	await assert.rejects(simulate(founder, edit), /Contract, #/);
+	const expanded = await read("atlas");
+	assert.deepEqual(expanded.paths, local.paths);
+	assert.deepEqual(expanded.planets, local.planets);
+}
+if (release3) {
+	await addCurve();
+	await run(explorer, "travel", [7, 6]);
+}
+if (!schema1) {
+	assert.equal(
+		(await read("status", addr(explorer.publicKey()))).location.visited,
+		255,
+	);
+	await assert.rejects(simulate(explorer, claimAll), /Contract, #9/);
+	await run(explorer, "travel", toCurve);
+	console.info("Confirmed G07 requires Curve after eight landings");
+}
 const ready = await read("status", addr(explorer.publicKey()));
 assert.equal(ready.player.xp, "150");
 assert.equal(ready.earned.length, 1);
 assert.deepEqual(
 	[ready.earned[0].rule.id, ready.earned[0].rule.xp, ready.earned[0].evidence],
-	[7, 100, 255],
+	[7, 100, schema1 ? 255 : 511],
 );
 await run(explorer, "claim_xp", 7);
+if (schema1) {
+	await addCurve();
+	await run(explorer, "travel", toCurve);
+	console.info("Confirmed Curve addition after the eight-planet award");
+}
 await assert.rejects(simulate(explorer, claimAll), /Contract, #10/);
 const finished = await read("status", addr(explorer.publicKey()));
 assert.deepEqual(
@@ -246,8 +315,9 @@ assert.deepEqual(
 		finished.claimed.length,
 		finished.earned.length,
 	],
-	["250", 2, 55, 4, 0],
+	["250", 2, 35, 4, 0],
 );
+assert.deepEqual(finished.location, { planet: 8, visited: 511 });
 await assert.rejects(
 	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(1))),
 	/Contract, #10/,
@@ -259,8 +329,16 @@ const evs = await rpcServer.getEvents({
 const events = evs.events.map((e) => decode(n, e));
 assert.equal(events.filter((x) => x.kind === "claim").length, 6);
 assert.equal(events.filter((x) => x.kind === "earned").length, 6);
-assert.equal(events.filter((x) => x.kind === "migrate").length, legacy ? 1 : 0);
-assert.equal(events.filter((x) => x.kind === "upgrade").length, 1);
+assert.equal(
+	events.filter((x) => x.kind === "migrate").length,
+	schema1 ? 1 : 0,
+);
+assert.equal(
+	events.filter((x) => x.kind === "upgrade").length,
+	expectedRelease,
+);
+for (const kind of ["planet", "edges"])
+	assert.equal(events.filter((x) => x.kind === kind).length, legacy ? 1 : 0);
 if (process.env.ISOLATED_PG_URL) {
 	const pool = database(process.env.ISOLATED_PG_URL);
 	try {
@@ -272,7 +350,7 @@ if (process.env.ISOLATED_PG_URL) {
 		);
 		assert.deepEqual(
 			visits.map((row) => row.visitors),
-			[2, 2, 1, 1, 1, 1, 2, 2],
+			[2, 2, 1, 1, 1, 1, 2, 2, 1],
 		);
 		const board = await rankings(
 			pool,

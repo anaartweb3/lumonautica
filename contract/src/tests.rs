@@ -126,7 +126,7 @@ fn identity_and_graph() {
     p.version += 1;
     c.configure_planet(&p);
     assert!(
-        c.try_edit_edges(&vec![&e, 74, 5, 10, 149, 8, 0, 129, 72], &None)
+        c.try_edit_edges(&vec![&e, 74, 5, 266, 149, 264, 0, 129, 72, 20], &None)
             .is_err()
     );
     c.travel(&a, &vec![&e, 0, 3, 5]);
@@ -145,19 +145,19 @@ fn identity_and_graph() {
     assert_eq!(c.player(&a).unwrap().clock, 1800);
 }
 #[test]
-fn any_five_destinations_including_soroban_and_meridian() {
+fn any_five_destinations_including_soroban_meridian_and_curve() {
     let (e, id, _, r) = setup();
     let c = free(&e, &id, &r);
     let a = user(&c, "Nova");
     let worlds = c.atlas().planets;
-    assert_eq!(worlds.len(), 8);
+    assert_eq!(worlds.len(), 9);
     for (i, name) in [(6, "Soroban"), (7, "Meridian")] {
         let mut p = worlds.get(i).unwrap();
         assert_eq!(p.name, s(&e, name));
         assert!(p.active && p.art == i && p.url.is_empty());
         p.version += 1;
         c.configure_planet(&p);
-        p.art = 8;
+        p.art = 9;
         p.version += 1;
         assert!(c.try_configure_planet(&p).is_err());
     }
@@ -169,11 +169,12 @@ fn any_five_destinations_including_soroban_and_meridian() {
     c.travel(&a, &vec![&e, 7, 3]);
     c.travel(&a, &vec![&e, 3, 2]);
     assert!(c.try_claim_xp(&a, &3).is_err());
-    c.travel(&a, &vec![&e, 2, 1]);
+    c.travel(&a, &vec![&e, 2, 8]);
     c.claim_xp(&a, &3);
     let st = c.status(&a).unwrap();
     assert_eq!((st.player.energy, st.level, st.player.xp), (65, 2, 100));
-    c.travel(&a, &vec![&e, 1, 0, 3, 4]);
+    assert_eq!(st.location.planet, 8);
+    c.travel(&a, &vec![&e, 8, 4]);
     assert!(c.try_claim_xp(&a, &3).is_err());
 }
 
@@ -201,16 +202,17 @@ fn all_planets_counts_landings_and_pays_once() {
     c.travel(&a, &vec![&e, 6, 0]);
     assert_eq!(c.status(&a).unwrap().location.visited, 127);
     assert!(c.try_claim_xp(&a, &7).is_err());
-    e.ledger().set_timestamp(33);
     c.travel(&a, &vec![&e, 0, 6, 7]);
-    c.travel(&a, &vec![&e, 7, 6]);
+    assert!(c.try_claim_xp(&a, &7).is_err());
+    e.ledger().set_timestamp(33);
+    c.travel(&a, &vec![&e, 7, 3, 4, 8]);
     let before = c.status(&a).unwrap();
     let earned = before.earned.get(3).unwrap();
-    assert_eq!((earned.rule.id, earned.evidence, earned.at), (7, 255, 33));
+    assert_eq!((earned.rule.id, earned.evidence, earned.at), (7, 511, 33));
     assert_eq!(before.player.xp, 0);
     assert!(c.mock_auths(&[]).try_claim_xp(&a, &7).is_err());
     c.claim_xp(&a, &7);
-    c.travel(&a, &vec![&e, 6, 7]);
+    c.travel(&a, &vec![&e, 8, 2]);
     assert!(c.try_claim_xp(&a, &7).is_err());
     let after = c.status(&a).unwrap();
     assert_eq!(after.player.energy, before.player.energy - 5);
@@ -226,6 +228,13 @@ fn all_planets_counts_landings_and_pays_once() {
 fn migration_honors_completed_maps_without_awarding_incomplete_ones() {
     let (e, id, _, r) = setup();
     let c = free(&e, &id, &r);
+    // Schema 1 shipped with the eight-world map. Recreate it before exploration.
+    let expanded = c.atlas();
+    let curve = expanded.planets.get(8).unwrap();
+    e.as_contract(&id, || {
+        remove(&e, &Key::Planet(8));
+        put(&e, &Key::Graph, &vec![&e, 74u32, 5, 10, 181, 8, 8, 129, 72]);
+    });
     let prior = user(&c, "Pioneer");
     let partial = user(&c, "Scout");
     for a in [&prior, &partial] {
@@ -257,24 +266,26 @@ fn migration_honors_completed_maps_without_awarding_incomplete_ones() {
     assert_eq!((q.rule.id, q.at, q.evidence), (7, 40, 255));
 
     // Expanding the map preserves earlier earnings and changes the target for others.
-    let mut p = c.atlas().planets.get(1).unwrap();
-    p.id = 8;
-    p.url = s(&e, "");
-    let edges = vec![&e, 330, 5, 10, 181, 8, 8, 129, 72, 1];
-    let new = Some(p);
+    let edges = expanded.paths;
+    let new = Some(curve.clone());
     assert!(c.try_edit_edges(&edges, &new).is_err());
     e.ledger().set_timestamp(41);
+    let mut invalid = curve;
+    invalid.url = s(&e, "https://defillama.com/protocol/other");
+    assert!(c.try_edit_edges(&edges, &Some(invalid)).is_err());
+    assert_eq!(c.atlas().planets.len(), 8);
     c.edit_edges(&edges, &new);
+    assert!(c.try_edit_edges(&edges, &new).is_err());
     c.travel(&partial, &vec![&e, 7, 6]);
     assert!(c.try_claim_xp(&partial, &7).is_err());
-    c.travel(&partial, &vec![&e, 6, 0, 8]);
+    c.travel(&partial, &vec![&e, 6, 0, 1, 2, 8]);
     assert_eq!(
         c.status(&partial).unwrap().earned.first().unwrap().evidence,
         511
     );
     c.claim_xp(&partial, &7);
     c.claim_xp(&prior, &7);
-    c.travel(&prior, &vec![&e, 6, 0, 8]);
+    c.travel(&prior, &vec![&e, 6, 0, 3, 4, 8]);
     assert!(c.try_claim_xp(&prior, &7).is_err());
     let st = c.status(&prior).unwrap();
     assert_eq!(st.player.xp, 200);
@@ -530,7 +541,7 @@ fn stale_edges_network_and_guild_identity() {
         c.try_create_guild(&b, &s(&e, "COMET"), &s(&e, ""), &true, &0, &r)
             .is_err()
     );
-    c.edit_edges(&vec![&e, 72, 4, 10, 181, 8, 8, 129, 72], &None);
+    c.edit_edges(&vec![&e, 72, 4, 266, 181, 264, 8, 129, 72, 20], &None);
     assert!(c.try_travel(&a, &vec![&e, 0, 1]).is_err());
     assert_eq!(c.status(&a).unwrap().player.energy, 100);
     c.configure_quest(&1, &1, &false, &1000, &99);

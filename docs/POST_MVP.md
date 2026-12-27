@@ -92,7 +92,7 @@ The standalone invariant bounty marketplace remains a separate project idea. It 
 
 ## 9. First external DApp integrations
 
-The [Blend Testnet pilot](MVP.md#blend-v21-quests) covers v2.1 supplies, collateral, borrowing and withdrawals. Consider a rewards quest only after confirming emissions and reliable event attribution. Soroswap is a possible next pilot. Aquarius, XOXNO and Reflx are potential later integrations. Review official deployments, actual operation semantics, risks and network support before enabling a new integration. Never infer testnet support from mainnet availability.
+The [Blend Testnet pilot](MVP.md#blend-v21-quests) covers v2.1 supplies, collateral, borrowing and withdrawals. Consider a rewards quest only after confirming emissions and reliable event attribution. Soroswap is a possible next pilot. Aquarius, XOXNO and Reflx are potential later integrations. Curve is a map preview. Any StableSwap missions would require a separately verified Stellar Testnet deployment and reliable evidence of completion. Review official deployments, actual operation semantics, risks and network support before enabling a new integration. Never infer testnet support from mainnet availability.
 
 **Blend hackathon pilot · v2.1 only.** Use the same reviewed v2.1 pool for transactions and quest verification. Reject legacy v2 activity, including in tests where both pools use the same Wasm hash. The [migration reuses the v2 code](https://github.com/blend-capital/blend-contracts-v2/discussions/64), so the hash alone cannot identify the deployment.
 

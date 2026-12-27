@@ -70,7 +70,8 @@ constexpr double pi=3.141592653589793;
 constexpr int width=1024, height=512;
 const C tint[]={
  {50,193,255},{174,94,255},{65,255,140},{255,78,173},
- {111,232,255},{255,101,46},{33,165,255},{255,201,87}
+ {111,232,255},{255,101,46},{33,165,255},{255,201,87},
+ {24,224,255}
 };
 C terrain(int id,double u,double v){
  double m=fbm(3*u+50*id,3*v);
@@ -103,6 +104,23 @@ C terrain(int id,double u,double v){
   col=mix(col,{255,245,249},smooth((.17-abs(t-.46))*5));
   return col*(.85+.22*f+.11*grain);
  }
+ if(id==8){
+  // Curve's spectrum follows a meandering current over a cobalt ocean.
+  // A warped bathymetric grid stays aligned with the current as the globe turns.
+  double flow=v+.29*sin(2*u+.78)+.13*sin(4*u-.3)+.038*storm;
+  double depth=abs(flow+.12);
+  C colors[]={{255,42,18},{255,136,9},{255,237,33},{40,245,78},
+              {0,238,238},{0,102,255},{11,31,143},{9,13,60}};
+  double t=min(6.999,depth*8.6);
+  int band=int(t);
+  C current=mix(colors[band],colors[band+1],t-band);
+  double tides=fbm(4*u+.55*storm,flow*35+n,6,.58);
+  double x=(u+.06*sin(flow*5))*24/pi,y=flow*11;
+  double mesh=min(abs(x-round(x)),abs(y-round(y)));
+  C sea=current*(.94+.28*tides+.16*f+.1*grain);
+  return sea*(.64+.36*smooth(mesh*9))+C{116,233,255}*
+    (.47*exp(-abs(depth-.67+.04*tides)*80)+.35*sat(2*tides-.65));
+ }
  if(id==6){
   // Metallic plates and luminous printed traces following the meridians.
   double x=(u+pi)*16/pi,y=(v+pi/2)*16/pi;
@@ -124,8 +142,8 @@ C terrain(int id,double u,double v){
  if(id==5)col=mix({103,11,14},{255,112,34},t);
  return mix(col,{254,246,232},smooth((t-.53)*2.1)*.83);
 }
-// Four columns, two rows. All cells include room for rings at the same scale.
-constexpr int cellW=432,cellH=264;
+// Three columns. All cells include room for rings at the same scale.
+constexpr int cellW=432,cellH=264,cols=3,worlds=sizeof(tint)/sizeof(tint[0]);
 void planet(int id,Canvas& posters){
  char path[80];
  Canvas map(width,height);
@@ -140,7 +158,7 @@ void planet(int id,Canvas& posters){
  double radius=300,extent=ringed?2.16:1.32;
  int w=int(2*radius*extent),h=792;
  Canvas img(w,h),front(w,h);
- double slope=id==2?-.32:id==5?.39:id==6?.21:-.24;
+ double slope=id==2?-.32:id==5?.39:id==6?.21:id==8?-.48:-.24;
  for(int j=0;j<h;++j)for(int i=0;i<w;++i){
   double x=(i-w*.5)/radius,y=(j-h*.5)/radius,r=hypot(x,y);
   double z=sqrt(max(0.,1-r*r));
@@ -172,15 +190,15 @@ void planet(int id,Canvas& posters){
   img.pixel(i,j,col,alpha);
  }
  snprintf(path,sizeof path,"web/public/world-%d.webp",id);img.save(path);
- posters.stamp(img,3,(id%4)*cellW+(cellW-w/3)/2,(id/4)*cellH);
+ posters.stamp(img,3,(id%cols)*cellW+(cellW-w/3)/2,(id/cols)*cellH);
  if(ringed){snprintf(path,sizeof path,"web/public/rings-%d.webp",id);front.save(path);}
 }
 int main(int argc,char** argv){
  mt19937 rng(90423);
  auto rand01=[&](){return double(rng())/rng.max();};
  for(auto& row:grid)for(double& x:row)x=rand01()*2-1;
- Canvas posters(4*cellW,2*cellH);
- for(int i=0;i<8;++i)planet(i,posters);
+ Canvas posters(cols*cellW,((worlds+cols-1)/cols)*cellH);
+ for(int i=0;i<worlds;++i)planet(i,posters);
  posters.save("web/public/first-worlds.webp",84);
  if(argc==2 && string(argv[1])=="--planets")return 0;
  int w=2560,h=1600;Canvas sky(w,h);

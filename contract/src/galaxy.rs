@@ -19,7 +19,7 @@ pub struct Location {
     pub visited: u32,
 }
 
-const SEED: [(&str, &str, &str); 8] = [
+const SEED: [(&str, &str, &str); 9] = [
     (
         "Genesis",
         "Home port of the Lumonauts. Begin your first exploration here.",
@@ -60,6 +60,11 @@ const SEED: [(&str, &str, &str); 8] = [
         "The diplomatic hub of the galaxy. Delegates from distant worlds gather in golden cities along the equator.",
         "",
     ),
+    (
+        "Curve",
+        "Rainbow currents weave through deep blue seas. This world is home to Curve Finance on Stellar, where StableSwap connects pools of closely priced assets.",
+        "https://defillama.com/protocol/curve-stellar",
+    ),
 ];
 pub fn init(e: &Env) {
     for (i, (name, desc, url)) in SEED.iter().enumerate() {
@@ -75,7 +80,12 @@ pub fn init(e: &Env) {
         };
         put(e, &Key::Planet(id), &p);
     }
-    put(e, &Key::Graph, &vec![e, 74u32, 5, 10, 181, 8, 8, 129, 72]);
+    // Curve (8) connects Blend (2) and XOXNO (4).
+    put(
+        e,
+        &Key::Graph,
+        &vec![e, 74u32, 5, 266, 181, 264, 8, 129, 72, 20],
+    );
 }
 pub fn graph(e: &Env) -> Vec<u32> {
     need(e, &Key::Graph)

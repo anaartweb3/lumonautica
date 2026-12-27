@@ -158,6 +158,10 @@ export async function read(_: Network, method: string, key?: string | number) {
 	if (method === "atlas")
 		return {
 			...local,
+			...(document.body.dataset.eightWorlds && {
+				paths: [74, 5, 10, 181, 8, 8, 129, 72],
+				planets: local.planets.slice(0, 8),
+			}),
 			quests: [...local.quests, ...blendRules()],
 			settings: {
 				fee: document.body.dataset.guildFee ?? "500000000",

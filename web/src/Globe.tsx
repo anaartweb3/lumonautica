@@ -11,6 +11,7 @@ const worlds = [
 	["#ff9b69", 0.39, 43],
 	["#66caff", 0.21, 86],
 	["#ffda80", -0.24, 71],
+	["#60f3ed", -0.48, 58],
 ] as const;
 export const theme = (art: number) =>
 	({
@@ -100,7 +101,7 @@ export function Globe({
 	const [turned, setTurned] = useState(false);
 	const live = moving || turned;
 	const sheet = useTexture("/first-worlds.webp", "high");
-	// Each cell in the 4 × 2 sheet contains a complete 200px planet, rings included.
+	// Each cell in the 3 × 3 sheet contains a complete 200px planet, rings included.
 	// Only fetch the large poster when useful or when the sheet failed.
 	const large = useTexture(
 		sheet === null || (sheet && diameter * window.devicePixelRatio > 200)
@@ -173,7 +174,7 @@ export function Globe({
 						className="poster"
 						style={{
 							backgroundImage: `url("${sheet.src}")`,
-							backgroundPosition: `${((art % 4) * 100) / 3}% ${art < 4 ? 0 : 100}%`,
+							backgroundPosition: `${(art % 3) * 50}% ${Math.floor(art / 3) * 50}%`,
 						}}
 					/>
 				) : (

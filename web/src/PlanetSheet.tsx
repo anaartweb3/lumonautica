@@ -6,8 +6,10 @@ import {
 	type Planet,
 	type Atlas,
 	shortest,
+	CURVE_PLANET,
 	origins,
 	numberOfVisits,
+	explorationProgress,
 	claimState,
 	BLEND_PLANET,
 	isBlendQuest,
@@ -82,6 +84,7 @@ type Props = {
 	preview: () => void;
 	p: Planet;
 	atlas: Atlas;
+	chart: Atlas;
 	status: Status | null;
 	network: Network | null;
 	wallet: string;
@@ -99,6 +102,7 @@ export function PlanetSheet({
 	preview,
 	p,
 	atlas,
+	chart,
 	status,
 	network,
 	wallet,
@@ -109,7 +113,12 @@ export function PlanetSheet({
 	pending,
 	start,
 }: Props) {
-	const route = shortest(atlas.paths, status?.location.planet ?? 0, p.id);
+	const previewOnly = !atlas.planets[p.id];
+	const route = shortest(
+		previewOnly ? chart.paths : atlas.paths,
+		status?.location.planet ?? 0,
+		p.id,
+	);
 	const sky = useSky();
 	const blend = !readOnly && network && p.id === BLEND_PLANET && p.active;
 	const quests = atlas.quests.filter(
@@ -117,8 +126,27 @@ export function PlanetSheet({
 	);
 	const exploration =
 		p.id === 0 && !readOnly && atlas.quests.find((q) => q.id === 7 && q.active);
+	const progress =
+		exploration && status
+			? explorationProgress(atlas, chart, status.location.visited)
+			: null;
 	const hops = route.length - 1,
 		energy = status?.player.energy ?? 100;
+	function subtitle() {
+		if (readOnly) return "Mainnet · Map preview only";
+		if (blend)
+			return quests.length
+				? "Lending · Blend missions"
+				: "Lending · Testnet preview";
+		if (p.id === 0) return "Home port · Genesis quests";
+		if (p.id === 6) return "Technical · Preview";
+		if (p.id === 7) return "Diplomatic · Preview";
+		if (p.id === CURVE_PLANET)
+			return previewOnly
+				? "StableSwap · Flight preview only"
+				: "StableSwap · Preview";
+		return "Preview · travel available · no DApp quests yet";
+	}
 	return (
 		<>
 			<div className="hero" style={{ ...theme(p.art), ...sky }}>
@@ -126,22 +154,11 @@ export function PlanetSheet({
 					<Globe art={p.art} diameter={132} moving={moving} interactive />
 				</div>
 			</div>
-			<small style={theme(p.art)}>
-				{readOnly
-					? "Mainnet · Map preview only"
-					: blend
-						? quests.length
-							? "Lending · Blend missions"
-							: "Lending · Testnet preview"
-						: p.id
-							? p.id === 6
-								? "Technical · Preview"
-								: p.id === 7
-									? "Diplomatic · Preview"
-									: "Preview · travel available · no DApp quests yet"
-							: "Home port · Genesis quests"}
-			</small>
-			{exploration && status && !status.claimed.some((c) => c.rule.id === 7) ? (
+			<small style={theme(p.art)}>{subtitle()}</small>
+			{exploration &&
+			status &&
+			progress &&
+			!status.claimed.some((c) => c.rule.id === 7) ? (
 				<button
 					type="button"
 					className="exploration-track"
@@ -160,7 +177,7 @@ export function PlanetSheet({
 						<span>
 							{status.earned.some((c) => c.rule.id === 7)
 								? "Ready to claim"
-								: `${numberOfVisits(status) + 1} / ${atlas.planets.length} visited`}{" "}
+								: `${progress.count} / ${progress.total} visited`}{" "}
 							· +{exploration.xp} XP
 						</span>
 					</span>
@@ -169,23 +186,34 @@ export function PlanetSheet({
 			) : (
 				<p>{p.description}</p>
 			)}
-			{!readOnly && <VisitorCount key={p.id} p={p} network={network} />}
+			{previewOnly ? (
+				<p className="meta">
+					Travel to Curve isn’t enabled on this Testnet map yet. A preview
+					flight won’t record a landing.
+				</p>
+			) : (
+				!readOnly && <VisitorCount key={p.id} p={p} network={network} />
+			)}
 			{!p.active && <p>Inactive · Travel remains available.</p>}
 			{!blend && p.url && p.url === origins[p.id] && (
 				<a href={p.url} target="_blank" rel="noopener noreferrer">
-					Visit {new URL(p.url).hostname}
+					{p.id === CURVE_PLANET
+						? "Curve Stellar on DefiLlama"
+						: `Visit ${new URL(p.url).hostname}`}
 					<Icon name="external" size={15} />
 				</a>
 			)}
 			{hops > 0 && (
 				<div className="box itinerary" style={theme(p.art)}>
-					<h3>{route.map((i) => atlas.planets[i].name).join(" → ")}</h3>
-					<p>
-						{hops} {hops === 1 ? "hop" : "hops"} · {5 * hops} energy ·{" "}
-						{energy >= 5 * hops
-							? `${energy - 5 * hops} remaining${status ? "" : " from full"}`
-							: "Insufficient energy"}
-					</p>
+					<h3>{route.map((i) => chart.planets[i].name).join(" → ")}</h3>
+					{!previewOnly && (
+						<p>
+							{hops} {hops === 1 ? "hop" : "hops"} · {5 * hops} energy ·{" "}
+							{energy >= 5 * hops
+								? `${energy - 5 * hops} remaining${status ? "" : " from full"}`
+								: "Insufficient energy"}
+						</p>
+					)}
 					<button type="button" className="simulate" onClick={preview}>
 						<Icon name={moving ? "play" : "route"} /> Preview flight
 					</button>
@@ -198,7 +226,7 @@ export function PlanetSheet({
 							Choose intermediate stop
 						</button>
 					)}
-					{status && (
+					{status && !previewOnly && (
 						<button
 							type="button"
 							className="primary"
@@ -211,7 +239,7 @@ export function PlanetSheet({
 				</div>
 			)}
 			{!network && pending}
-			{!status && (!wallet || network) && start}
+			{!previewOnly && !status && (!wallet || network) && start}
 			{blend && (
 				<BlendQuest
 					key={`${wallet}:${manualRefresh}`}
@@ -220,6 +248,7 @@ export function PlanetSheet({
 			)}
 			{p.id === 0 ? (
 				<MissionLog
+					progress={progress}
 					{...{ atlas, status, readOnly, act, playable, syncingClaim, select }}
 				/>
 			) : (
@@ -232,27 +261,24 @@ export function PlanetSheet({
 }
 
 function PlanetProgress({
-	planets,
-	visited,
-}: {
-	planets: Planet[];
-	visited: number;
-}) {
-	const remaining = planets.filter((p) => !(visited & (1 << p.id)));
-	const count = planets.length - remaining.length;
+	total,
+	count,
+	remaining,
+	previews,
+}: ReturnType<typeof explorationProgress>) {
 	return (
 		<div className="planet-progress">
 			<strong>
-				{count} / {planets.length} planets visited
+				{count} / {total} planets visited
 			</strong>
-			<progress
-				aria-label="Planets visited"
-				value={count}
-				max={planets.length}
-			/>
+			<progress aria-label="Planets visited" value={count} max={total} />
 			{remaining.length > 0 && (
+				<span className="meta">Still to visit · {remaining.join(", ")}</span>
+			)}
+			{previews.length > 0 && (
 				<span className="meta">
-					Still to visit · {remaining.map((p) => p.name).join(", ")}
+					Preview only · {previews.join(", ")}. For now, landing on every
+					reachable planet unlocks G07.
 				</span>
 			)}
 		</div>
@@ -261,6 +287,7 @@ function PlanetProgress({
 
 function MissionLog({
 	atlas,
+	progress,
 	select,
 	status,
 	readOnly,
@@ -276,7 +303,7 @@ function MissionLog({
 	| "playable"
 	| "syncingClaim"
 	| "select"
->) {
+> & { progress: ReturnType<typeof explorationProgress> | null }) {
 	const { hideCompleted, filter } = useQuestFilter();
 	const active = atlas.quests.filter((q) => q.active);
 	const completed = active.filter((q) =>
@@ -328,11 +355,8 @@ function MissionLog({
 									? `${Math.min(5, numberOfVisits(status))} / 5 destinations.`
 									: ""}
 						</p>
-						{q.id === 7 && q.active && status && !claimed && !earned && (
-							<PlanetProgress
-								planets={atlas.planets}
-								visited={status.location.visited}
-							/>
+						{q.id === 7 && progress && !claimed && !earned && (
+							<PlanetProgress {...progress} />
 						)}
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy

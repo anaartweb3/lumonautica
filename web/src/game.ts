@@ -79,6 +79,7 @@ export type Atlas = {
 	};
 };
 export type Network = { contract: string; hash: string; contacts?: boolean };
+export const CURVE_PLANET = 8;
 export const origins = [
 	"",
 	"https://soroswap.finance",
@@ -88,9 +89,10 @@ export const origins = [
 	"",
 	"",
 	"",
+	"https://defillama.com/protocol/curve-stellar",
 ];
 export const local: Atlas = {
-	paths: [74, 5, 10, 181, 8, 8, 129, 72],
+	paths: [74, 5, 266, 181, 264, 8, 129, 72, 20],
 	planets: [
 		"Genesis",
 		"Soroswap",
@@ -100,6 +102,7 @@ export const local: Atlas = {
 		"Reflx",
 		"Soroban",
 		"Meridian",
+		"Curve",
 	].map((name, id) => ({
 		id,
 		name,
@@ -116,6 +119,7 @@ export const local: Atlas = {
 			"An uncharted world at the edge of the constellation.",
 			"The technical heart of the galaxy. Engineers build and test Stellar smart contracts beneath a lattice of electric blue light.",
 			"The diplomatic hub of the galaxy. Delegates from distant worlds gather in golden cities along the equator.",
+			"Rainbow currents weave through deep blue seas. This world is home to Curve Finance on Stellar, where StableSwap connects pools of closely priced assets.",
 		][id],
 	})),
 	quests: [
@@ -147,6 +151,40 @@ export const local: Atlas = {
 		][i],
 	})),
 };
+// Only extend the original eight-world map for display. Signed travel and
+// XP eligibility always come from the contract.
+export function previewMap(atlas: Atlas): Atlas {
+	if (
+		atlas.planets.length !== CURVE_PLANET ||
+		atlas.paths.length !== CURVE_PLANET ||
+		!atlas.paths.every(
+			(row, i) => row === (local.paths[i] & ~(1 << CURVE_PLANET)),
+		)
+	)
+		return atlas;
+	return {
+		...atlas,
+		paths: local.paths,
+		planets: [...atlas.planets, local.planets[CURVE_PLANET]],
+	};
+}
+// G07 tracks the visible map, including Genesis. A flight preview cannot
+// contribute a landing, even if a stale player record has an extra bit.
+export function explorationProgress(
+	atlas: Atlas,
+	chart: Atlas,
+	visited: number,
+) {
+	const remaining = chart.planets.filter(
+		(p) => !atlas.planets[p.id] || !(visited & (1 << p.id)),
+	);
+	return {
+		total: chart.planets.length,
+		count: chart.planets.length - remaining.length,
+		remaining: remaining.map((p) => p.name),
+		previews: remaining.filter((p) => !atlas.planets[p.id]).map((p) => p.name),
+	};
+}
 export function shortest(graph: number[], from: number, to: number) {
 	const seen = new Set([from]),
 		queue = [[from]];

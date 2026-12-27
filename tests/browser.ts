@@ -39,7 +39,7 @@ async function coldStart(width: number, height: number) {
 	});
 	try {
 		await page.goto(url, { waitUntil: "domcontentloaded" });
-		await page.locator(".world .planet-fallback").nth(7).waitFor();
+		await page.locator(".world .planet-fallback").nth(8).waitFor();
 		await page.screenshot({ path: `test-results/first-paint-${width}.png` });
 		await page
 			.getByRole("button", { name: "Genesis, starting planet, quests" })
@@ -51,7 +51,7 @@ async function coldStart(width: number, height: number) {
 		]);
 		showPosters();
 		await page.locator(".portrait .poster").waitFor();
-		await page.locator(".world .poster").nth(7).waitFor();
+		await page.locator(".world .poster").nth(8).waitFor();
 		await page
 			.locator(".globe[data-art='5'] .rings")
 			.waitFor({ state: "attached" });
@@ -86,8 +86,8 @@ async function coldStart(width: number, height: number) {
 		});
 		startRotation();
 		await page.waitForLoadState("networkidle");
-		await page.locator(".world canvas:visible").nth(5).waitFor();
-		assert.equal(await page.locator(".world canvas:visible").count(), 6);
+		await page.locator(".world canvas:visible").nth(6).waitFor();
+		assert.equal(await page.locator(".world canvas:visible").count(), 7);
 		for (const id of [2, 5]) {
 			const globe = page.locator(`.world .globe[data-art='${id}']`);
 			assert.ok(await globe.locator(".poster").isVisible());
@@ -113,7 +113,7 @@ async function missingPreloads() {
 	try {
 		await page.route("**/first-*.webp", (route) => route.abort("failed"));
 		await page.goto(url, { waitUntil: "networkidle" });
-		await page.locator(".world .texture").nth(7).waitFor();
+		await page.locator(".world .texture").nth(8).waitFor();
 		assert.ok(
 			await page
 				.locator(".world .texture")
@@ -199,7 +199,7 @@ try {
 		await button("View Testnet without connecting").click();
 		await network.waitFor();
 		await button("Connect wallet").waitFor();
-		assert.equal(await page.locator(".world").count(), 8);
+		assert.equal(await page.locator(".world").count(), 9);
 		assert.equal(await page.locator(".world canvas").count(), 0);
 		await button("Soroban, preview").click();
 		await page.getByText("Technical · Preview").waitFor();
@@ -217,6 +217,19 @@ try {
 		await page.getByText("Diplomatic · Preview").waitFor();
 		await page.getByText("Genesis → Aquarius → Meridian").waitFor();
 		await page.keyboard.press("Escape");
+		await button("Curve, preview").click();
+		const curve = page.getByRole("dialog", { name: "Curve" });
+		await curve.getByText("StableSwap · Preview").waitFor();
+		await curve.getByText("Genesis → Soroswap → Blend → Curve").waitFor();
+		assert.equal(
+			await curve
+				.getByRole("link", { name: "Curve Stellar on DefiLlama" })
+				.getAttribute("href"),
+			"https://defillama.com/protocol/curve-stellar",
+		);
+		await button("Preview flight").click();
+		await page.getByText("Flight preview").waitFor();
+		await button("End preview").click();
 		if (width < 720) await button("Planet list").tap();
 		else await button("Planet list").click();
 		await page.getByRole("dialog").getByText("Reflx").click();
@@ -265,7 +278,7 @@ try {
 				const globes =
 					document.querySelectorAll<HTMLCanvasElement>(".world canvas");
 				return (
-					globes.length === 8 &&
+					globes.length === 9 &&
 					Array.from(globes).every(
 						(c) =>
 							c.getContext("2d")?.getImageData(c.width / 2, c.height / 2, 1, 1)
@@ -729,6 +742,39 @@ try {
 	);
 
 	await page.keyboard.press("Escape");
+	await click("Curve, preview");
+	const curve = page.getByRole("dialog", { name: "Curve" });
+	const travelToCurve = curve.getByRole("button", {
+		name: "Travel to Curve",
+		exact: true,
+	});
+	await travelToCurve.waitFor();
+	await page.evaluate(() => {
+		document.body.dataset.eightWorlds = "yes";
+	});
+	await click("Refresh from Testnet");
+	await curve.getByText("StableSwap · Flight preview only").waitFor();
+	assert.equal(await travelToCurve.count(), 0);
+	assert.equal(await curve.locator(".planet-visitors").count(), 0);
+	await click("View Genesis quests");
+	const curveNotice = page.getByText(/Preview only · Curve/);
+	await curveNotice.waitFor();
+	await page.getByText("1 / 9 visited · +100 XP").waitFor();
+	await page.getByText("1 / 9 planets visited").waitFor();
+	await page.getByText(/Still to visit · .*Meridian, Curve/).waitFor();
+	const planetBar = page.getByRole("progressbar", { name: "Planets visited" });
+	assert.equal(await planetBar.getAttribute("max"), "9");
+	assert.equal(await planetBar.getAttribute("value"), "1");
+	await page.evaluate(() => {
+		delete document.body.dataset.eightWorlds;
+	});
+	await click("Refresh from Testnet");
+	await curveNotice.waitFor({ state: "detached" });
+	await page.getByText("1 / 9 planets visited").waitFor();
+	await page.keyboard.press("Escape");
+	console.log(
+		"Passed Curve travel and preview isolation on eight-world deployments",
+	);
 	const soroban = page.getByRole("dialog", { name: "Soroban" });
 	const delay = page
 		.getByRole("status")
@@ -923,7 +969,7 @@ try {
 				const status: Status = JSON.parse(
 					sessionStorage.getItem("fixture-player") ?? "null",
 				);
-				const visited = rule.id === 7 ? 255 : rule.id === 3 ? 63 : 9;
+				const visited = rule.id === 7 ? 511 : rule.id === 3 ? 63 : 9;
 				status.location = { planet: 3, visited };
 				if (rule.id === 1) status.player.guild = 7;
 				status.earned = [
@@ -1150,14 +1196,16 @@ try {
 	const shortcut = missions.getByRole("button", {
 		name: /G07 · Visit all planets/,
 	});
-	await shortcut.getByText("6 / 8 visited · +100 XP").waitFor();
+	await shortcut.getByText("6 / 9 visited · +100 XP").waitFor();
 	await shortcut.evaluate((el) => el.scrollIntoView({ block: "center" }));
 	await page.screenshot({ path: "test-results/genesis-shortcut.png" });
 	await shortcut.click();
 	assert.ok(await allPlanets.evaluate((el) => document.activeElement === el));
 	assert.equal(await allPlanets.count(), 1);
-	await allPlanets.getByText("6 / 8 planets visited").waitFor();
-	await allPlanets.getByText("Still to visit · Soroban, Meridian").waitFor();
+	await allPlanets.getByText("6 / 9 planets visited").waitFor();
+	await allPlanets
+		.getByText("Still to visit · Soroban, Meridian, Curve")
+		.waitFor();
 	assert.equal(
 		await allPlanets.getByRole("button", { name: "Claim XP" }).count(),
 		0,

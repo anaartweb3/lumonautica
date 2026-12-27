@@ -7,6 +7,7 @@ import {
 	useEffectEvent,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 	type ReactNode,
@@ -24,6 +25,7 @@ import {
 	RETIRED_B07,
 	type Status,
 	local,
+	previewMap,
 	type Atlas,
 	short,
 	threshold,
@@ -305,7 +307,17 @@ function Game({
 			? "Guild"
 			: (pages.find((tab) => tab === page) ?? "Galaxy");
 	const welcoming = page === "Registration complete";
-	const p = atlas.planets[planet] ?? atlas.planets[0];
+	const chart = useMemo(() => previewMap(atlas), [atlas]);
+	const p = chart.planets[planet] ?? chart.planets[0];
+	function destinationInfo(id: number) {
+		const world = atlas.planets[id];
+		if (!world) return "Flight preview only";
+		if (!world.active) return "Inactive";
+		if (!id) return "Genesis quests";
+		return atlas.quests.some((q) => q.home === id && q.active)
+			? "Quest available"
+			: "Preview";
+	}
 	function show(panel: Page) {
 		setVisits([]);
 		setPage(panel);
@@ -784,7 +796,7 @@ function Game({
 				endPreview={() => setPreview(null)}
 				moving={moving}
 				toggleMotion={reduced ? undefined : () => pause(!paused)}
-				atlas={atlas}
+				atlas={chart}
 				status={status}
 				selected={page === "Planet" ? planet : null}
 				select={select}
@@ -946,7 +958,7 @@ function Game({
 							</button>
 						)}
 						{page === "Planets" &&
-							atlas.planets.map((world) => (
+							chart.planets.map((world) => (
 								<button
 									key={world.id}
 									type="button"
@@ -960,17 +972,8 @@ function Game({
 									<span>
 										{world.name}
 										<small>
-											{!world.active
-												? "Inactive"
-												: world.id
-													? atlas.quests.some(
-															(q) => q.home === world.id && q.active,
-														)
-														? "Quest available"
-														: "Preview"
-													: "Genesis quests"}{" "}
-											· {shortest(atlas.paths, current, world.id).length - 1}{" "}
-											hops
+											{destinationInfo(world.id)} ·{" "}
+											{shortest(chart.paths, current, world.id).length - 1} hops
 										</small>
 									</span>
 									<Icon name="chevron" />
@@ -989,6 +992,7 @@ function Game({
 								{...{
 									p,
 									atlas,
+									chart,
 									status,
 									network,
 									wallet,
