@@ -105,7 +105,7 @@ Schema 1 code cannot read schema 2 settings safely. After migration, keep writes
 | POST /api/challenge | JSON wallet address. Returns challenge and serverKey plus an HttpOnly challenge cookie. |
 | POST /api/session | JSON signed challenge in the signed field. A successful response rotates the cookie. |
 | POST /api/contacts/read | JSON wallet address. Owner access or fresh mutual membership and opt-in required. |
-| POST /api/contacts/save | JSON telegram, discord and share fields. Empty handles delete the row. |
+| POST /api/contacts/save | JSON wallet, guild, generation, telegram, discord and share fields. The wallet must match the session. Sharing requires the reviewed guild ID and membership generation to still match. Two empty handles delete the row. |
 | POST /api/logout | Revokes the session and expires the cookie. |
 
 Send the exact configured Origin and X-Game header with value 1 for writes. Challenges last 90 seconds and can be used once. Sessions last five minutes and end on restart. Only classic G accounts capable of signing with their own master key are supported for contacts. The service verifies the challenge hash, domain, account, network and signatures before issuing a session. The membership read must be at least as recent as the sampled RPC head and within 20 seconds of server time. Sharing binds to the current membership generation. Leaving and rejoining invalidates old consent even in the same guild. An authorized viewer could retain an earlier disclosure. Contact records stay encrypted until the owner deletes them. Define an approved expiry period for encrypted backups before collecting real contacts.

@@ -175,28 +175,66 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		};
 		const owner = await login(x),
 			friend = await login(y);
-		const body = { telegram: "LocalOnly", discord: "", share: true };
+		const body = {
+			wallet,
+			guild: 1,
+			generation: 1,
+			telegram: "LocalOnly",
+			discord: "test_handle",
+			share: true,
+		};
 		assert.equal(
 			(await post("contacts/save", body, owner, "https://wrong.invalid"))
 				.statusCode,
 			403,
 		);
+		assert.equal((await post("contacts/save", body, friend)).statusCode, 403);
+		assert.equal(
+			(
+				await post(
+					"contacts/save",
+					{ ...body, telegram: "https://example.invalid" },
+					owner,
+				)
+			).statusCode,
+			400,
+		);
 		assert.equal((await post("contacts/save", body, owner)).statusCode, 200);
 		const box = (await pool.query("SELECT box FROM contacts")).rows[0].box;
 		assert.ok(!box.includes(body.telegram));
+		assert.ok(!box.includes(body.discord));
 		const read = (who?: string) => post("contacts/read", { wallet }, who);
 		const allowed = await read(friend);
 		assert.equal(allowed.json().telegram, body.telegram);
+		assert.equal(allowed.json().discord, body.discord);
 		assert.match(String(allowed.headers["cache-control"]), /no-store/);
 		assert.equal((await read()).statusCode, 403);
+		assert.equal(
+			(await post("contacts/save", { ...body, share: false }, owner))
+				.statusCode,
+			200,
+		);
+		assert.equal((await read(friend)).statusCode, 403);
+		assert.equal((await read(owner)).json().share, false);
+		assert.equal((await post("contacts/save", body, owner)).statusCode, 200);
+		membership = [2, 1, 1];
+		assert.equal((await read(friend)).statusCode, 403);
+		membership = [2, 2, 1];
+		assert.equal((await post("contacts/save", body, owner)).statusCode, 403);
 		membership = [0, 1, 1];
 		assert.equal((await read(friend)).statusCode, 403);
 		membership = [1, 1, 3];
+		assert.equal((await post("contacts/save", body, owner)).statusCode, 403);
 		assert.equal((await read(friend)).statusCode, 403);
 		assert.equal((await read(owner)).json().share, false);
 		assert.equal(
-			(await post("contacts/save", { ...body, telegram: "" }, owner))
-				.statusCode,
+			(
+				await post(
+					"contacts/save",
+					{ ...body, telegram: "", discord: "", share: false },
+					owner,
+				)
+			).statusCode,
 			200,
 		);
 		assert.equal(

@@ -1134,6 +1134,42 @@ dialog:has(.welcome, .reward)::backdrop {
 	object-fit: cover;
 	border-radius: 12px;
 }
+.guild-contacts h3,
+.contact-warning {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.contact-warning {
+	align-items: flex-start;
+	background: #ffbf5510;
+	border: 1px solid #ffca6738;
+	border-radius: 12px;
+	padding: 12px;
+	color: #ffda92;
+	font-size: 14px;
+}
+.contact-warning svg {
+	margin-top: 1px;
+	flex: none;
+}
+.guild-contacts :where(h3) svg {
+	color: var(--violet);
+}
+.contact-warning p {
+	margin-top: 4px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+.contact-handle {
+	display: grid;
+	gap: 3px;
+	overflow-wrap: anywhere;
+}
+.contact-handle span {
+	color: var(--dim);
+	font-size: 13px;
+}
 .claim-location,
 .mentorship-warning {
 	color: #ffda92;

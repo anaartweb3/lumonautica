@@ -2153,6 +2153,96 @@ try {
 		"Passed mentorship graph, notification, public review, legacy award and on-planet XP",
 	);
 	await page.keyboard.press("Escape");
+	await click("Profile");
+	const contactBox = profile.locator(".guild-contacts");
+	await contactBox.getByText(/sharing is unavailable/).waitFor();
+	assert.equal(await contactBox.getByRole("button").count(), 0);
+	await page.route(`${url}/api/config`, (route) =>
+		route.fulfill({
+			json: { contract: "fixture", hash: "0".repeat(64), contacts: true },
+		}),
+	);
+	await page.evaluate((address) => {
+		document.body.dataset.contactFixture = address;
+	}, self);
+	const savedHandles = { telegram: "", discord: "", share: false };
+	let saves = 0;
+	await page.route(`${url}/api/contacts/read`, (route) => {
+		const { wallet } = route.request().postDataJSON();
+		if (wallet === self) return route.fulfill({ json: savedHandles });
+		if (wallet === leader)
+			return route.fulfill({
+				json: {
+					telegram: "@sample_member",
+					discord: "sample.member",
+					share: true,
+				},
+			});
+		return route.fulfill({ status: 403 });
+	});
+	await page.route(`${url}/api/contacts/save`, (route) => {
+		const data = route.request().postDataJSON();
+		assert.equal(data.wallet, self);
+		assert.equal(data.guild, 7);
+		assert.equal(typeof data.generation, "number");
+		Object.assign(savedHandles, {
+			telegram: data.telegram,
+			discord: data.discord,
+			share: data.share,
+		});
+		saves++;
+		return route.fulfill({ json: { ok: true } });
+	});
+	await click("Refresh from Testnet");
+	await click("Manage guild contacts");
+	const warning = contactBox.getByText(/can’t confirm they’re accurate/);
+	await warning.waitFor();
+	const tg = contactBox.getByLabel("Telegram username");
+	await tg.fill("https://example.invalid");
+	await click("Share with guild #7");
+	await page.getByText("Check your usernames").waitFor();
+	assert.equal(saves, 0);
+	await click("Dismiss error");
+	await tg.fill(" @example_player ");
+	await contactBox.getByLabel("Discord username").fill("example.player");
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await contactBox.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/contacts-owner-${width}.png` });
+	}
+	await click("Share with guild #7");
+	await contactBox.getByText("Manage guild contacts").waitFor();
+	assert.deepEqual(savedHandles, {
+		telegram: "@example_player",
+		discord: "example.player",
+		share: true,
+	});
+	await click("Manage guild contacts");
+	await click("Stop sharing");
+	await contactBox.getByText("Manage guild contacts").waitFor();
+	assert.equal(savedHandles.share, false);
+	await click("Manage guild contacts");
+	await click("Delete contacts");
+	await contactBox.getByText("Manage guild contacts").waitFor();
+	assert.deepEqual(savedHandles, { telegram: "", discord: "", share: false });
+	await page.keyboard.press("Escape");
+	await click("Guild");
+	await profiles.filter({ hasText: "Zulu" }).click();
+	await click("View guild contacts");
+	await warning.waitFor();
+	await contactBox.getByText("@sample_member").waitFor();
+	await contactBox.getByText("sample.member").waitFor();
+	assert.equal(await contactBox.getByRole("textbox").count(), 0);
+	await contactBox.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.screenshot({ path: "test-results/contacts-member.png" });
+	await page.clock.fastForward(30_000);
+	await contactBox.getByText("View guild contacts").waitFor();
+	assert.equal(await contactBox.getByText("@sample_member").count(), 0);
+	await page.keyboard.press("Escape");
+	console.log(
+		"Passed guild-only username sharing, warnings, edit controls, deletion and automatic hiding",
+	);
 	await click("Wallet details");
 	await click("Disconnect");
 	await badge.waitFor({ state: "detached" });

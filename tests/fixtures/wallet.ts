@@ -20,6 +20,11 @@ export * from "../../web/src/wallet.ts";
 
 // Keep the simulated player across reloads in this test tab only.
 const playerKey = "fixture-player";
+// Browser-only profile fixture. The PostgreSQL suite exercises signed SEP-10.
+export async function authenticate(viewer: string) {
+	if (viewer !== document.body.dataset.contactFixture)
+		throw Error("Unexpected contact sign-in");
+}
 const blend = {
 	id: 8,
 	home: 2,

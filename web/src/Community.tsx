@@ -288,6 +288,16 @@ async function request(path: string, data?: object, signal?: AbortSignal) {
 		},
 		body: data ? JSON.stringify(data) : undefined,
 	});
+	if (res.status === 403 && path === "contacts/read")
+		notice(
+			"This player may have no shared usernames, or your access may have changed.",
+			"Guild contacts unavailable",
+		);
+	if (res.status === 403 && path === "contacts/save")
+		notice(
+			"Refresh your profile and confirm your wallet and current guild before trying again.",
+			"Contacts weren’t saved",
+		);
 	if (!res.ok)
 		notice(
 			res.status === 403
@@ -296,91 +306,199 @@ async function request(path: string, data?: object, signal?: AbortSignal) {
 		);
 	return res.json();
 }
+const unverified = (
+	<div className="contact-warning">
+		<Icon name="warning" size={17} />
+		<div>
+			<strong>Unverified usernames</strong>
+			<p>
+				Players enter these names themselves. Lumonautica can’t confirm they’re
+				accurate or belong to the player.
+			</p>
+		</div>
+	</div>
+);
+
 function Contacts({
 	a,
-	owner,
 	viewer,
 	say,
+	guild,
+	generation,
 }: {
 	a: string;
-	owner: boolean;
 	viewer: string;
 	say: Props["say"];
+	guild: number;
+	generation: number;
 }) {
+	const owner = a === viewer;
 	const [contact, load] = useState<Contact | null>(null);
+	const [busy, setBusy] = useState(false);
 	useEffect(() => {
 		if (!contact) return;
 		const clear = () => load(null);
 		document.addEventListener("visibilitychange", clear);
-		const timer = setTimeout(clear, 30000);
+		const timer = setTimeout(clear, owner ? 240000 : 30000);
 		return () => {
 			clearTimeout(timer);
 			document.removeEventListener("visibilitychange", clear);
 		};
-	}, [contact]);
+	}, [contact, owner]);
 	const read = async () => {
+		setBusy(true);
 		try {
 			await (await import("./wallet.ts")).authenticate(viewer, request);
-			load(await request("contacts/read", { wallet: a }));
+			const details = await request("contacts/read", { wallet: a });
+			if (!document.hidden) load(details);
 		} catch (e) {
 			say(problem(e, "Couldn’t load contact details"));
+		} finally {
+			setBusy(false);
 		}
 	};
 	if (!contact)
 		return (
-			<button type="button" onClick={read}>
-				Sign in to {owner ? "manage" : "view"} guild contacts
-			</button>
+			<>
+				<p>
+					{owner
+						? "Share optional Telegram and Discord usernames with your current guild."
+						: "Only current guild members can view shared usernames."}{" "}
+					Confirm your wallet in Varial to continue.
+				</p>
+				<button type="button" disabled={busy} onClick={read}>
+					{busy
+						? "Verifying wallet…"
+						: owner
+							? "Manage guild contacts"
+							: "View guild contacts"}
+				</button>
+			</>
 		);
 	if (!owner)
 		return (
-			<div className="box">
-				Telegram · {contact.telegram || "—"}
-				<br />
-				Discord · {contact.discord || "—"}
-			</div>
+			<>
+				{unverified}
+				{contact.telegram && (
+					<div className="contact-handle">
+						<span>Telegram</span>
+						<strong>{contact.telegram}</strong>
+					</div>
+				)}
+				{contact.discord && (
+					<div className="contact-handle">
+						<span>Discord</span>
+						<strong>{contact.discord}</strong>
+					</div>
+				)}
+				<button type="button" onClick={() => load(null)}>
+					Hide contacts
+				</button>
+			</>
 		);
+	const save = async (telegram: string, discord: string, share: boolean) => {
+		setBusy(true);
+		try {
+			await request("contacts/save", {
+				wallet: viewer,
+				guild,
+				generation,
+				telegram,
+				discord,
+				share,
+			});
+			load(null);
+			say(
+				!telegram && !discord
+					? "Guild contacts deleted."
+					: share
+						? `Contacts shared with guild #${guild}.`
+						: "Sharing stopped. Only you can see your saved usernames.",
+			);
+		} catch (e) {
+			say(problem(e, "Couldn’t save contact details"));
+		} finally {
+			setBusy(false);
+		}
+	};
 	return (
 		<form
-			className="box"
-			onSubmit={async (e) => {
+			autoComplete="off"
+			onSubmit={(e) => {
 				e.preventDefault();
 				const form = new FormData(e.currentTarget);
-				try {
-					await request("contacts/save", {
-						telegram: form.get("telegram"),
-						discord: form.get("discord"),
-						share: form.has("share"),
+				const handle = (key: string) => String(form.get(key) ?? "").trim();
+				const telegram = handle("telegram"),
+					discord = handle("discord");
+				if (!telegram && !discord) {
+					say({
+						title: "Enter a username",
+						detail: "Add your Telegram or Discord username before sharing.",
 					});
-					load(null);
-					say("Contact settings saved.");
-				} catch (e) {
-					say(problem(e, "Couldn’t save contact details"));
+					return;
 				}
+				if (
+					![telegram, discord].every((value) =>
+						/^[@a-zA-Z0-9._-]{0,40}$/.test(value),
+					)
+				) {
+					say({
+						title: "Check your usernames",
+						detail:
+							"Enter a username without a link or spaces. Use letters A–Z, numbers, @, periods, underscores or hyphens.",
+					});
+					return;
+				}
+				void save(telegram, discord, true);
 			}}
 		>
-			<label>
-				Telegram
-				<input name="telegram" maxLength={40} defaultValue={contact.telegram} />
-			</label>
-			<label>
-				Discord
-				<input name="discord" maxLength={40} defaultValue={contact.discord} />
-			</label>
+			{unverified}
+			{(["telegram", "discord"] as const).map((field) => (
+				<label key={field}>
+					{field === "telegram" ? "Telegram" : "Discord"} username
+					<input
+						name={field}
+						maxLength={40}
+						autoCapitalize="none"
+						spellCheck={false}
+						defaultValue={contact[field]}
+						disabled={busy || !guild}
+						placeholder="Optional"
+					/>
+				</label>
+			))}
 			<p>
-				Guild members could retain these handles after you leave. Sharing ends
-				when your membership changes. Clear both fields to delete.
+				{guild
+					? `Only members of guild #${guild} can see the usernames you share. Sharing stops when you leave, but members may keep a copy.`
+					: "Join a guild to share your usernames."}
 			</p>
-			<label>
-				<input
-					style={{ width: 22, minHeight: 20, verticalAlign: "middle" }}
-					type="checkbox"
-					name="share"
-					defaultChecked={contact.share}
-				/>{" "}
-				Share with my current guild
-			</label>
-			<button type="submit">Save contacts</button>
+			{guild > 0 && (
+				<button className="primary" type="submit" disabled={busy}>
+					{contact.share ? "Update contacts for guild #" : "Share with guild #"}
+					{guild}
+				</button>
+			)}
+			{contact.share && (
+				<button
+					type="button"
+					disabled={busy}
+					onClick={() => void save(contact.telegram, contact.discord, false)}
+				>
+					Stop sharing
+				</button>
+			)}
+			{(contact.telegram || contact.discord) && (
+				<button
+					type="button"
+					disabled={busy}
+					onClick={() => void save("", "", false)}
+				>
+					Delete contacts
+				</button>
+			)}
+			<button type="button" disabled={busy} onClick={() => load(null)}>
+				Cancel
+			</button>
 		</form>
 	);
 }
@@ -546,6 +664,39 @@ export function Community({
 						{roles[player.role]} {p.guild > 0 && `· Guild #${p.guild}`}
 					</p>
 				</div>
+				{wallet &&
+					status &&
+					(own ||
+						(network.contacts &&
+							p.guild !== 0 &&
+							p.guild === status.player.guild)) && (
+						<div className="box guild-contacts">
+							<h3>
+								<Icon name="lock" size={16} />
+								Guild contacts
+							</h3>
+							{network.contacts ? (
+								<Contacts
+									key={[
+										wallet,
+										a,
+										p.guild,
+										p.generation,
+										status.player.generation,
+									].join(":")}
+									a={a}
+									viewer={wallet}
+									guild={p.guild}
+									generation={p.generation}
+									say={say}
+								/>
+							) : (
+								<p>
+									Telegram and Discord sharing is unavailable on this server.
+								</p>
+							)}
+						</div>
+					)}
 				{atlas.quests.some((q) => q.id === MENTOR_QUEST) && (
 					<Mentorship
 						key={a}
@@ -603,18 +754,6 @@ export function Community({
 							: "Reading guild history…"}
 					</p>
 				)}
-				{network.contacts &&
-					wallet &&
-					status &&
-					(own || (p.guild !== 0 && p.guild === status.player.guild)) && (
-						<Contacts
-							key={status.player.generation}
-							a={a}
-							owner={own}
-							viewer={wallet}
-							say={say}
-						/>
-					)}
 			</>
 		);
 	}

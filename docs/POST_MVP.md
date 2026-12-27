@@ -76,6 +76,8 @@ The original XP-proportional dissolution idea is unresolved. Permanent personal 
 
 ## 7. Identity, cryptography and verification
 
+- Consider optional Discord and Telegram account ownership verification later. Keep manually entered usernames clearly marked as unverified. Any future integration must preserve guild-only visibility, explicit consent and revocation.
+
 - Evaluate privacy-preserving uniqueness credentials before valuable competitions. Specify who attests uniqueness, what data is disclosed, revocation, recovery, accessibility and appeals. Do not treat account age, payments or social handles as proof of humanity.
 - Evaluate ML-DSA verification for quest receipts only after measuring signature sizes, fees, SDK compatibility, key rotation and migration. A stronger signature does not establish that the issuer interpreted a transaction correctly.
 - Consider multiple independent verifiers, direct on-chain adapters, batch claims or sponsored submission if operational data justifies them. Never allow a relay to spend Lumonaut energy without consent.

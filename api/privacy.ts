@@ -97,11 +97,19 @@ const signedSchema = {
 	properties: { signed: { type: "string", maxLength: 4096 } },
 };
 const handle = { type: "string", maxLength: 40, pattern: "^[@a-zA-Z0-9._-]*$" };
+const membershipNumber = { type: "integer", minimum: 0, maximum: 4294967295 };
 const contactSchema = {
 	type: "object",
 	additionalProperties: false,
-	required: ["telegram", "discord", "share"],
-	properties: { telegram: handle, discord: handle, share: { type: "boolean" } },
+	required: ["wallet", "guild", "generation", "telegram", "discord", "share"],
+	properties: {
+		...walletSchema.properties,
+		guild: membershipNumber,
+		generation: membershipNumber,
+		telegram: handle,
+		discord: handle,
+		share: { type: "boolean" },
+	},
 };
 function deny(): never {
 	throw Object.assign(Error(), { statusCode: 403 });
@@ -236,12 +244,14 @@ export function privateRoutes(
 			return { telegram: c.telegram, discord: c.discord, share };
 		},
 	);
-	app.post<{ Body: { telegram: string; discord: string; share: boolean } }>(
+	app.post<{ Body: Contact & { wallet: string } }>(
 		"/api/contacts/save",
 		{ schema: { body: contactSchema } },
 		async (req) => {
 			const a = viewer(req),
 				body = req.body;
+			// A second tab may have signed in with another wallet.
+			if (body.wallet !== a) deny();
 			if (!body.telegram && !body.discord) {
 				await pool.query("DELETE FROM contacts WHERE scope=$1 AND wallet=$2", [
 					key,
@@ -249,8 +259,22 @@ export function privateRoutes(
 				]);
 			} else {
 				const [, guild, generation] = await auth.membership(a, a);
-				if ((body.share && !guild) || viewer(req) !== a) deny();
-				const box = seal(auth.key, key + a, { ...body, guild, generation });
+				// Bind opt-in to the exact membership the player reviewed.
+				if (
+					(body.share &&
+						(!guild ||
+							body.guild !== guild ||
+							body.generation !== generation)) ||
+					viewer(req) !== a
+				)
+					deny();
+				const box = seal(auth.key, key + a, {
+					telegram: body.telegram,
+					discord: body.discord,
+					share: body.share,
+					guild,
+					generation,
+				});
 				await pool.query(
 					"INSERT INTO contacts VALUES($1,$2,$3) ON CONFLICT(scope,wallet) DO UPDATE SET box=excluded.box",
 					[key, a, box],
