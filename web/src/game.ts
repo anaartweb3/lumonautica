@@ -285,6 +285,30 @@ export function claimState(q: Quest, s: Status | null) {
 		q.id === 1 && q.home === MERIDIAN
 			? { ...snapshot, home: MERIDIAN }
 			: snapshot;
+	// G04 v2 only recognizes Blend. A past claim explains progress, but only
+	// the game's entitlement can enable the Genesis reward.
+	if (
+		rule.id === 4 &&
+		rule.version === 2 &&
+		rule.active &&
+		s &&
+		!claimed &&
+		!earned
+	) {
+		const needsBlend = !s.claimed.some(
+			({ rule }) => rule.home === BLEND_PLANET && isBlendQuest(rule.id),
+		);
+		return {
+			rule,
+			claimed,
+			earned,
+			needsBlend,
+			stage: needsBlend ? "Requires Blend XP" : "Blend XP recorded",
+			guidance: needsBlend
+				? "Claim XP for any Blend quest (B01–B06) with this wallet, then return to Genesis. Meridian’s guild and mentorship quests don’t use an external DApp."
+				: "Refresh from Testnet to check your Genesis bonus. You don’t need to repeat the Blend quest.",
+		};
+	}
 	const count = s ? numberOfVisits(s) : 0;
 	const prerequisite = blendPrerequisite(q.id, s);
 	const stage = claimed

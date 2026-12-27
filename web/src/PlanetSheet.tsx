@@ -372,7 +372,7 @@ function MissionLog({
 						Number(!!a.claimed) - Number(!!b.claimed) ||
 						a.rule.difficulty - b.rule.difficulty,
 				)
-				.map(({ stage, rule: q, claimed, earned }) => (
+				.map(({ stage, rule: q, claimed, earned, guidance, needsBlend }) => (
 					<article
 						key={q.id}
 						className="box"
@@ -394,7 +394,7 @@ function MissionLog({
 								? inactiveBonus
 								: q.id === 4 && earned
 									? "Blend quest verified. Claim your bonus on Genesis."
-									: q.description}{" "}
+									: (guidance ?? q.description)}{" "}
 							{q.id === 1
 								? "Joining requires level 2. Founding is available at level 1."
 								: q.id === 3 && status
@@ -407,6 +407,11 @@ function MissionLog({
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>
+						{needsBlend && !readOnly && (
+							<button type="button" onClick={() => select(BLEND_PLANET)}>
+								View Blend quests <Icon name="arrow" />
+							</button>
+						)}
 						{isBlendQuest(q.id) && q.active && !claimed && !readOnly && (
 							<button type="button" onClick={() => select(BLEND_PLANET)}>
 								View Blend quest · {questCode(q.id)} <Icon name="arrow" />

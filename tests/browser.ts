@@ -1543,6 +1543,7 @@ try {
 	);
 	await click("Refresh from Testnet");
 	await missions.getByText("10 of 11 completed").waitFor();
+	await bonus.getByText(/Blend XP recorded/i).waitFor();
 	assert.equal(await bonus.getByRole("button").count(), 0);
 	await page.evaluate(() => {
 		const status: Status = JSON.parse(
@@ -2118,6 +2119,36 @@ try {
 	await reward.getByText("+50 XP", { exact: true }).waitFor();
 	await click("Continue");
 	await meridianSheet.getByText("2 of 2 completed").waitFor();
+	// M01 and M02 are internal missions. G04 needs a verified Blend claim.
+	await page.evaluate(
+		(rule) => {
+			document.body.dataset.externalBonus = JSON.stringify(rule);
+			document.body.dataset.blendActive = "all";
+		},
+		{ ...local.quests[3], active: true, version: 2 },
+	);
+	await land(0);
+	await click("View Genesis quests");
+	await bonus.getByText(/G04 · Easy · Requires Blend XP/i).waitFor();
+	await bonus.getByText(/Meridian’s guild and mentorship/).waitFor();
+	assert.equal(
+		await bonus.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await bonus.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(
+			await missions.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/g04-meridian-${width}.png` });
+	}
+	await click("View Blend quests");
+	await page.getByRole("dialog", { name: "Blend" }).waitFor();
+	await pilot.getByText("0 of 6 completed").waitFor();
+	console.log(
+		"Passed G04 guidance after both Meridian quests and navigation to Blend",
+	);
 	console.log(
 		"Passed mentorship graph, notification, public review, legacy award and on-planet XP",
 	);
