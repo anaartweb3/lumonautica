@@ -72,6 +72,7 @@ fn genesis_external_bonus_uses_only_the_claimants_verified_blend_history() {
     let visitor = Address::generate(&e);
     c.register(&visitor, &String::from_str(&e, "Visitor"));
     c.travel(&visitor, &vec![&e, 0, 1, HOME]);
+    c.travel(&visitor, &vec![&e, HOME, 1, 0]);
     c.claim_xp(&visitor, &2);
     assert_eq!(
         c.try_claim_xp(&visitor, &4),
@@ -304,7 +305,7 @@ fn closing_positions_requires_the_same_wallet_prior_claim_and_reviewed_reserves(
 fn testnet_only_and_fails_closed_before_awarding() {
     let e = Env::default();
     let c = GameClient::new(&e, &game(&e));
-    assert_eq!(c.atlas().quests.len(), 7);
+    assert_eq!(c.atlas().quests.len(), 8);
     assert!(!c.atlas().quests.get(3).unwrap().active);
     e.mock_all_auths();
     let a = Address::generate(&e);
@@ -315,7 +316,7 @@ fn testnet_only_and_fails_closed_before_awarding() {
     let e = test_env();
     let c = GameClient::new(&e, &game(&e));
     let quests = c.atlas().quests;
-    assert_eq!(quests.len(), 13);
+    assert_eq!(quests.len(), 14);
     assert!(!quests.iter().any(|q| q.id == RETIRED_DEBT_FREE));
     assert!(
         c.try_configure_quest(&RETIRED_DEBT_FREE, &1, &true, &100, &10)

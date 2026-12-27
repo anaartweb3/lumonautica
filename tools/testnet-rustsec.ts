@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const lockHash =
 	"2085b4c04c4832f6d800be3a73508f6966d57138ec5ab064c045a40c54780e26";
 const wasmHash =
-	"f2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f";
+	"fa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a";
 const hostFindings = [
 	"RUSTSEC-2026-0387 crypto-bigint 0.5.5",
 	"RUSTSEC-2026-0620 curve25519-dalek 4.1.3",

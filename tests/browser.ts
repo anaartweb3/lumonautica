@@ -213,8 +213,8 @@ try {
 		await page.getByText("Flight preview").waitFor();
 		assert.equal(await page.locator(".craft.flying").count(), 0);
 		await button("End preview").click();
-		await button("Meridian, preview").click();
-		await page.getByText("Diplomatic · Preview").waitFor();
+		await button("Meridian, quests").click();
+		await page.getByText("Diplomatic · Meridian missions").waitFor();
 		await page.getByText("Genesis → Aquarius → Meridian").waitFor();
 		await page.keyboard.press("Escape");
 		await button("Curve, preview").click();
@@ -324,7 +324,7 @@ try {
 		await button("Pause motion").click();
 		assert.equal(await page.locator(".world canvas").count(), 0);
 		await button("Resume motion").click();
-		const meridian = button("Meridian, preview");
+		const meridian = button("Meridian, quests");
 		if (width < 720) await meridian.tap();
 		else {
 			await meridian.hover();
@@ -970,7 +970,7 @@ try {
 					sessionStorage.getItem("fixture-player") ?? "null",
 				);
 				const visited = rule.id === 7 ? 511 : rule.id === 3 ? 63 : 9;
-				status.location = { planet: 3, visited };
+				status.location = { planet: 0, visited };
 				if (rule.id === 1) status.player.guild = 7;
 				status.earned = [
 					{
@@ -981,7 +981,7 @@ try {
 				];
 				sessionStorage.setItem("fixture-player", JSON.stringify(status));
 			},
-			local.quests[id - 1],
+			{ ...local.quests[id - 1], home: 0 },
 		);
 		await click("Refresh from Testnet");
 		await page.getByRole("button", { name: "Claim XP", exact: true }).waitFor();
@@ -1137,7 +1137,7 @@ try {
 	await click("Connect wallet");
 	await click("Connect Varial");
 	await page.locator(".hud").waitFor();
-	await click("Genesis, quests");
+	await click("Genesis, current location, quests");
 	assert.ok(await hideCompleted.isChecked());
 	await offerReward(1);
 	assert.equal(await cards.count(), 6);
@@ -1559,6 +1559,19 @@ try {
 	});
 	await click("Refresh from Testnet");
 	await bonus.getByText(/Blend quest verified/).waitFor();
+	await bonus.getByText(/Land on Genesis/).waitFor();
+	assert.equal(await bonus.getByRole("button").count(), 0);
+	const land = async (planet: number) => {
+		await page.evaluate((id) => {
+			const status: Status = JSON.parse(
+				sessionStorage.getItem("fixture-player") ?? "null",
+			);
+			status.location.planet = id;
+			sessionStorage.setItem("fixture-player", JSON.stringify(status));
+		}, planet);
+		await click("Refresh from Testnet");
+	};
+	await land(0);
 	await bonus.getByRole("button", { name: "Claim XP" }).click();
 	await page
 		.getByText(
@@ -2008,6 +2021,106 @@ try {
 	await changeRole(3);
 	await applications.getByText("Application time unavailable").waitFor();
 	assert.equal(await badge.textContent(), "2");
+	// A ledger upgrade preserves prior guild claims and activates mentorship.
+	const contacts = [leader, moderator, member, former].map((wallet, i) => ({
+		wallet,
+		name: ["Zulu", "Atlas", "V".repeat(30), "Lummy"][i],
+		level: i + 2,
+		request: i + 1,
+		active: i < 3,
+		at: "2026-12-25T18:24:00Z",
+	}));
+	const links = {
+		pending: 1,
+		total: 0,
+		outgoing: contacts.slice(0, 3),
+		inbox: contacts.slice(3),
+		learners: [],
+		stale: false,
+	};
+	await page.route(`${url}/api/mentorship/**`, (route) =>
+		route.fulfill({
+			json: route.request().url().includes(self)
+				? links
+				: { ...links, pending: 0, inbox: [], outgoing: [] },
+		}),
+	);
+	await page.evaluate(
+		(rule) => {
+			document.body.dataset.meridian = "yes";
+			document.body.dataset.confirmClaim = "yes";
+			const status: Status = JSON.parse(
+				sessionStorage.getItem("fixture-player") ?? "null",
+			);
+			status.location.planet = 0;
+			status.earned = [{ rule, evidence: 128, at: status.time }];
+			sessionStorage.setItem("fixture-player", JSON.stringify(status));
+		},
+		local.quests.find((q) => q.id === 15) as (typeof local.quests)[number],
+	);
+	await click("Refresh from Testnet");
+	await page.keyboard.press("Escape");
+	const profileBadge = page
+		.getByRole("button", { name: "Profile", exact: true })
+		.locator(".application-badge");
+	await profileBadge.waitFor();
+	assert.equal(await profileBadge.textContent(), "1");
+	await click("Profile");
+	const graph = profile.locator(".mentor-map");
+	await graph.getByText("Mentors · 3 / 3").waitFor();
+	assert.equal(await graph.getByText("Lummy").count(), 0);
+	for (const width of [1440, 390, 320]) {
+		await page.setViewportSize({ width, height: 844 });
+		await graph.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		await page.screenshot({ path: `test-results/mentorship-${width}.png` });
+	}
+	await graph.getByText("Zulu").click();
+	await profile.getByText(leader, { exact: true }).waitFor();
+	await profile.getByText("This Lumonaut is your mentor.").waitFor();
+	links.outgoing.shift();
+	await page.clock.fastForward(20_000);
+	await click("Request mentorship");
+	await quote.getByText(/Mentorship activity is public/).waitFor();
+	await quote.getByText(new RegExp(leader)).waitFor();
+	await page.keyboard.press("Escape");
+	await back.click();
+	for (const action of ["Accept", "Decline"]) {
+		await click(action);
+		await quote.getByText(/Mentorship activity is public/).waitFor();
+		await quote
+			.getByText(action === "Accept" ? /Accept mentorship/ : /Decline request/)
+			.waitFor();
+		await page.keyboard.press("Escape");
+	}
+	links.stale = true;
+	await page.clock.fastForward(20_000);
+	await profileBadge.waitFor({ state: "detached" });
+	await page.keyboard.press("Escape");
+	await click("Genesis, current location, quests");
+	await missions.getByText(/M02 · Easy · Eligible/i).waitFor();
+	await missions.getByText(/Land on Meridian/).waitFor();
+	assert.equal(
+		await missions.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
+	await click("View Meridian quest · M02");
+	const meridianSheet = page.getByRole("dialog", { name: "Meridian" });
+	await meridianSheet.getByText(/Land on Meridian/).waitFor();
+	assert.equal(
+		await meridianSheet.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
+	await land(7);
+	await click("Claim XP");
+	await click("Confirm in Varial");
+	await reward.getByText(/M02/).waitFor();
+	await reward.getByText("+50 XP", { exact: true }).waitFor();
+	await click("Continue");
+	await meridianSheet.getByText("2 of 2 completed").waitFor();
+	console.log(
+		"Passed mentorship graph, notification, public review, legacy award and on-planet XP",
+	);
 	await page.keyboard.press("Escape");
 	await click("Wallet details");
 	await click("Disconnect");

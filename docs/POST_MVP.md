@@ -6,7 +6,7 @@ Companion to [the MVP specification](MVP.md). This is a parking lot of ideas fro
 
 ## 1. Guild achievement collection
 
-Soroban and Meridian are already visitable technical and diplomatic previews in the MVP. Specialized missions, guild diplomacy and live events on those planets remain future ideas.
+Meridian hosts guild and mentorship missions. Guild diplomacy, specialized Soroban missions and live events remain future ideas.
 
 Start here if guilds need a shared goal. Derive a read-only collection from indexed events. Show the remaining contributions and who helped, without creating a second currency.
 
@@ -40,8 +40,8 @@ World bosses can aggregate contributions across guilds at Meridian or during a D
 
 ## 3. Mentorship and community
 
-- Up to three active mentors per learner. Require mutual approval and allow either party to end a link. Decide whether cross-guild links are allowed. If guild-only, dissolve active links on departure.
-- Show a consent-based mentorship graph on Lumonaut profiles. Address cycles, unwanted links, visibility, harassment reports and deletion. Never publish private handles in graph metadata.
+- Meridian already supports three mentor slots, cross-guild requests and approved profile links. Consider blocking, reporting and anti-spam controls before wider rollout.
+- Keep profiles limited to direct links unless multi-hop graphs have safe bounds and cycle handling. Never publish private handles in graph metadata.
 - Consider a request-for-help signal on a quest. Continue conversations in external channels. Built-in chat has no planned release.
 - Measure independent follow-up by learners. A signed interaction alone cannot establish that teaching occurred.
 - Potential later marketplace for free or fixed-price lessons, duration, optional tips and sponsored learning. Before taking payments define mutually confirmed completion, cancellations, timeouts, disputes and refunds. Keep recordings and private conversations off-chain. Require explicit permission for any recording.
@@ -85,7 +85,7 @@ The original XP-proportional dissolution idea is unresolved. Permanent personal 
 
 1. Test whether new Lumonauts can find their first quest, understand the wallet confirmation and join a guild.
 2. Trial guild achievements from existing data, then a single relay without monetary rewards.
-3. Compare participation, retention and moderation burden before adding mentorship, seasons or campaign administration.
+3. Compare participation, retention and moderation burden before adding seasons or campaign administration.
 4. Evaluate paid features only after separate threat modeling, security review and abuse testing.
 
 The standalone invariant bounty marketplace remains a separate project idea. It has no dependency on this game's launch.

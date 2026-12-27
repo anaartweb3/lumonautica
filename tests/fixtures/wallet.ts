@@ -163,11 +163,15 @@ export async function read(_: Network, method: string, key?: string | number) {
 				planets: local.planets.slice(0, 8),
 			}),
 			quests: [
-				...local.quests.map((q) =>
-					q.id === 4 && document.body.dataset.externalBonus
-						? JSON.parse(document.body.dataset.externalBonus)
-						: q,
-				),
+				...local.quests
+					.filter((q) => q.id !== 15 || document.body.dataset.meridian)
+					.map((q) =>
+						q.id === 1 && !document.body.dataset.meridian
+							? { ...q, home: 0 }
+							: q.id === 4 && document.body.dataset.externalBonus
+								? JSON.parse(document.body.dataset.externalBonus)
+								: q,
+					),
 				...blendRules(),
 			],
 			settings: {
@@ -206,6 +210,7 @@ export async function prepare(
 	}
 	if (
 		method !== "register" &&
+		!method.includes("mentor") &&
 		method !== "claim_xp" &&
 		method !== "create_guild"
 	)
@@ -214,6 +219,7 @@ export async function prepare(
 		document.body.dataset.registration = String(args[0]);
 	if (
 		method === "claim_xp" ||
+		method.includes("mentor") ||
 		method === "create_guild" ||
 		args[0] === "FirstLumonaut" ||
 		document.body.dataset.confirmRegistration
@@ -274,6 +280,7 @@ export async function submit(
 				? { rule, at: status.time, evidence: 1 << rule.home }
 				: status.earned.find((c) => c.rule.id === quote.args[0]);
 		if (!award) throw Error("Missing test reward");
+		if (award.rule.home !== status.location.planet) throw Error("Wrong planet");
 		status.player.energy -= award.rule.energy;
 		if (document.body.dataset.confirmClaim === "delayed")
 			document.body.dataset.oldProfile = saved;

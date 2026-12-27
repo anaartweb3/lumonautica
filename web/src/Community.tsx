@@ -5,6 +5,7 @@ import {
 	type Atlas,
 	type Status,
 	type Guild,
+	MENTOR_QUEST,
 	type Player,
 	problem,
 	type Feedback,
@@ -16,6 +17,7 @@ import {
 } from "./game.ts";
 import { Avatar, Icon } from "./Art.tsx";
 import { ErrorAlert } from "./Feedback.tsx";
+import { Mentorship, type useMentorship } from "./Mentorship.tsx";
 type Props = {
 	page: string;
 	viewUser: string;
@@ -26,6 +28,8 @@ type Props = {
 	wallet: string;
 	network: Network | null;
 	ownRoster: ReturnType<typeof useRoster>;
+	mentoring: ReturnType<typeof useMentorship>;
+	findMentor: () => void;
 	act: Act;
 	playable: boolean;
 	say: (message: Feedback) => void;
@@ -390,6 +394,8 @@ export function Community({
 	wallet,
 	network,
 	ownRoster,
+	mentoring,
+	findMentor,
 	act,
 	playable,
 	say,
@@ -540,6 +546,16 @@ export function Community({
 						{roles[player.role]} {p.guild > 0 && `· Guild #${p.guild}`}
 					</p>
 				</div>
+				{atlas.quests.some((q) => q.id === MENTOR_QUEST) && (
+					<Mentorship
+						key={a}
+						{...{ network, wallet, viewProfile, act, playable }}
+						subject={a}
+						name={p.name}
+						mine={mentoring}
+						find={findMentor}
+					/>
+				)}
 				<h3>Visited planets</h3>
 				<p>
 					{atlas.planets

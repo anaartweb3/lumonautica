@@ -35,6 +35,7 @@ export async function initialize(pool: pg.Pool) {
  kind text NOT NULL,data jsonb NOT NULL, PRIMARY KEY(scope,tx,id),UNIQUE(scope,id));
  CREATE INDEX IF NOT EXISTS by_kind ON game_events(scope,kind,(data->>0),ledger DESC,id DESC);
  CREATE INDEX IF NOT EXISTS visits_by_planet ON game_events(scope,(data->>1),(data->>0)) WHERE kind='visit';
+ CREATE INDEX IF NOT EXISTS by_mentor ON game_events(scope,(data->>1),(data->>0),ledger DESC,id DESC) WHERE kind='mentor';
  CREATE TABLE IF NOT EXISTS checkpoints(scope text PRIMARY KEY, ledger bigint NOT NULL, touched timestamptz NOT NULL DEFAULT now());
  CREATE TABLE IF NOT EXISTS contacts(scope text NOT NULL,wallet text NOT NULL,box bytea NOT NULL,PRIMARY KEY(scope,wallet));
  CREATE OR REPLACE VIEW current_players AS SELECT DISTINCT ON(scope,data->>0)
@@ -136,6 +137,44 @@ export async function planetVisitors(pool: pg.Pool, n: Deployment, id: number) {
 	);
 	return result.rows[0] ?? null;
 }
+// A learner's monotonically increasing request ID distinguishes a replacement
+// request from an old one. Read both sides and the checkpoint in one snapshot.
+export async function mentorship(
+	pool: pg.Pool,
+	n: Deployment,
+	wallet: string,
+	inbox = 0,
+	page = 0,
+) {
+	const result = await pool.query(
+		`
+      WITH latest AS (
+        SELECT DISTINCT ON (data->>0,data->>1)
+          data->>0 AS learner, data->>1 AS mentor, (data->>2)::bigint AS serial,
+          (data->>3)::int AS state, at, ledger, id
+        FROM game_events WHERE scope=$1 AND kind='mentor' AND (data->>0=$2 OR data->>1=$2)
+        ORDER BY data->>0,data->>1,ledger DESC,id DESC
+      ), links AS (
+        SELECT p.id AS wallet,p.name,p.level,l.serial AS request,l.at,
+          l.state=2 AS active,l.learner=$2 AS outgoing,l.ledger,l.id
+        FROM latest l JOIN current_players p ON p.scope=$1 AND
+          p.id=CASE WHEN l.learner=$2 THEN l.mentor ELSE l.learner END
+        WHERE l.state>0
+      )
+      SELECT ledger, touched<now()-interval '30 seconds' AS stale,
+        (SELECT count(*)::int FROM links WHERE NOT outgoing AND NOT active) AS pending,
+        (SELECT count(*)::int FROM links WHERE NOT outgoing AND active) AS total,
+        COALESCE((SELECT json_agg(l ORDER BY request) FROM links l WHERE outgoing),'[]') AS outgoing,
+        COALESCE((SELECT json_agg(l ORDER BY ledger,id) FROM
+          (SELECT * FROM links WHERE NOT outgoing AND NOT active ORDER BY ledger,id LIMIT 5 OFFSET $3) l),'[]') AS inbox,
+        COALESCE((SELECT json_agg(l ORDER BY ledger,id) FROM
+          (SELECT * FROM links WHERE NOT outgoing AND active ORDER BY ledger,id LIMIT 3 OFFSET $4) l),'[]') AS learners
+      FROM checkpoints WHERE scope=$1`,
+		[scope(n), wallet, inbox * 5, page * 3],
+	);
+	return result.rows[0] ?? null;
+}
+
 export async function roster(pool: pg.Pool, n: Deployment, id: number) {
 	// A new offer (including cancellation), acceptance or archive supersedes
 	// earlier offers. A recipient who leaves and rejoins loses the old offer.

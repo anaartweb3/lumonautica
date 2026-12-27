@@ -22,6 +22,10 @@ import {
 export { read } from "./chain.ts";
 export { checkBlend, estimateBlendDebt } from "./blend.ts";
 export const fields: Record<Action, string[]> = {
+	request_mentor: ["Mentor"],
+	answer_mentor: ["Learner", "Request", "Decision"],
+	cancel_mentor: ["Mentor", "Request"],
+	end_mentorship: ["Learner", "Mentor", "Request"],
 	register: ["Name"],
 	travel: ["Route"],
 	claim_xp: ["Quest ID"],

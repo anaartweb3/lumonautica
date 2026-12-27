@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import type { Pool } from "pg";
 import {
 	history,
+	mentorship,
 	planetVisitors,
 	rankings,
 	roster,
@@ -60,6 +61,21 @@ export function application(
 	if (live) {
 		const { pool, n, auth } = live;
 		if (auth) privateRoutes(app, pool, n, auth, origin);
+		app.get<{
+			Params: { id: string };
+			Querystring: { inbox?: string; page?: string };
+		}>("/api/mentorship/:id", async (req, reply) => {
+			const { id } = req.params;
+			const { inbox = "0", page = "0" } = req.query;
+			if (
+				!/^[GC][A-Z2-7]{55}$/.test(id) ||
+				![inbox, page].every(
+					(v) => typeof v === "string" && /^\d{1,7}$/.test(v),
+				)
+			)
+				return reply.code(400).send();
+			return mentorship(pool, n, id, Number(inbox), Number(page));
+		});
 		app.get<{ Params: { id: string } }>(
 			"/api/planets/:id/visitors",
 			async (req, reply) => {

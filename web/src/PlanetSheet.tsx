@@ -7,6 +7,7 @@ import {
 	type Atlas,
 	shortest,
 	CURVE_PLANET,
+	MERIDIAN,
 	origins,
 	numberOfVisits,
 	explorationProgress,
@@ -89,6 +90,7 @@ type Props = {
 	network: Network | null;
 	wallet: string;
 	select: (id: number) => void;
+	navigate: (page: "Guild" | "Leaderboard" | "Profile") => void;
 	act: Act;
 	playable: boolean;
 	syncingClaim?: number;
@@ -107,6 +109,7 @@ export function PlanetSheet({
 	network,
 	wallet,
 	select,
+	navigate,
 	act,
 	playable,
 	syncingClaim,
@@ -121,6 +124,8 @@ export function PlanetSheet({
 	);
 	const sky = useSky();
 	const blend = !readOnly && network && p.id === BLEND_PLANET && p.active;
+	const meridian =
+		p.id === MERIDIAN && atlas.quests.some((q) => q.home === MERIDIAN);
 	const quests = atlas.quests.filter(
 		(q) => isBlendQuest(q.id) && q.home === BLEND_PLANET && q.active,
 	);
@@ -139,6 +144,7 @@ export function PlanetSheet({
 				? "Lending · Blend missions"
 				: "Lending · Testnet preview";
 		if (p.id === 0) return "Home port · Genesis quests";
+		if (meridian) return "Diplomatic · Meridian missions";
 		if (p.id === 6) return "Technical · Preview";
 		if (p.id === 7) return "Diplomatic · Preview";
 		if (p.id === CURVE_PLANET)
@@ -176,7 +182,9 @@ export function PlanetSheet({
 						<strong>G07 · {exploration.name}</strong>
 						<span>
 							{status.earned.some((c) => c.rule.id === 7)
-								? "Ready to claim"
+								? status?.location.planet === 0
+									? "Ready to claim"
+									: "Return to Genesis"
 								: `${progress.count} / ${progress.total} visited`}{" "}
 							· +{exploration.xp} XP
 						</span>
@@ -246,12 +254,23 @@ export function PlanetSheet({
 					{...{ wallet, status, quests, playable, syncingClaim, act }}
 				/>
 			)}
-			{p.id === 0 ? (
+			{(p.id === 0 || meridian) && (
 				<MissionLog
 					progress={progress}
-					{...{ atlas, status, readOnly, act, playable, syncingClaim, select }}
+					{...{
+						atlas,
+						status,
+						readOnly,
+						act,
+						playable,
+						syncingClaim,
+						select,
+						meridian,
+						navigate,
+					}}
 				/>
-			) : (
+			)}
+			{p.id !== 0 && (
 				<button type="button" onClick={() => select(0)}>
 					View Genesis quests <Icon name="arrow" />
 				</button>
@@ -287,6 +306,8 @@ function PlanetProgress({
 
 function MissionLog({
 	atlas,
+	meridian,
+	navigate,
 	progress,
 	select,
 	status,
@@ -303,9 +324,16 @@ function MissionLog({
 	| "playable"
 	| "syncingClaim"
 	| "select"
-> & { progress: ReturnType<typeof explorationProgress> | null }) {
+	| "navigate"
+> & {
+	meridian: boolean;
+	progress: ReturnType<typeof explorationProgress> | null;
+}) {
 	const { hideCompleted, filter } = useQuestFilter();
-	const active = atlas.quests.filter((q) => q.active);
+	const quests = meridian
+		? atlas.quests.filter((q) => q.home === MERIDIAN)
+		: atlas.quests;
+	const active = quests.filter((q) => q.active);
 	const completed = active.filter((q) =>
 		status?.claimed.some((c) => c.rule.id === q.id),
 	).length;
@@ -318,7 +346,7 @@ function MissionLog({
 		<>
 			<div className="mission-heading">
 				<div>
-					<h3>Mission log</h3>
+					<h3>{meridian ? "Meridian quests" : "Mission log"}</h3>
 					<div className="mission-progress">
 						{status
 							? `${completed} of ${active.length} completed`
@@ -328,9 +356,13 @@ function MissionLog({
 				{filter}
 			</div>
 			{active.length > 0 && completed === active.length && (
-				<p>Exploration complete. You’ve claimed all active quests.</p>
+				<p>
+					{meridian
+						? "You’ve claimed both Meridian rewards."
+						: "Exploration complete. You’ve claimed all active quests."}
+				</p>
 			)}
-			{atlas.quests
+			{quests
 				.map((q) => claimState(q, status))
 				.filter(({ claimed }) => !hideCompleted || !claimed)
 				.sort(
@@ -348,15 +380,20 @@ function MissionLog({
 						tabIndex={q.id === 7 ? -1 : undefined}
 					>
 						<small>
-							{questCode(q.id)} · {["", "Easy", "Medium", "Hard"][q.difficulty]}{" "}
-							· {readOnly && q.active ? "Preview" : stage}
+							{questCode(q.id, q.home)} ·{" "}
+							{["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
+							{readOnly && q.active
+								? "Preview"
+								: earned && status?.location.planet !== q.home
+									? "Eligible"
+									: stage}
 						</small>
 						<h3>{q.name}</h3>
 						<p>
 							{q.id === 4 && !q.active
 								? inactiveBonus
 								: q.id === 4 && earned
-									? "Blend quest verified. Claim your Genesis bonus from any planet."
+									? "Blend quest verified. Claim your bonus on Genesis."
 									: q.description}{" "}
 							{q.id === 1
 								? "Joining requires level 2. Founding is available at level 1."
@@ -375,6 +412,21 @@ function MissionLog({
 								View Blend quest · {questCode(q.id)} <Icon name="arrow" />
 							</button>
 						)}
+						{q.home === MERIDIAN && !claimed && !meridian && !readOnly && (
+							<button type="button" onClick={() => select(MERIDIAN)}>
+								View Meridian quest · {questCode(q.id, q.home)}{" "}
+								<Icon name="arrow" />
+							</button>
+						)}
+						{meridian && !claimed && !earned && status && q.active && (
+							<button
+								type="button"
+								onClick={() => navigate(q.id === 1 ? "Guild" : "Leaderboard")}
+							>
+								{q.id === 1 ? "Browse guilds" : "Find a mentor"}{" "}
+								<Icon name="arrow" />
+							</button>
+						)}
 						{claimed && (
 							<p>
 								Earned{" "}
@@ -387,12 +439,21 @@ function MissionLog({
 											.join(", ")}
 							</p>
 						)}
-						{earned && status && (
-							<QuestClaim
-								quest={q}
-								{...{ status, playable, act, syncingClaim }}
-							/>
+						{earned && status && status.location.planet !== q.home && (
+							<p className="claim-location">
+								Ready · Land on {atlas.planets[q.home].name} to claim XP.
+							</p>
 						)}
+						{earned &&
+							status &&
+							status.location.planet === q.home &&
+							q.home === (meridian ? MERIDIAN : 0) &&
+							!readOnly && (
+								<QuestClaim
+									quest={q}
+									{...{ status, playable, act, syncingClaim }}
+								/>
+							)}
 					</article>
 				))}
 		</>

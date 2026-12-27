@@ -49,11 +49,13 @@ Playwright needs a matching Chromium build in the environment running the tests.
 ## Judge walkthrough
 
 1. Inspect the map, planet list, travel costs and mission log before connecting. Open the leaderboard. An unconfigured deployment has no standings.
-2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, claims G01, visits Soroswap and claims G02. The guild reaches level 2.
-3. The second Lumonaut registers, visits Soroswap, claims G02, then visits Blend, Aquarius, XOXNO and Reflx. The final trip crosses Aquarius. Five distinct arrivals and six hops leave 70 energy before regeneration. Claiming G03 reaches level 2.
-4. The explorer joins for free and claims G01. Check for 150 XP, level 2 and a combined guild level of 4. Fly through Aquarius to Meridian, then land on Soroban. Continue through Genesis, Soroswap and Blend to Curve to finish the nine-planet map. Claim G07 for 100 XP. The test checks 250 total XP, 35 remaining energy before regeneration, the recipient balance, duplicate rejection, ownership transfer, a same-code upgrade, events and indexed totals.
+2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, visits Soroswap, returns to Genesis for G02 and continues via Soroban to Meridian for M01.
+3. The explorer lands on Soroswap, Blend, Aquarius, XOXNO and Reflx, then returns through Aquarius to Genesis. Claim G02 and G03 on Genesis for level 2 with 60 energy remaining.
+4. The explorer joins for free and flies via Aquarius to Meridian to claim M01. Land on Soroban, fly via Genesis, Soroswap and Blend to Curve, then return to Genesis to claim G07. The explorer has 250 XP and 10 energy before regeneration. The founder accepts a mentorship request. The explorer returns to Meridian to claim M02, reaching 300 XP and level 3. The test also checks the indexed graph, fee transfer, duplicate rejection and upgrade.
 
-To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and claims G07 without another flight. It then adds Curve and verifies that landing there cannot award G07 a second time.
+To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and returns to Genesis to claim G07. It then adds Curve and verifies that landing there cannot award G07 a second time.
+
+Every XP claim requires a landing on the quest’s planet. The mission log shows where to collect eligible rewards. On Meridian, M01 preserves the original G01 guild reward and M02 rewards the learner’s first accepted mentor. Open another player’s profile to request mentorship. Check **Profile** for incoming requests and accepted links. Testnet records requests and decisions publicly, including declines and cancellations.
 
 G03 accepts any five distinct arrivals beyond Genesis. G04 v2 requires a verified Blend claim on a supported Testnet game. G05 and G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
 
@@ -71,7 +73,7 @@ TEST_RELEASE3=1 bash tools/ledger-test.sh
 
 ## Blend v2.1 Testnet pilot
 
-On an upgraded game, claim XP for any one B01–B06 quest. Open **Genesis → Mission log** from any planet to claim G04 for another 50 XP at zero energy cost. Earlier Blend claims on this game count automatically. No return flight or new Blend transaction is needed. Release 4 still shows G04 as inactive.
+On an upgraded game, claim XP for any one B01–B06 quest. Return to **Genesis → Mission log** to claim G04 for another 50 XP at zero energy cost. Earlier Blend claims on this game count automatically. No new Blend transaction is needed. Release 4 still shows G04 as inactive.
 
 On a configured Testnet site, connect your test wallet and open Blend. Opening Blend or selecting **Refresh from Testnet** reloads your supplies, collateral and loans. Use **Check position** or B06’s **Recheck loan** if you just borrowed in another tab. **Open Blend Testnet** takes you to the official app. The [Blend quests](docs/MVP.md#blend-v21-quests) verify your v2.1 position again when you claim. Older contracts show previews for unsupported quests.
 

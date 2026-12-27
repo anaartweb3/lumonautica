@@ -5,6 +5,8 @@ pub mod blend;
 
 const EXTERNAL: u32 = 4;
 pub const ALL_PLANETS: u32 = 7;
+pub const MERIDIAN: u32 = 7;
+pub const MENTOR: u32 = 15; // ID 14 remains reserved for retired B07.
 
 #[contracttype]
 #[derive(Clone)]
@@ -22,6 +24,7 @@ pub enum Objective {
     BlendCollateral,
     BlendBorrow,
     BlendDebtFree, // Retained to decode B07 awards from release 2.
+    Mentorship,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -145,8 +148,38 @@ pub fn add_all_planets(e: &Env) {
     };
     put(e, &key, &rule);
 }
+pub fn mentor_rule(e: &Env, active: bool) -> Quest {
+    Quest {
+        id: MENTOR,
+        name: String::from_str(e, "Find your mentor"),
+        description: String::from_str(
+            e,
+            "Ask a Lumonaut to be your mentor. Your first accepted request earns this reward.",
+        ),
+        home: MERIDIAN,
+        version: 1,
+        objective: Objective::Mentorship,
+        difficulty: 1,
+        min_level: 1,
+        xp: 50,
+        energy: 0,
+        active,
+    }
+}
+fn guild_home(e: &Env) -> u32 {
+    // Keep old maps playable until Meridian is appended.
+    if e.storage().persistent().has(&Key::Planet(MERIDIAN)) {
+        MERIDIAN
+    } else {
+        0
+    }
+}
 pub fn read(e: &Env, id: u32) -> Quest {
     let mut q: Quest = need(e, &Key::Quest(id));
+    if id == 1 {
+        q.home = guild_home(e);
+        q.active &= galaxy::planet(e, q.home).active;
+    }
     // Testnet G04 v2 supersedes the dormant definition on existing deployments
     // as well as fresh games. Its terms are fixed for historical claims.
     if id == EXTERNAL && blend::testnet(e) {
@@ -236,13 +269,22 @@ pub fn pending(e: &Env, a: &Address, id: u32) -> Option<Award> {
             at,
         });
     }
-    get(e, &Key::Earned(a.clone(), id)).or_else(|| {
-        if id == ALL_PLANETS {
-            legacy_exploration(e, a)
-        } else {
-            None
-        }
-    })
+    // Relocate pending G01 to M01 without changing its ID, evidence, XP or
+    // cost. Existing claims retain their original location and block replays.
+    get::<Award>(e, &Key::Earned(a.clone(), id))
+        .map(|mut award| {
+            if id == 1 {
+                award.rule.home = guild_home(e);
+            }
+            award
+        })
+        .or_else(|| {
+            if id == ALL_PLANETS {
+                legacy_exploration(e, a)
+            } else {
+                None
+            }
+        })
 }
 
 fn earn(e: &Env, a: &Address, q: Quest, evidence: u32) {
@@ -270,6 +312,9 @@ fn earn(e: &Env, a: &Address, q: Quest, evidence: u32) {
 pub fn admitted(e: &Env, a: &Address, id: u32) {
     earn(e, a, read(e, 1), id)
 }
+pub fn mentored(e: &Env, a: &Address) {
+    earn(e, a, mentor_rule(e, true), 1 << MERIDIAN)
+}
 pub fn visit(e: &Env, a: &Address, id: u32) {
     if id == 0 {
         return;
@@ -296,10 +341,14 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     let award = if blend::IDS.contains(&id) {
         blend::award(e, a, id)
     } else {
-        // Only Genesis quests can have a pending entitlement.
-        assert_with_error!(e, id <= ALL_PLANETS, Error::Unavailable);
+        assert_with_error!(e, id <= ALL_PLANETS || id == MENTOR, Error::Unavailable);
         pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable))
     };
+    assert_with_error!(
+        e,
+        galaxy::location(e, a).planet == award.rule.home,
+        Error::ClaimPlanet
+    );
     let mut c = counts(e, a);
     c.homes |= 1 << award.rule.home;
     if award.rule.difficulty == 2 {

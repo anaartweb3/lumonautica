@@ -411,7 +411,7 @@ export function Galaxy({
 							{remaining === 0
 								? "Exploration complete"
 								: status?.earned.length
-									? "Claim your XP"
+									? "Rewards ready"
 									: status
 										? "Genesis quests"
 										: "Begin at Genesis"}

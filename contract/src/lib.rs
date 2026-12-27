@@ -7,6 +7,7 @@ mod state;
 use galaxy::{Location, Planet};
 use guilds::Guild;
 use players::Player;
+use players::mentorship::{self, Change};
 use quests::{Award, Quest};
 use soroban_sdk::{
     Address, BytesN, Env, String, Vec, assert_with_error, contract, contractimpl, contracttype,
@@ -98,7 +99,7 @@ impl Game {
         players::refresh(&mut player, time);
         let mut earned = Vec::new(&e);
         let mut claimed = Vec::new(&e);
-        for id in 1..=quests::ALL_PLANETS {
+        for id in (1..=quests::ALL_PLANETS).chain([quests::MENTOR]) {
             if let Some(q) = get(&e, &Key::Claim(a.clone(), id)) {
                 claimed.push_back(q)
             } else if let Some(q) = quests::pending(&e, &a, id) {
@@ -142,6 +143,9 @@ impl Game {
                 quests.push_back(quests::blend::rule(&e, id, active));
             }
         }
+        if let Some(meridian) = planets.get(quests::MERIDIAN) {
+            quests.push_back(quests::mentor_rule(&e, meridian.active));
+        }
         Atlas {
             settings: settings(&e),
             planets,
@@ -155,6 +159,31 @@ impl Game {
     pub fn register(e: Env, a: Address, name: String) {
         players::register(&e, &a, name);
         galaxy::start(&e, &a);
+    }
+    pub fn mentors(e: Env, learner: Address) -> Vec<mentorship::Link> {
+        settings(&e);
+        mentorship::book(&e, &learner).links
+    }
+    pub fn request_mentor(e: Env, a: Address, mentor: Address) {
+        guard(&e, &a);
+        mentorship::request(&e, &a, &mentor);
+    }
+    pub fn answer_mentor(e: Env, a: Address, learner: Address, request: u32, accept: bool) {
+        guard(&e, &a);
+        let change = if accept { Change::Accept } else { Change::Deny };
+        mentorship::change(&e, &learner, &a, request, change);
+        if accept {
+            quests::mentored(&e, &learner);
+        }
+    }
+    pub fn cancel_mentor(e: Env, a: Address, mentor: Address, request: u32) {
+        guard(&e, &a);
+        mentorship::change(&e, &a, &mentor, request, Change::Cancel);
+    }
+    pub fn end_mentorship(e: Env, a: Address, learner: Address, mentor: Address, request: u32) {
+        guard(&e, &a);
+        assert_with_error!(&e, a == learner || a == mentor, Error::Role);
+        mentorship::change(&e, &learner, &mentor, request, Change::End);
     }
     pub fn travel(e: Env, a: Address, path: Vec<u32>) {
         guard(&e, &a);

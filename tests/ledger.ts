@@ -24,6 +24,7 @@ import { decode, sync } from "../api/indexer.ts";
 import {
 	database,
 	initialize,
+	mentorship,
 	planetVisitors,
 	rankings,
 } from "../api/store.ts";
@@ -166,7 +167,9 @@ assert.deepEqual(
 );
 assert.deepEqual(
 	atlas.quests.map(({ objective: _, ...q }: Record<string, unknown>) => q),
-	schema1 ? local.quests.slice(0, 6) : local.quests,
+	legacy
+		? local.quests.slice(0, schema1 ? 6 : 7).map((q) => ({ ...q, home: 0 }))
+		: local.quests,
 );
 assert.equal(atlas.settings.schema, schema1 ? 1 : 2);
 if (release3 && legacy) {
@@ -192,17 +195,19 @@ assert.equal(
 	(await rpcServer.getAccountEntry(owner)).balance - before,
 	500000000n,
 );
-await run(founder, "claim_xp", 1);
+if (legacy) await run(founder, "claim_xp", 1);
 await run(founder, "travel", [0, 1]);
+if (!legacy) await run(founder, "travel", [1, 0]);
 await run(founder, "claim_xp", 2);
-await run(founder, "travel", [1, 0, 6]);
+await run(founder, "travel", legacy ? [1, 0, 6] : [0, 6]);
 await run(founder, "travel", [6, 7]);
+if (!legacy) await run(founder, "claim_xp", 1);
 assert.deepEqual((await read("status", addr(founder.publicKey()))).location, {
 	planet: 7,
 	visited: 195,
 });
 await run(explorer, "travel", [0, 1]);
-await run(explorer, "claim_xp", 2);
+if (legacy) await run(explorer, "claim_xp", 2);
 for (const route of [
 	[1, 2],
 	[2, 3],
@@ -210,14 +215,26 @@ for (const route of [
 	[4, 3, 5],
 ])
 	await run(explorer, "travel", route);
+if (!legacy) {
+	await assert.rejects(
+		simulate(
+			explorer,
+			game.call("claim_xp", addr(explorer.publicKey()), u32(2)),
+		),
+		/Contract, #22/,
+	);
+	await run(explorer, "travel", [5, 3, 0]);
+	await run(explorer, "claim_xp", 2);
+}
 await run(explorer, "claim_xp", 3);
 await run(explorer, "join", 1);
+if (!legacy) await run(explorer, "travel", [0, 3, 7]);
 await run(explorer, "claim_xp", 1);
 assert.equal((await read("guild", u32(1))).score, "4");
 const status = await read("status", addr(explorer.publicKey()));
 assert.deepEqual(
 	[status.player.xp, status.level, status.player.energy, status.claimed.length],
-	["150", 2, 70, 3],
+	["150", 2, legacy ? 70 : 50, 3],
 );
 assert.deepEqual(
 	(
@@ -229,7 +246,7 @@ assert.deepEqual(
 	).slice(0, 3),
 	[1, 1, 1],
 );
-await run(explorer, "travel", [5, 3, 7]);
+if (legacy) await run(explorer, "travel", [5, 3, 7]);
 const claimAll = game.call("claim_xp", addr(explorer.publicKey()), u32(7));
 await assert.rejects(simulate(explorer, claimAll), /Contract, #9/);
 if (!release3) await run(explorer, "travel", [7, 6]);
@@ -299,10 +316,12 @@ assert.deepEqual(
 	[ready.earned[0].rule.id, ready.earned[0].rule.xp, ready.earned[0].evidence],
 	[7, 100, schema1 ? 255 : 511],
 );
+await assert.rejects(simulate(explorer, claimAll), /Contract, #22/);
+await run(explorer, "travel", schema1 ? [6, 0] : [8, 2, 1, 0]);
 await run(explorer, "claim_xp", 7);
 if (schema1) {
 	await addCurve();
-	await run(explorer, "travel", toCurve);
+	await run(explorer, "travel", [0, 1, 2, 8]);
 	console.info("Confirmed Curve addition after the eight-planet award");
 }
 await assert.rejects(simulate(explorer, claimAll), /Contract, #10/);
@@ -315,9 +334,9 @@ assert.deepEqual(
 		finished.claimed.length,
 		finished.earned.length,
 	],
-	["250", 2, 35, 4, 0],
+	["250", 2, schema1 ? 35 : release3 ? 20 : 10, 4, 0],
 );
-assert.deepEqual(finished.location, { planet: 8, visited: 511 });
+assert.deepEqual(finished.location, { planet: schema1 ? 8 : 0, visited: 511 });
 await assert.rejects(
 	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(1))),
 	/Contract, #10/,
@@ -340,11 +359,36 @@ assert.equal(
 for (const kind of ["planet", "edges"])
 	assert.equal(events.filter((x) => x.kind === kind).length, legacy ? 1 : 0);
 if (process.env.ISOLATED_PG_URL) {
+	const learner = explorer.publicKey(),
+		mentor = founder.publicKey();
+	await run(explorer, "request_mentor", mentor);
+	await run(founder, "answer_mentor", learner, 1, true);
+	const bonus = game.call("claim_xp", addr(learner), u32(15));
+	await assert.rejects(simulate(explorer, bonus), /Contract, #22/);
+	await run(explorer, "travel", schema1 ? [8, 4, 3, 7] : [0, 3, 7]);
+	await run(explorer, "claim_xp", 15);
+	await assert.rejects(simulate(explorer, bonus), /Contract, #10/);
+	assert.equal((await read("guild", u32(1))).score, "5");
 	const pool = database(process.env.ISOLATED_PG_URL);
 	try {
 		await initialize(pool);
 		await sync(pool, n, rpcServer);
 		assert.equal(await sync(pool, n, rpcServer), false);
+		const links = await mentorship(pool, n, mentor);
+		assert.equal(links.pending, 0);
+		assert.equal(links.total, 1);
+		assert.equal(links.learners[0].wallet, learner);
+		assert.equal((await mentorship(pool, n, learner)).outgoing[0].active, true);
+		await run(explorer, "end_mentorship", learner, mentor, 1);
+		await run(explorer, "request_mentor", mentor);
+		await sync(pool, n, rpcServer);
+		const renewed = await mentorship(pool, n, mentor);
+		assert.equal(renewed.pending, 1);
+		assert.equal(renewed.total, 0);
+		assert.equal(renewed.inbox[0].request, 2);
+		await run(founder, "answer_mentor", learner, 2, false);
+		await sync(pool, n, rpcServer);
+		assert.equal((await mentorship(pool, n, mentor)).pending, 0);
 		const visits = await Promise.all(
 			local.planets.map((p) => planetVisitors(pool, n, p.id)),
 		);
@@ -360,9 +404,9 @@ if (process.env.ISOLATED_PG_URL) {
 			"",
 			explorer.publicKey(),
 		);
-		assert.equal(board.own.score, 250);
+		assert.equal(board.own.score, 300);
 		assert.equal(board.rows.length, 2);
-		assert.equal((await rankings(pool, n, "guilds", 0, "", "1")).own.score, 4);
+		assert.equal((await rankings(pool, n, "guilds", 0, "", "1")).own.score, 5);
 	} finally {
 		await pool.end();
 	}

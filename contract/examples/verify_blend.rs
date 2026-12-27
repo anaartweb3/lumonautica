@@ -242,7 +242,7 @@ fn main() {
         }
         println!("Preserved the B01 claim after a local schema 2 upgrade");
     }
-    assert_eq!(c.atlas().quests.len(), 13);
+    assert_eq!(c.atlas().quests.len(), if from_release4 { 13 } else { 14 });
     assert_eq!(
         c.status(&player)
             .unwrap()
@@ -322,6 +322,8 @@ fn main() {
     }
     // Historical claims survive a closed position, travel away and deactivation.
     c.travel(&player, &vec![&e, 2, 1]);
+    assert!(c.try_claim_xp(&player, &4).is_err());
+    c.travel(&player, &vec![&e, 1, 0]);
     planet.active = false;
     planet.version += 1;
     c.configure_planet(&planet);

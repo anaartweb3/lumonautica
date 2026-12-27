@@ -47,6 +47,7 @@ export function QuestClaim({
 	act: Act;
 	syncingClaim?: number;
 }) {
+	if (status.location.planet !== quest.home) return null;
 	if (syncingClaim === quest.id)
 		return (
 			<p role="status">

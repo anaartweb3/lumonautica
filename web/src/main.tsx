@@ -13,6 +13,7 @@ import {
 	type ReactNode,
 } from "react";
 import { PlanetSheet } from "./PlanetSheet.tsx";
+import { mentorshipWarning, useMentorship } from "./Mentorship.tsx";
 import { Galaxy } from "./Galaxy.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { Control, Icon } from "./Art.tsx";
@@ -22,6 +23,7 @@ import {
 	type Network,
 	type Quest,
 	isBlendQuest,
+	MENTOR_QUEST,
 	RETIRED_B07,
 	type Status,
 	local,
@@ -127,6 +129,8 @@ function Sheet({
 }
 function reviewValue(quote: Quote, index: number, atlas: Atlas) {
 	const value = quote.args[index];
+	if (quote.method === "answer_mentor" && index === 2)
+		return value ? "Accept mentorship" : "Decline request";
 	if (Array.isArray(value))
 		return value.map((id) => atlas.planets[id].name).join(" → ");
 	if (quote.method === "create_guild" && index === 3) {
@@ -274,6 +278,16 @@ function Game({
 	const session = useRef(0),
 		latest = useRef(0);
 	const current = status?.location.planet ?? 0;
+	const hasMentorship = atlas.quests.some((q) => q.id === MENTOR_QUEST);
+	const mentoring = useMentorship(
+		hasMentorship && status && !readOnly ? network : null,
+		wallet,
+	);
+	const mentorCount =
+		online && !syncIssue && mentoring?.stale === false ? mentoring.pending : 0;
+	const profileLabel = mentorCount
+		? `${mentorCount} pending mentorship request${mentorCount === 1 ? "" : "s"}`
+		: undefined;
 	const guildId = !readOnly && wallet && status ? status.player.guild : 0;
 	const ownRoster = useRoster(
 		network,
@@ -597,7 +611,13 @@ function Game({
 				show("Registration complete");
 			} else {
 				report("syncing");
-				say(`${confirmations[q.method]} · Testnet`);
+				const message =
+					q.method === "answer_mentor"
+						? q.args[2]
+							? "Mentorship accepted"
+							: "Mentorship request declined"
+						: confirmations[q.method];
+				say(`${message} · Testnet`);
 				if (
 					q.method === "travel" ||
 					q.method === "create_guild" ||
@@ -724,12 +744,31 @@ function Game({
 							type="button"
 							key={key}
 							aria-current={activeTab === key ? "page" : undefined}
-							aria-description={key === "Guild" ? guildLabel : undefined}
-							title={key === "Guild" ? guildLabel : undefined}
+							aria-description={
+								key === "Guild"
+									? guildLabel
+									: key === "Profile"
+										? profileLabel
+										: undefined
+							}
+							title={
+								key === "Guild"
+									? guildLabel
+									: key === "Profile"
+										? profileLabel
+										: undefined
+							}
 							onClick={() => navigate(key)}
 						>
 							<Icon name={key} size={19} />
 							{key}
+							{key === "Profile" && profileLabel && (
+								<span className="guild-badges" aria-hidden="true">
+									<span className="application-badge">
+										{mentorCount > 99 ? "99+" : mentorCount}
+									</span>
+								</span>
+							)}
 							{key === "Guild" && guildLabel && (
 								<span className="guild-badges" aria-hidden="true">
 									{leadershipOffer && (
@@ -861,9 +900,8 @@ function Game({
 										(total, q) => total + (q.active ? q.xp : 0),
 										0,
 									)}{" "}
-									XP in total. See all missions in the Genesis mission log.
-									{atlas.quests.some((q) => isBlendQuest(q.id) && q.active) &&
-										" Claim Blend rewards on the Blend planet."}
+									XP in total. See all missions in the Genesis mission log. Land
+									on each quest’s home planet to claim its XP.
 								</p>
 								<p>
 									Pan with arrow keys, zoom with + or −, and press Home to
@@ -981,6 +1019,7 @@ function Game({
 							))}
 						{page === "Planet" && (
 							<PlanetSheet
+								navigate={navigate}
 								manualRefresh={manualRefresh}
 								readOnly={readOnly}
 								syncingClaim={syncingClaim}
@@ -1027,6 +1066,8 @@ function Game({
 										mode={depth === visits.length ? "visible" : "hidden"}
 									>
 										<Community
+											mentoring={mentoring}
+											findMentor={() => navigate("Leaderboard")}
 											page={visit ? "Profile" : page}
 											viewUser={visit?.address ?? ""}
 											createGuild={() => navigate("Create guild")}
@@ -1076,6 +1117,9 @@ function Game({
 						<small>Stellar Testnet · {quote.method}</small>
 						<h3>{wallet}</h3>
 						<p>Game contract · {network?.contract}</p>
+						{quote.method.includes("mentor") && (
+							<p className="mentorship-warning">{mentorshipWarning}</p>
+						)}
 						{quote.args.map((_, i) => (
 							<p key={String(i)}>
 								{quote.labels[i]} · {reviewValue(quote, i, atlas)}

@@ -334,11 +334,15 @@ test("authored map, stable shortest paths and preview-only free route", () => {
 	const active = quests.filter((q) => q.active);
 	assert.deepEqual(
 		active.map((q) => q.id),
-		[1, 2, 3, 7],
+		[1, 2, 3, 7, 15],
 	);
 	assert.equal(
 		active.reduce((sum, q) => sum + q.xp, 0),
-		250,
+		300,
+	);
+	assert.deepEqual(
+		active.filter((q) => q.home === 7).map((q) => q.id),
+		[1, 15],
 	);
 	assert.equal(quests[6].xp, 100);
 	assert.equal(quests[1].xp + quests[2].xp, Number(threshold(2)));

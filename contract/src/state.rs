@@ -28,6 +28,9 @@ pub enum Error {
     Version = 19,
     Network = 20,
     Invalid = 21,
+    ClaimPlanet = 22,
+    MentorLimit = 23,
+    MentorPair = 24,
 }
 
 #[contracttype]
@@ -50,6 +53,7 @@ pub enum Key {
     Member(u32, Address),
     Request(u32, Address),
     AtlasAtMigration,
+    Mentors(Address),
 }
 #[contracttype]
 #[derive(Clone)]

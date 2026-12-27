@@ -1,6 +1,8 @@
 use crate::state::*;
 use soroban_sdk::{Address, Env, String, assert_with_error, contracttype, panic_with_error};
 
+pub mod mentorship;
+
 #[contracttype]
 #[derive(Clone)]
 pub struct Player {

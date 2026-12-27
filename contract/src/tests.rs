@@ -25,11 +25,13 @@ fn user(c: &GameClient, name: &str) -> Address {
 fn explore(c: &GameClient, a: &Address) {
     let e = &c.env;
     c.travel(a, &vec![e, 0, 1]);
-    c.claim_xp(a, &2);
+    assert_eq!(c.try_claim_xp(a, &2), Err(Ok(Error::ClaimPlanet.into())));
     c.travel(a, &vec![e, 1, 2]);
     c.travel(a, &vec![e, 2, 3]);
     c.travel(a, &vec![e, 3, 4]);
     c.travel(a, &vec![e, 4, 3, 5]);
+    c.travel(a, &vec![e, 5, 3, 0]);
+    c.claim_xp(a, &2);
     c.claim_xp(a, &3);
 }
 fn free<'a>(e: &Env, id: &Address, r: &Address) -> GameClient<'a> {
@@ -163,18 +165,20 @@ fn any_five_destinations_including_soroban_meridian_and_curve() {
     }
     c.travel(&a, &vec![&e, 0, 6, 7]);
     assert_eq!(c.status(&a).unwrap().location.visited, 1 | (1 << 7));
-    c.claim_xp(&a, &2);
+    assert!(c.try_claim_xp(&a, &2).is_err());
     c.travel(&a, &vec![&e, 7, 6]);
     c.travel(&a, &vec![&e, 6, 7]);
     c.travel(&a, &vec![&e, 7, 3]);
     c.travel(&a, &vec![&e, 3, 2]);
     assert!(c.try_claim_xp(&a, &3).is_err());
     c.travel(&a, &vec![&e, 2, 8]);
+    c.travel(&a, &vec![&e, 8, 2, 1, 0]);
+    c.claim_xp(&a, &2);
     c.claim_xp(&a, &3);
     let st = c.status(&a).unwrap();
-    assert_eq!((st.player.energy, st.level, st.player.xp), (65, 2, 100));
-    assert_eq!(st.location.planet, 8);
-    c.travel(&a, &vec![&e, 8, 4]);
+    assert_eq!((st.player.energy, st.level, st.player.xp), (50, 2, 100));
+    assert_eq!(st.location.planet, 0);
+    c.travel(&a, &vec![&e, 0, 3, 4]);
     assert!(c.try_claim_xp(&a, &3).is_err());
 }
 
@@ -210,12 +214,13 @@ fn all_planets_counts_landings_and_pays_once() {
     let earned = before.earned.get(3).unwrap();
     assert_eq!((earned.rule.id, earned.evidence, earned.at), (7, 511, 33));
     assert_eq!(before.player.xp, 0);
+    assert_eq!(c.try_claim_xp(&a, &7), Err(Ok(Error::ClaimPlanet.into())));
+    c.travel(&a, &vec![&e, 8, 2, 1, 0]);
     assert!(c.mock_auths(&[]).try_claim_xp(&a, &7).is_err());
     c.claim_xp(&a, &7);
-    c.travel(&a, &vec![&e, 8, 2]);
     assert!(c.try_claim_xp(&a, &7).is_err());
     let after = c.status(&a).unwrap();
-    assert_eq!(after.player.energy, before.player.energy - 5);
+    assert_eq!(after.player.energy, before.player.energy - 15);
     assert_eq!(
         (after.player.xp, after.level, c.guild(&g).score),
         (100, 2, 2)
@@ -239,7 +244,7 @@ fn migration_honors_completed_maps_without_awarding_incomplete_ones() {
     let partial = user(&c, "Scout");
     for a in [&prior, &partial] {
         explore(&c, a);
-        c.travel(a, &vec![&e, 5, 3, 7]);
+        c.travel(a, &vec![&e, 0, 3, 7]);
     }
     c.travel(&prior, &vec![&e, 7, 6]);
     e.as_contract(&id, || {
@@ -283,9 +288,11 @@ fn migration_honors_completed_maps_without_awarding_incomplete_ones() {
         c.status(&partial).unwrap().earned.first().unwrap().evidence,
         511
     );
+    c.travel(&partial, &vec![&e, 8, 2, 1, 0]);
+    c.travel(&prior, &vec![&e, 6, 0]);
     c.claim_xp(&partial, &7);
     c.claim_xp(&prior, &7);
-    c.travel(&prior, &vec![&e, 6, 0, 3, 4, 8]);
+    c.travel(&prior, &vec![&e, 0, 3, 4, 8]);
     assert!(c.try_claim_xp(&prior, &7).is_err());
     let st = c.status(&prior).unwrap();
     assert_eq!(st.player.xp, 200);
@@ -302,14 +309,20 @@ fn walkthroughs_and_leadership() {
     let g = create(&c, &founder, "Orion", true);
     assert_eq!(c.guild(&g).score, 1);
     assert!(c.try_join(&a, &g).is_err());
+    assert_eq!(
+        c.try_claim_xp(&founder, &1),
+        Err(Ok(Error::ClaimPlanet.into()))
+    );
+    c.travel(&founder, &vec![&e, 0, 3, 7]);
     c.claim_xp(&founder, &1);
-    c.travel(&founder, &vec![&e, 0, 1]);
+    c.travel(&founder, &vec![&e, 7, 3, 0]);
     c.claim_xp(&founder, &2);
     assert_eq!(c.guild(&g).score, 2);
     explore(&c, &a);
     let st = c.status(&a).unwrap();
-    assert_eq!((st.player.xp, st.player.energy, st.level), (100, 70, 2));
+    assert_eq!((st.player.xp, st.player.energy, st.level), (100, 60, 2));
     c.join(&a, &g);
+    c.travel(&a, &vec![&e, 0, 3, 7]);
     c.claim_xp(&a, &1);
     assert_eq!(c.player(&a).unwrap().xp, 150);
     assert!(c.try_claim_xp(&a, &1).is_err());
@@ -351,9 +364,10 @@ fn requests_edits_and_late_claim() {
     assert!(c.try_approve(&n, &g, &a).is_err());
     c.approve(&m, &g, &a);
     c.configure_quest(&1, &2, &false, &5, &0);
+    c.travel(&a, &vec![&e, 0, 3, 7]);
     assert!(c.try_claim_xp(&a, &1).is_err());
     assert_eq!(c.status(&a).unwrap().earned.first().unwrap().rule.xp, 300);
-    e.ledger().set_timestamp(5400);
+    e.ledger().set_timestamp(12600);
     c.claim_xp(&a, &1);
     assert_eq!(c.guild(&g).score, 4);
     assert_eq!(c.guild(&h).score, 1);
@@ -498,6 +512,7 @@ fn future_counts_and_overflow() {
     assert!(quests::progress(&counts, &catalog.get(4).unwrap()));
     assert!(quests::progress(&counts, &catalog.get(5).unwrap()));
     c.travel(&a, &vec![&e, 0, 1]);
+    c.travel(&a, &vec![&e, 1, 0]);
     e.as_contract(&id, || {
         let mut p = players::read(&e, &a);
         p.xp = u64::MAX;
@@ -525,6 +540,7 @@ fn schema_guard_migration_preserves_awards_and_renewal() {
     assert_eq!(c.settings().schema, SCHEMA);
     assert!(c.try_migrate(&0).is_err());
     c.renew(&vec![&e, Key::Earned(a.clone(), 2), Key::Player(a.clone())]);
+    c.travel(&a, &vec![&e, 1, 0]);
     c.claim_xp(&a, &2);
     assert_eq!(c.player(&a).unwrap().xp, 50);
     assert!(c.try_claim_xp(&a, &2).is_err());
@@ -546,6 +562,7 @@ fn stale_edges_network_and_guild_identity() {
     assert_eq!(c.status(&a).unwrap().player.energy, 100);
     c.configure_quest(&1, &1, &false, &1000, &99);
     c.leave(&a, &g);
+    c.travel(&a, &vec![&e, 0, 3, 7]);
     c.claim_xp(&a, &1);
     assert_eq!(c.player(&a).unwrap().xp, 50);
     create(&c, &b, "COMET", true);
@@ -556,12 +573,163 @@ fn stale_edges_network_and_guild_identity() {
 }
 
 #[test]
+fn inactive_meridian_preserves_earned_rewards_and_stops_new_links() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let a = user(&c, "Nova");
+    let b = user(&c, "Vega");
+    let third = user(&c, "Atlas");
+    create(&c, &a, "Lunar", true);
+    c.request_mentor(&a, &b);
+    c.answer_mentor(&b, &a, &1, &true);
+    c.request_mentor(&third, &a);
+    let mut p = c.atlas().planets.get(7).unwrap();
+    p.active = false;
+    p.version += 1;
+    c.configure_planet(&p);
+    assert!(!c.atlas().quests.first().unwrap().active);
+    create(&c, &b, "Solar", true);
+    assert!(c.status(&b).unwrap().earned.is_empty());
+    assert!(c.try_request_mentor(&b, &third).is_err());
+    assert!(c.try_answer_mentor(&a, &third, &1, &true).is_err());
+    c.cancel_mentor(&third, &a, &1);
+    c.end_mentorship(&a, &a, &b, &1);
+    c.travel(&a, &vec![&e, 0, 3, 7]);
+    c.claim_xp(&a, &1);
+    c.claim_xp(&a, &15);
+    assert_eq!(c.player(&a).unwrap().xp, 100);
+}
+
+#[test]
+fn mentors_require_mutual_consent_and_only_pay_the_learner_once_on_meridian() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let a = user(&c, "Learner");
+    let b = user(&c, "Teacher");
+    let stranger = user(&c, "Other");
+    let guild = create(&c, &a, "Lunar", true);
+    create(&c, &b, "Solar", false);
+    assert!(c.try_request_mentor(&a, &a).is_err());
+    assert!(c.try_request_mentor(&a, &Address::generate(&e)).is_err());
+    assert!(c.mock_auths(&[]).try_request_mentor(&a, &b).is_err());
+    c.request_mentor(&a, &b);
+    assert!(c.try_request_mentor(&a, &b).is_err());
+    assert!(c.try_request_mentor(&b, &a).is_err());
+    assert!(c.try_answer_mentor(&stranger, &a, &1, &true).is_err());
+    assert!(
+        c.mock_auths(&[])
+            .try_answer_mentor(&b, &a, &1, &true)
+            .is_err()
+    );
+    c.answer_mentor(&b, &a, &1, &false);
+    c.request_mentor(&a, &b);
+    c.cancel_mentor(&a, &b, &2);
+    c.request_mentor(&a, &b);
+    assert!(c.try_answer_mentor(&b, &a, &2, &true).is_err());
+    assert!(c.try_claim_xp(&a, &15).is_err());
+    assert_eq!(c.status(&a).unwrap().earned.len(), 1);
+    c.answer_mentor(&b, &a, &3, &true);
+    assert!(c.try_answer_mentor(&b, &a, &3, &false).is_err());
+    assert!(c.try_cancel_mentor(&a, &b, &3).is_err());
+    assert!(c.try_end_mentorship(&stranger, &a, &b, &3).is_err());
+    assert_eq!(c.status(&b).unwrap().earned.len(), 1);
+    c.leave(&a, &guild);
+    assert!(c.mentors(&a).first().unwrap().active);
+    assert_eq!(c.try_claim_xp(&a, &15), Err(Ok(Error::ClaimPlanet.into())));
+    c.end_mentorship(&b, &a, &b, &3);
+    assert!(c.mentors(&a).is_empty());
+    c.travel(&a, &vec![&e, 0, 3, 7]);
+    c.claim_xp(&a, &15);
+    assert_eq!(c.player(&a).unwrap().xp, 50);
+    c.request_mentor(&a, &b);
+    c.answer_mentor(&b, &a, &4, &true);
+    assert!(c.try_end_mentorship(&b, &a, &b, &3).is_err());
+    c.end_mentorship(&a, &a, &b, &4);
+    assert_eq!(c.try_claim_xp(&a, &15), Err(Ok(Error::Claimed.into())));
+    assert_eq!(c.status(&a).unwrap().earned.len(), 2); // M01 and G02
+}
+
+#[test]
+fn mentor_slots_are_bounded_and_stale_answers_cannot_overwrite_links() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let a = user(&c, "Scout");
+    let mentors = ["Vega", "Nova", "Atlas", "Sol"].map(|name| user(&c, name));
+    for m in &mentors[..3] {
+        c.request_mentor(&a, m);
+    }
+    assert_eq!(
+        c.try_request_mentor(&a, &mentors[3]),
+        Err(Ok(Error::MentorLimit.into()))
+    );
+    for (i, m) in mentors[..3].iter().enumerate() {
+        c.answer_mentor(m, &a, &(i as u32 + 1), &true);
+    }
+    assert_eq!(c.mentors(&a).len(), 3);
+    assert!(c.try_request_mentor(&a, &mentors[3]).is_err());
+    c.end_mentorship(&a, &a, &mentors[1], &2);
+    c.request_mentor(&a, &mentors[3]);
+    c.answer_mentor(&mentors[3], &a, &4, &true);
+    assert_eq!(c.status(&a).unwrap().earned.len(), 1);
+    assert!(c.mentors(&a).iter().all(|l| l.active));
+    e.as_contract(&id, || {
+        let mut book = mentorship::book(&e, &a);
+        book.serial = u32::MAX;
+        book.links = Vec::new(&e);
+        put(&e, &Key::Mentors(a.clone()), &book);
+    });
+    assert_eq!(
+        c.try_request_mentor(&a, &mentors[1]),
+        Err(Ok(Error::Overflow.into()))
+    );
+}
+
+#[test]
+fn pending_guild_awards_move_to_meridian_without_reissuing_historical_claims() {
+    let (e, id, _, r) = setup();
+    let c = free(&e, &id, &r);
+    let a = user(&c, "Pending");
+    let b = user(&c, "Claimed");
+    e.as_contract(&id, || {
+        let mut rule = quests::read(&e, 1);
+        rule.home = 0;
+        rule.xp = 75;
+        let award = Award {
+            rule,
+            at: 123,
+            evidence: 42,
+        };
+        put(&e, &Key::Earned(a.clone(), 1), &award);
+        put(&e, &Key::Claim(b.clone(), 1), &award);
+    });
+    let old = c.status(&b).unwrap().claimed.first().unwrap();
+    assert_eq!(old.rule.home, 0);
+    assert_eq!(c.try_claim_xp(&b, &1), Err(Ok(Error::Claimed.into())));
+    assert_eq!(c.try_claim_xp(&a, &1), Err(Ok(Error::ClaimPlanet.into())));
+    let pending = c.status(&a).unwrap().earned.first().unwrap();
+    assert_eq!(
+        (
+            pending.rule.home,
+            pending.rule.xp,
+            pending.evidence,
+            pending.at
+        ),
+        (7, 75, 42, 123)
+    );
+    c.travel(&a, &vec![&e, 0, 6, 7]);
+    c.claim_xp(&a, &1);
+    assert_eq!(c.player(&a).unwrap().xp, 75);
+    assert!(c.try_claim_xp(&a, &1).is_err());
+}
+
+#[test]
 fn maintenance_extends_expiring_progress() {
     use soroban_sdk::testutils::storage::Persistent as _;
     let (e, id, _, r) = setup();
     let c = free(&e, &id, &r);
     let a = user(&c, "Keeper");
     c.travel(&a, &vec![&e, 0, 1]);
+    c.travel(&a, &vec![&e, 1, 0]);
     c.claim_xp(&a, &2);
     let key = Key::Claim(a.clone(), 2);
     let ttl = || e.as_contract(&id, || e.storage().persistent().get_ttl(&key));

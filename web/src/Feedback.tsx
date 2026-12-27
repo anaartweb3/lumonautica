@@ -15,6 +15,10 @@ import {
 } from "./game.ts";
 
 export const confirmations = {
+	request_mentor: "Mentorship request sent",
+	answer_mentor: "Mentorship decision recorded",
+	cancel_mentor: "Mentorship request cancelled",
+	end_mentorship: "Mentorship ended",
 	register: "Registration confirmed",
 	travel: "Flight complete",
 	claim_xp: "XP claimed",
@@ -174,7 +178,7 @@ export function ClaimReward({
 				<img alt="" src="/mark.svg" width={72} height={72} />
 				<strong>+{rule.xp} XP</strong>
 			</div>
-			<small>{questCode(rule.id)} · Stellar Testnet</small>
+			<small>{questCode(rule.id, rule.home)} · Stellar Testnet</small>
 			<h3>{rule.name}</h3>
 			<div role="status" aria-atomic="true">
 				{status ? (

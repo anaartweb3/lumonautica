@@ -21,6 +21,8 @@ export type Quest = {
 };
 export type Award = { rule: Quest; at: number; evidence: number };
 export const BLEND_PLANET = 2;
+export const MERIDIAN = 7;
+export const MENTOR_QUEST = 15;
 export const BLEND_XLM = 8;
 export const BLEND_USDC = 9;
 export const BLEND_DIVERSITY = 10;
@@ -34,10 +36,14 @@ export const isBlendQuest = (id: unknown) =>
 	Number.isInteger(id) &&
 	id >= BLEND_XLM &&
 	id <= BLEND_BORROW;
-export const questCode = (id: number) =>
-	isBlendQuest(id) || id === RETIRED_B07
-		? `B0${id - BLEND_XLM + 1}`
-		: `G${String(id).padStart(2, "0")}`;
+export const questCode = (id: number, home?: number) =>
+	id === MENTOR_QUEST
+		? "M02"
+		: id === 1 && home === MERIDIAN
+			? "M01"
+			: isBlendQuest(id) || id === RETIRED_B07
+				? `B0${id - BLEND_XLM + 1}`
+				: `G${String(id).padStart(2, "0")}`;
 export type Player = {
 	name: string;
 	xp: string;
@@ -130,26 +136,40 @@ export const local: Atlas = {
 		"Complete quests on three different planets",
 		"Complete five medium quests",
 		"Visit all planets",
-	].map((name, i) => ({
-		name,
-		id: i + 1,
-		version: 1,
-		home: 0,
-		active: i < 3 || i === 6,
-		min_level: [1, 1, 1, 1, 3, 5, 1][i],
-		xp: [50, 50, 50, 50, 150, 300, 100][i],
-		energy: 0,
-		difficulty: [1, 1, 1, 1, 2, 3, 2][i],
-		description: [
-			"Create a guild or be admitted to one.",
-			"Arrive at any planet beyond Genesis.",
-			"Finish journeys at five distinct planets beyond Genesis.",
-			"Requires a verified DApp integration.",
-			"Claim on Genesis and two other quest worlds.",
-			"Claim five different medium quests.",
-			"Land on every planet. Genesis counts when you register.",
-		][i],
-	})),
+	]
+		.map((name, i) => ({
+			name,
+			id: i + 1,
+			version: 1,
+			home: i === 0 ? MERIDIAN : 0,
+			active: i < 3 || i === 6,
+			min_level: [1, 1, 1, 1, 3, 5, 1][i],
+			xp: [50, 50, 50, 50, 150, 300, 100][i],
+			energy: 0,
+			difficulty: [1, 1, 1, 1, 2, 3, 2][i],
+			description: [
+				"Create a guild or be admitted to one.",
+				"Arrive at any planet beyond Genesis.",
+				"Finish journeys at five distinct planets beyond Genesis.",
+				"Requires a verified DApp integration.",
+				"Claim on Genesis and two other quest worlds.",
+				"Claim five different medium quests.",
+				"Land on every planet. Genesis counts when you register.",
+			][i],
+		}))
+		.concat({
+			id: MENTOR_QUEST,
+			home: MERIDIAN,
+			name: "Find your mentor",
+			version: 1,
+			description:
+				"Ask a Lumonaut to be your mentor. Your first accepted request earns this reward.",
+			min_level: 1,
+			difficulty: 1,
+			energy: 0,
+			xp: 50,
+			active: true,
+		}),
 };
 // Only extend the original eight-world map for display. Signed travel and
 // XP eligibility always come from the contract.
@@ -260,7 +280,11 @@ export const numberOfVisits = (s: Status) =>
 export function claimState(q: Quest, s: Status | null) {
 	const claimed = s?.claimed.find((x) => x.rule.id === q.id);
 	const earned = s?.earned.find((x) => x.rule.id === q.id);
-	const rule = (claimed || earned)?.rule ?? q;
+	const snapshot = (claimed || earned)?.rule ?? q;
+	const rule =
+		q.id === 1 && q.home === MERIDIAN
+			? { ...snapshot, home: MERIDIAN }
+			: snapshot;
 	const count = s ? numberOfVisits(s) : 0;
 	const prerequisite = blendPrerequisite(q.id, s);
 	const stage = claimed
@@ -284,6 +308,10 @@ export const xlm = (fee: string) =>
 	`${(BigInt(fee) / 10000000n).toString()}.${(BigInt(fee) % 10000000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(1, "0")}`;
 export const guildFee = (fee: string) => `${xlm(fee).replace(/\.0$/, "")} XLM`;
 export const actions = {
+	request_mentor: ["a"],
+	answer_mentor: ["a", "u", "b"],
+	cancel_mentor: ["a", "u"],
+	end_mentorship: ["a", "a", "u"],
 	register: ["s"],
 	travel: ["path"],
 	claim_xp: ["u"],
@@ -326,6 +354,9 @@ export const errors = [
 	"Version changed.",
 	"Network mismatch.",
 	"Invalid input.",
+	"Travel to the quest’s home planet before claiming XP.",
+	"Your three mentor slots are full. Cancel a request or end a link first.",
+	"Choose a different Lumonaut. You can only have one link or request between two players.",
 ];
 export type Problem = { title: string; detail: string; code?: string };
 export type Feedback = string | Problem;
