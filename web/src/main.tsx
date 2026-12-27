@@ -21,6 +21,7 @@ import {
 	type Network,
 	type Quest,
 	isBlendQuest,
+	RETIRED_B07,
 	type Status,
 	local,
 	type Atlas,
@@ -227,6 +228,7 @@ function Game({
 	}, []);
 	const [atlas, setAtlas] = useState<Atlas>(local),
 		[network, setNetwork] = useState<Network | null>(null);
+	const [manualRefresh, setManualRefresh] = useState(0);
 	const [page, setPage] = useState<Page>("Galaxy"),
 		[planet, pick] = useState(0),
 		[wallet, setWallet] = useState(""),
@@ -424,7 +426,11 @@ function Game({
 					}
 				}
 				setNetwork(config);
-				setAtlas(data);
+				// Filter the catalog once, leaving the player's claim history intact.
+				setAtlas({
+					...data,
+					quests: data.quests.filter((q) => q.id !== RETIRED_B07),
+				});
 				setProfile(address ? (player ?? null) : undefined);
 				return player;
 			}
@@ -972,6 +978,7 @@ function Game({
 							))}
 						{page === "Planet" && (
 							<PlanetSheet
+								manualRefresh={manualRefresh}
 								readOnly={readOnly}
 								syncingClaim={syncingClaim}
 								moving={moving}
@@ -1043,6 +1050,7 @@ function Game({
 									disabled={busy}
 									onClick={() => {
 										say("");
+										setManualRefresh((previous) => previous + 1);
 										void refresh(wallet);
 									}}
 								>

@@ -173,29 +173,22 @@ fn closing_positions_requires_the_same_wallet_prior_claim_and_reviewed_reserves(
     };
     set(&p, &list);
     assert!(!check(&a, WITHDRAWAL));
-    assert!(!check(&a, DEBT_FREE));
     e.as_contract(&id, || {
-        for q in [USDC_SUPPLY, BORROW] {
-            let award = Award {
-                rule: rule(&e, q, true),
-                evidence: 1 << HOME,
-                at: e.ledger().timestamp(),
-            };
-            crate::state::put(&e, &Key::Claim(a.clone(), q), &award);
-        }
+        let award = Award {
+            rule: rule(&e, USDC_SUPPLY, true),
+            evidence: 1 << HOME,
+            at: e.ledger().timestamp(),
+        };
+        crate::state::put(&e, &Key::Claim(a.clone(), USDC_SUPPLY), &award);
     });
     assert!(!check(&a, WITHDRAWAL));
-    assert!(!check(&a, DEBT_FREE));
     e.ledger().set_timestamp(e.ledger().timestamp() + 1);
     assert!(check(&a, WITHDRAWAL));
-    assert!(check(&a, DEBT_FREE));
     assert!(!check(&other, WITHDRAWAL));
-    assert!(!check(&other, DEBT_FREE));
     let mut changed = list.clone();
     changed.set(3, Address::generate(&e));
     set(&p, &changed);
     assert!(!check(&a, WITHDRAWAL));
-    assert!(!check(&a, DEBT_FREE));
     p.supply.set(3, 1);
     set(&p, &list);
     assert!(!check(&a, WITHDRAWAL));
@@ -203,20 +196,41 @@ fn closing_positions_requires_the_same_wallet_prior_claim_and_reviewed_reserves(
     p.supply.remove(3);
     p.collateral.set(3, i128::MAX);
     p.liabilities.set(3, i128::MAX);
+    p.collateral.set(0, 1);
     set(&p, &changed);
     assert!(!check(&a, COLLATERAL));
     assert!(!check(&a, BORROW));
     set(&p, &list);
     assert!(check(&a, COLLATERAL));
     assert!(check(&a, BORROW));
+    p.collateral.set(0, 0);
+    p.supply.set(0, i128::MAX);
+    p.collateral.set(99, 1);
+    set(&p, &list);
+    // One collateral reserve, even with separate supply, debt and unknown tokens.
+    assert!(!check(&a, COLLATERAL));
+    p.collateral.set(1, 1);
+    set(&p, &list);
+    assert!(check(&a, COLLATERAL));
     p.liabilities.remove(3);
     set(&p, &list);
     assert!(!check(&a, WITHDRAWAL));
     p.collateral.remove(3);
+    // Closing a claimed USDC supply qualifies even with a residual wBTC loan.
+    p.liabilities.set(2, 1);
+    set(&p, &list);
+    assert!(check(&a, WITHDRAWAL));
+    assert!(!check(&other, WITHDRAWAL));
+    p.supply.set(3, 1);
+    set(&p, &list);
+    assert!(!check(&a, WITHDRAWAL));
+    p.supply.remove(3);
+    p.liabilities.remove(2);
     p.liabilities.set(99, 1);
     set(&p, &list);
     assert!(!check(&a, BORROW));
-    assert!(!check(&a, DEBT_FREE));
+    assert!(check(&a, WITHDRAWAL));
+    set(&p, &changed);
     assert!(!check(&a, WITHDRAWAL));
 }
 
@@ -234,7 +248,12 @@ fn testnet_only_and_fails_closed_before_awarding() {
     let e = test_env();
     let c = GameClient::new(&e, &game(&e));
     let quests = c.atlas().quests;
-    assert_eq!(quests.len(), 14);
+    assert_eq!(quests.len(), 13);
+    assert!(!quests.iter().any(|q| q.id == RETIRED_DEBT_FREE));
+    assert!(
+        c.try_configure_quest(&RETIRED_DEBT_FREE, &1, &true, &100, &10)
+            .is_err()
+    );
     for (id, level, xp, energy) in [
         (8, 1, 50, 5),
         (9, 1, 50, 5),
@@ -242,9 +261,16 @@ fn testnet_only_and_fails_closed_before_awarding() {
         (11, 1, 50, 5),
         (12, 1, 50, 5),
         (13, 2, 100, 10),
-        (14, 2, 100, 10),
     ] {
         let q = quests.get(id - 1).unwrap();
+        assert_eq!(
+            q.version,
+            if matches!(id, WITHDRAWAL | COLLATERAL) {
+                2
+            } else {
+                1
+            }
+        );
         assert_eq!(
             (q.id, q.home, q.min_level, q.xp, q.energy, q.active),
             (id, HOME, level, xp, energy, true)
@@ -265,7 +291,10 @@ fn testnet_only_and_fails_closed_before_awarding() {
     );
     assert_eq!(c.try_claim_xp(&a, &DIVERSITY), Err(Ok(Error::Level.into())));
     assert_eq!(c.try_claim_xp(&a, &BORROW), Err(Ok(Error::Level.into())));
-    assert_eq!(c.try_claim_xp(&a, &DEBT_FREE), Err(Ok(Error::Level.into())));
+    assert_eq!(
+        c.try_claim_xp(&a, &RETIRED_DEBT_FREE),
+        Err(Ok(Error::Unavailable.into()))
+    );
     e.register_at(&Address::from_str(&e, POOL), MockPool, ());
     e.register_at(&Address::from_str(&e, FACTORY), MockFactory, ());
     // Native doubles at the correct addresses still fail the production code pins.

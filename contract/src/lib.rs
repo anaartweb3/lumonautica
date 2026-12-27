@@ -107,7 +107,10 @@ impl Game {
         }
         // Blend positions are verified during claims only, never on profile reads.
         if quests::blend::testnet(&e) {
-            for id in quests::blend::IDS {
+            for id in quests::blend::IDS
+                .into_iter()
+                .chain([quests::blend::RETIRED_DEBT_FREE])
+            {
                 if let Some(q) = get(&e, &Key::Claim(a.clone(), id)) {
                     claimed.push_back(q);
                 }

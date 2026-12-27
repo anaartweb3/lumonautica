@@ -10,9 +10,17 @@ import {
 } from "@stellar/stellar-sdk";
 import { encode, checkAuth, reconcile } from "../web/src/wallet.ts";
 import { server } from "../web/src/chain.ts";
-import { blendPosition } from "../web/src/blend.ts";
-import { blendProgress } from "../web/src/blendMissions.ts";
 import {
+	type BlendPosition,
+	blendPosition,
+	formatBlendDebt,
+} from "../web/src/blend.ts";
+import { blendProgress, missions } from "../web/src/blendMissions.ts";
+import {
+	type Status,
+	isBlendQuest,
+	questCode,
+	RETIRED_B07,
 	shortest,
 	threshold,
 	local,
@@ -25,6 +33,82 @@ import {
 import { deployment } from "../api/config.ts";
 import { application } from "../api/app.ts";
 
+test("B07 remains a historical code only, with six playable Blend missions", () => {
+	assert.deepEqual(
+		missions.map((m) => m.id),
+		[8, 9, 10, 11, 12, 13],
+	);
+	assert.equal(isBlendQuest(RETIRED_B07), false);
+	assert.equal(questCode(RETIRED_B07), "B07");
+});
+
+test("Blend debt estimates preserve tiny remainders without floating-point rounding", () => {
+	assert.equal(formatBlendDebt(1n, 1_001_821_931_241n, 7), "0.0000002");
+	assert.equal(formatBlendDebt(1n, 1_000_000_000_000n, 7), "0.0000001");
+	assert.equal(formatBlendDebt(20_000_000n, 1_025_000_000_000n, 7), "2.05");
+	assert.equal(
+		formatBlendDebt(9_007_199_254_740_993n, 1_000_000_000_000n, 0),
+		"9007199254740993",
+	);
+	assert.throws(() => formatBlendDebt(1n, 0n, 7));
+	assert.throws(() => formatBlendDebt(1n, 1n, 99));
+});
+
+test("B04 matches a previous claim to a closed supply, respecting the deployed rule", () => {
+	const claims = (...ids: number[]): Status => ({
+		player: {
+			name: "Scout",
+			xp: "100",
+			energy: 90,
+			clock: 1,
+			guild: 0,
+			generation: 0,
+		},
+		level: 2,
+		time: 2,
+		role: 0,
+		location: { planet: 2, visited: 5 },
+		earned: [],
+		claimed: ids.map((id) => ({
+			rule: { ...local.quests[0], id, home: 2 },
+			at: 1,
+			evidence: 4,
+		})),
+	});
+	const loan: BlendPosition = {
+		supplied: ["XLM"],
+		collateral: ["XLM"],
+		borrowed: [{ asset: "wBTC", shares: 1n }],
+		debtFree: false,
+	};
+	assert.equal(blendProgress(11, loan, claims(), 2).ready, false);
+	assert.equal(blendProgress(11, loan, claims(8), 2).ready, false);
+	assert.equal(blendProgress(11, loan, claims(9), 2).ready, true);
+	assert.equal(
+		blendProgress(11, loan, claims(8, 9), 2).hint,
+		"USDC supply closed",
+	);
+	const legacy = blendProgress(11, loan, claims(9), 1);
+	assert.equal(legacy.ready, false);
+	assert.equal(legacy.closedWhileBlocked, "USDC");
+	assert.equal(blendProgress(11, loan, claims(8), 1).closedWhileBlocked, null);
+	assert.equal(blendProgress(11, loan, claims(9), 3).ready, false);
+	assert.equal(
+		blendProgress(11, { ...loan, debtFree: true, borrowed: [] }, claims(9), 1)
+			.ready,
+		true,
+	);
+	assert.equal(
+		blendProgress(
+			11,
+			{ ...loan, supplied: ["USDC"], collateral: [] },
+			claims(8),
+			2,
+		).hint,
+		"XLM supply closed",
+	);
+});
+
 test("Blend counts each pinned reserve once, excluding debt, unknown and mismatched assets", () => {
 	const reserves = [
 		Asset.native().contractId(Networks.TESTNET),
@@ -36,7 +120,7 @@ test("Blend counts each pinned reserve once, excluding debt, unknown and mismatc
 	assert.deepEqual(blendPosition(reserves, empty), {
 		supplied: [],
 		collateral: [],
-		borrowed: ["XLM"],
+		borrowed: [{ asset: "XLM", shares: 7n }],
 		debtFree: false,
 	});
 	assert.deepEqual(
@@ -53,6 +137,24 @@ test("Blend counts each pinned reserve once, excluding debt, unknown and mismatc
 	assert.deepEqual(result.collateral, ["XLM", "USDC"]);
 	assert.ok(blendProgress(12, result, null).ready);
 	assert.ok(blendProgress(13, result, null).ready);
+	const loan = blendPosition(reserves, {
+		supply: {},
+		collateral: { 0: 1n },
+		liabilities: { 2: 100n },
+	});
+	assert.equal(blendProgress(13, loan, null).hint, "Borrowed · wBTC");
+	assert.ok(blendProgress(13, loan, null).ready);
+	assert.ok(blendProgress(12, loan, null, 1).ready);
+	assert.equal(blendProgress(12, loan, null, 2).ready, false);
+	assert.equal(
+		blendProgress(12, { ...loan, collateral: ["XLM", "XLM"] }, null, 2).ready,
+		false,
+	);
+	assert.equal(
+		blendProgress(12, { ...loan, supplied: ["XLM", "USDC", "wETH"] }, null, 2)
+			.ready,
+		false,
+	);
 	assert.throws(() => blendPosition(reserves.with(3, reserves[2]), position));
 	assert.deepEqual(
 		blendPosition(reserves, { ...empty, supply: { 2: 1n } }).supplied,

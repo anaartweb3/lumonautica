@@ -76,6 +76,7 @@ function VisitorCount({ p, network }: { p: Planet; network: Network | null }) {
 }
 
 type Props = {
+	manualRefresh: number;
 	readOnly: boolean;
 	moving: boolean;
 	preview: () => void;
@@ -92,6 +93,7 @@ type Props = {
 	start: ReactNode;
 };
 export function PlanetSheet({
+	manualRefresh,
 	readOnly,
 	moving,
 	preview,
@@ -212,7 +214,7 @@ export function PlanetSheet({
 			{!status && (!wallet || network) && start}
 			{blend && (
 				<BlendQuest
-					key={wallet}
+					key={`${wallet}:${manualRefresh}`}
 					{...{ wallet, status, quests, playable, syncingClaim, act }}
 				/>
 			)}

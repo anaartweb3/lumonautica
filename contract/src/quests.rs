@@ -20,7 +20,7 @@ pub enum Objective {
     BlendWithdrawal,
     BlendCollateral,
     BlendBorrow,
-    BlendDebtFree,
+    BlendDebtFree, // Retained to decode B07 awards from release 2.
 }
 #[contracttype]
 #[derive(Clone)]
@@ -268,6 +268,8 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
     let award = if blend::IDS.contains(&id) {
         blend::award(e, a, id)
     } else {
+        // Only Genesis quests can have a pending entitlement.
+        assert_with_error!(e, id <= ALL_PLANETS, Error::Unavailable);
         pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable))
     };
     let mut c = counts(e, a);

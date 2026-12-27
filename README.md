@@ -59,9 +59,11 @@ G03 accepts any five distinct arrivals beyond Genesis. G04–G06 are inactive. E
 
 ## Blend v2.1 Testnet pilot
 
-On a configured Testnet site, connect your test wallet and open Blend. **Check position** reads your supplies, collateral and loans. **Open Blend Testnet** takes you to the official app. The [Blend quests](docs/MVP.md#blend-v21-quests) verify your v2.1 position again when you claim. Older contracts show previews for unsupported quests.
+On a configured Testnet site, connect your test wallet and open Blend. Opening Blend or selecting **Refresh from Testnet** reloads your supplies, collateral and loans. Use **Check position** or B06’s **Recheck loan** if you just borrowed in another tab. **Open Blend Testnet** takes you to the official app. The [Blend quests](docs/MVP.md#blend-v21-quests) verify your v2.1 position again when you claim. Older contracts show previews for unsupported quests.
 
-For B04, claim B01 or B02 before fully withdrawing that asset with no debt. For the optional Testnet loan path, claim B05 for collateral, reach level 2, then claim B06 while a test loan is open. Repay all pool debt including interest and recheck to claim B07. Borrowing can lead to liquidation. Use test assets only.
+For B04, claim B01 (XLM) or B02 (USDC). In version 2, the game checks that one matching supply has since closed, including any collateral. Other loans can remain open. The release 3 upgrade removes the zero-debt requirement from release 2. Withdrawing collateral can put a loan [at risk of liquidation](https://docs.blend.capital/users/lending-borrowing/liquidations). Check your borrow limit on Blend before withdrawing. B05 version 2 requires two different collateral assets at once. Release 2 accepts one. Existing awards remain valid. Only B06 requires borrowing. Reach level 2 and claim while a test loan is open. Borrowing can lead to liquidation. Use test assets only.
+
+B07 is retired. It no longer counts toward progress. Existing achievements and XP stay in the profile. The client hides B07 on release 2. The release 3 upgrade also blocks direct claims.
 
 For an optional local interoperability test, first build the game Wasm. Fetch the two pinned public Wasm files once. The example verifies their hashes before loading them and uses an isolated position in a local Soroban host. It requires no wallet, funds or deployment.
 
@@ -72,10 +74,12 @@ stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bc
 cargo run --locked --offline --example verify_blend
 ```
 
-To also verify an in-place upgrade, provide the reviewed B01 game Wasm. The example checks the digest and tests that the original claim survives and cannot be replayed.
+To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims.
 
 ```bash
 mkdir -p target/quest-check
+stellar contract fetch --network testnet --wasm-hash d0e74cfd73b68a0d5bb8c8e3ea3894c3ef96f2f33d7b57ed74923630a64bb40e --out-file target/quest-check/blend-release2.wasm
+cargo run --locked --offline --example verify_blend -- target/quest-check/blend-release2.wasm
 stellar contract fetch --network testnet --wasm-hash de0b9e7fc021244c3c9c77ae7c76eeb9ae6c7d7dd96c2cee4d09101c0a8c81e0 --out-file target/quest-check/b01.wasm
 cargo run --locked --offline --example verify_blend -- target/quest-check/b01.wasm
 ```

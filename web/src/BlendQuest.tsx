@@ -6,6 +6,9 @@ import {
 	type Act,
 	BLEND_PLANET,
 	BLEND_BORROW,
+	BLEND_WITHDRAWAL,
+	BLEND_COLLATERAL,
+	short,
 	questCode,
 	type Quest,
 	type Status,
@@ -32,36 +35,51 @@ export function BlendQuest({
 }) {
 	const [result, setResult] = useState<Check>("idle");
 	const { hideCompleted, filter } = useQuestFilter();
-	const pendingReturn = useRef(false);
 	const request = useRef(0);
 	const check = useCallback(async () => {
 		if (!wallet) return;
 		const id = ++request.current;
 		setResult("checking");
 		try {
-			const { checkBlend } = await import("./wallet.ts");
+			const { checkBlend, estimateBlendDebt } = await import("./wallet.ts");
 			const position = await checkBlend(wallet);
-			if (request.current === id) setResult(position);
+			if (request.current !== id) return;
+			setResult(position);
+			// Show verified positions immediately, then add the estimated amounts.
+			if (position.borrowed.length) {
+				const borrowed = await estimateBlendDebt(position.borrowed);
+				if (request.current === id) setResult({ ...position, borrowed });
+			}
 		} catch {
 			if (request.current === id) setResult("unavailable");
 		}
 	}, [wallet]);
 
-	// Check once on return from our link. No background polling or wallet prompt.
+	// Opening Blend and manual Testnet refreshes both request a new position.
+	// Background game syncs don't poll the pool. Ignore stale in-flight responses.
 	useEffect(() => {
+		if (!document.hidden) void check();
+		return () => {
+			request.current++;
+		};
+	}, [check]);
+
+	// Also handle returning from a Blend tab opened independently of our link.
+	useEffect(() => {
+		if (!wallet || !playable) return;
+		let frame = 0;
 		function returned() {
-			if (!pendingReturn.current || document.hidden) return;
-			pendingReturn.current = false;
-			void check();
+			cancelAnimationFrame(frame);
+			if (!document.hidden) frame = requestAnimationFrame(() => void check());
 		}
 		window.addEventListener("focus", returned);
 		document.addEventListener("visibilitychange", returned);
 		return () => {
-			request.current++;
+			cancelAnimationFrame(frame);
 			window.removeEventListener("focus", returned);
 			document.removeEventListener("visibilitychange", returned);
 		};
-	}, [check]);
+	}, [check, wallet, playable]);
 
 	const onBlend = status?.location.planet === BLEND_PLANET;
 	const completed = (id: number) =>
@@ -85,9 +103,6 @@ export function BlendQuest({
 					href="https://testnet.blend.capital/"
 					target="_blank"
 					rel="noopener noreferrer"
-					onClick={() => {
-						pendingReturn.current = true;
-					}}
 				>
 					Open Blend Testnet <Icon name="external" size={15} />
 				</a>
@@ -119,7 +134,7 @@ export function BlendQuest({
 										{position.debtFree
 											? "No pool debt"
 											: position.borrowed.length
-												? `Borrowed · ${position.borrowed.join(" · ")}`
+												? `Owed · ${position.borrowed.map(({ asset, amount }) => (amount ? `≈ ${amount} ${asset}` : asset)).join(" · ")}`
 												: "Outstanding pool debt"}
 									</div>
 								</>
@@ -143,11 +158,8 @@ export function BlendQuest({
 				const quest = quests.find((q) => q.id === id);
 				const claimed = completed(id);
 				if (!quest || (hideCompleted && claimed)) return null;
-				const { ready, hint, prerequisite } = blendProgress(
-					id,
-					position,
-					status,
-				);
+				const { ready, hint, prerequisite, blockedByRule, closedWhileBlocked } =
+					blendProgress(id, position, status, quest.version);
 				const locked = status && status.level < quest.min_level;
 				return (
 					<article
@@ -161,7 +173,7 @@ export function BlendQuest({
 								? "Claimed"
 								: !status
 									? "Register to begin"
-									: locked || prerequisite
+									: locked || prerequisite || blockedByRule
 										? "Locked"
 										: ready && onBlend
 											? "Verified"
@@ -174,12 +186,39 @@ export function BlendQuest({
 							</strong>
 						) : (
 							<>
-								<p>{goal}</p>
+								{closedWhileBlocked ? (
+									<>
+										<strong className="blend-success" role="status">
+											{closedWhileBlocked} supply closed
+										</strong>
+										<p>
+											No further withdrawal needed. The current Testnet contract
+											still requires zero pool debt.
+										</p>
+									</>
+								) : (
+									<p>
+										{id === BLEND_WITHDRAWAL && quest.version === 1
+											? "The current Testnet rule requires a closed XLM (B01) or USDC (B02) supply and zero pool debt."
+											: id === BLEND_COLLATERAL && quest.version === 1
+												? quest.description
+												: goal}
+									</p>
+								)}
+								{id === BLEND_WITHDRAWAL &&
+									!closedWhileBlocked &&
+									!ready &&
+									!position?.debtFree && (
+										<p className="blend-caution">
+											Withdrawing collateral can put an open loan at risk of
+											liquidation. Check your borrow limit in Blend before
+											withdrawing.
+										</p>
+									)}
 								{id === BLEND_BORROW && (
 									<p className="blend-caution">
-										Testnet only. Interest accrues while you borrow. If your
-										collateral falls below the required level, you risk
-										liquidation.
+										Testnet only. Loans accrue interest. Low collateral can lead
+										to liquidation.
 									</p>
 								)}
 								<div className="meta">
@@ -194,6 +233,22 @@ export function BlendQuest({
 										{hint}
 									</span>
 								)}
+								{status &&
+									!locked &&
+									id === BLEND_BORROW &&
+									!ready &&
+									wallet && (
+										<button
+											type="button"
+											disabled={!playable || result === "checking"}
+											onClick={() => void check()}
+										>
+											<Icon name="refresh" />
+											{result === "checking"
+												? "Checking loan…"
+												: `Recheck loan · ${short(wallet)}`}
+										</button>
+									)}
 								{ready && status && onBlend && !locked && (
 									<QuestClaim
 										{...{ quest, status, playable, act, syncingClaim }}

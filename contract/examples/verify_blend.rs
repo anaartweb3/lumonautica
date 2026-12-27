@@ -121,20 +121,25 @@ fn main() {
     let e = Env::from_ledger_snapshot(snapshot);
     let wasm = std::fs::read("target/wasm32v1-none/release/lumonautica.wasm").unwrap();
     let admin = Address::generate(&e);
+    let b01 = bytesn!(
+        &e,
+        0xde0b9e7fc021244c3c9c77ae7c76eeb9ae6c7d7dd96c2cee4d09101c0a8c81e0
+    );
+    let release2 = bytesn!(
+        &e,
+        0xd0e74cfd73b68a0d5bb8c8e3ea3894c3ef96f2f33d7b57ed74923630a64bb40e
+    );
     let previous = std::env::args().nth(1).map(|path| {
         let bytes = std::fs::read(path).unwrap();
-        let expected = bytesn!(
-            &e,
-            0xde0b9e7fc021244c3c9c77ae7c76eeb9ae6c7d7dd96c2cee4d09101c0a8c81e0
-        );
-        assert_eq!(
-            e.crypto().sha256(&Bytes::from_slice(&e, &bytes)).to_array(),
-            expected.to_array()
-        );
-        bytes
+        let digest = e.crypto().sha256(&Bytes::from_slice(&e, &bytes)).to_array();
+        assert!(digest == b01.to_array() || digest == release2.to_array());
+        (bytes, digest == release2.to_array())
     });
+    let from_release2 = previous.as_ref().is_some_and(|(_, legacy)| *legacy);
     let id = e.register(
-        previous.as_deref().unwrap_or(&wasm),
+        previous
+            .as_ref()
+            .map_or(wasm.as_slice(), |(data, _)| data.as_slice()),
         (&admin, &admin, e.ledger().network_id()),
     );
     let c = GameClient::new(&e, &id);
@@ -168,31 +173,6 @@ fn main() {
         (50, 85, 1)
     );
     assert_eq!(st.claimed.first().unwrap().rule.id, 8);
-    if previous.is_some() {
-        assert_eq!(c.atlas().quests.len(), 8);
-        assert!(c.try_claim_xp(&player, &9).is_err());
-        let hash = e.deployer().upload_contract_wasm(wasm.as_slice());
-        c.upgrade(&1, &hash);
-        assert_eq!(c.settings().schema, 2);
-        assert_eq!(c.settings().release, 2);
-        assert!(c.try_claim_xp(&player, &8).is_err());
-        println!("Preserved the B01 claim after a local schema 2 upgrade");
-    }
-    assert_eq!(c.atlas().quests.len(), 14);
-    assert!(c.try_claim_xp(&player, &10).is_err()); // Level 1
-    let claim = |quest| {
-        assert!(c.try_claim_xp(&other, &quest).is_err());
-        assert!(c.mock_auths(&[]).try_claim_xp(&player, &quest).is_err());
-        c.claim_xp(&player, &quest);
-        let auths = e.auths();
-        assert_eq!(auths.len(), 1);
-        assert_eq!(auths[0].0, player);
-        assert!(auths[0].1.sub_invocations.is_empty());
-        assert!(c.try_claim_xp(&player, &quest).is_err());
-    };
-    for quest in [9, 10, 12] {
-        claim(quest);
-    }
     let pool = Address::from_str(
         &e,
         "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q",
@@ -208,33 +188,113 @@ fn main() {
             }
             if withdrawn {
                 p.collateral.remove(0);
+            } else {
+                p.collateral.set(0, 1);
             }
             e.storage().persistent().set(&key, &p);
         })
     };
-    assert!(c.try_claim_xp(&player, &13).is_err());
-    assert!(c.try_claim_xp(&player, &14).is_err());
-    update(true, false);
-    claim(13);
-    update(false, false);
-    assert!(c.try_claim_xp(&player, &14).is_err()); // same ledger
-    update(true, false);
+    if previous.is_some() {
+        if from_release2 {
+            assert_eq!(c.atlas().quests.get(10).unwrap().version, 1);
+            assert_eq!(c.atlas().quests.get(11).unwrap().version, 1);
+            c.claim_xp(&player, &12);
+            update(true, false);
+            c.claim_xp(&player, &13);
+            e.ledger().set_timestamp(e.ledger().timestamp() + 5);
+            update(true, true);
+            assert!(c.try_claim_xp(&player, &11).is_err()); // v1 blocks wBTC debt
+            update(false, true);
+            c.claim_xp(&player, &11);
+            c.claim_xp(&player, &14);
+            update(false, false);
+        } else {
+            assert_eq!(c.atlas().quests.len(), 8);
+            assert!(c.try_claim_xp(&player, &9).is_err());
+        }
+        let hash = e.deployer().upload_contract_wasm(wasm.as_slice());
+        c.upgrade(&1, &hash);
+        assert_eq!(c.settings().schema, 2);
+        assert_eq!(c.settings().release, 2);
+        assert!(c.try_claim_xp(&player, &8).is_err());
+        if from_release2 {
+            let state = c.status(&player).unwrap();
+            assert_eq!(state.player.xp, 350);
+            for id in [11, 12] {
+                let award = state.claimed.iter().find(|a| a.rule.id == id).unwrap();
+                assert_eq!(award.rule.version, 1);
+                assert!(c.try_claim_xp(&player, &id).is_err());
+            }
+            let retired = state.claimed.get(4).unwrap();
+            assert_eq!((retired.rule.id, retired.rule.xp), (14, 100));
+            assert!(c.try_claim_xp(&player, &14).is_err());
+            println!("Preserved B04 v1, B05 v1 and retired B07 awards without replay");
+        }
+        println!("Preserved the B01 claim after a local schema 2 upgrade");
+    }
+    assert_eq!(c.atlas().quests.len(), 13);
+    assert_eq!(c.atlas().quests.get(10).unwrap().version, 2);
+    assert_eq!(c.atlas().quests.get(11).unwrap().version, 2);
+    if !from_release2 {
+        assert!(c.try_claim_xp(&player, &10).is_err()); // Level 1
+        assert!(c.try_claim_xp(&player, &12).is_err()); // One collateral, two ordinary supplies
+    }
+    let claim = |quest| {
+        assert!(c.try_claim_xp(&other, &quest).is_err());
+        assert!(c.mock_auths(&[]).try_claim_xp(&player, &quest).is_err());
+        c.claim_xp(&player, &quest);
+        let auths = e.auths();
+        assert_eq!(auths.len(), 1);
+        assert_eq!(auths[0].0, player);
+        assert!(auths[0].1.sub_invocations.is_empty());
+        assert!(c.try_claim_xp(&player, &quest).is_err());
+    };
+    for quest in [9, 10] {
+        claim(quest);
+    }
+    e.as_contract(&pool, || {
+        let key = DataKey::Positions(player.clone());
+        let mut p: Positions = e.storage().persistent().get(&key).unwrap();
+        p.supply.remove(1);
+        p.collateral.set(1, 1);
+        e.storage().persistent().set(&key, &p);
+    });
+    if from_release2 {
+        assert!(c.try_claim_xp(&player, &12).is_err());
+    } else {
+        claim(12);
+    }
+    if !from_release2 {
+        assert!(c.try_claim_xp(&player, &13).is_err());
+        update(true, false);
+        claim(13);
+    }
+    // Even a player who met the old repayment condition cannot claim B07.
     e.ledger().set_timestamp(e.ledger().timestamp() + 5);
-    assert!(c.try_claim_xp(&player, &14).is_err());
     update(false, false);
-    claim(14);
+    assert!(c.try_claim_xp(&player, &14).is_err());
     assert!(c.try_claim_xp(&player, &11).is_err());
-    update(false, true);
-    claim(11);
+    update(true, false);
+    assert!(c.try_claim_xp(&player, &11).is_err()); // XLM and USDC are still supplied
+    update(true, true); // Only the claimed XLM supply closes. wBTC debt remains.
+    if from_release2 {
+        assert!(c.try_claim_xp(&player, &11).is_err()); // existing B04 v1
+    } else {
+        claim(11);
+    }
     let st = c.status(&player).unwrap();
-    assert_eq!(
-        (st.player.xp, st.player.energy, st.claimed.len()),
+    let withdrawal = st.claimed.iter().find(|a| a.rule.id == 11).unwrap();
+    assert_eq!(withdrawal.rule.version, if from_release2 { 1 } else { 2 });
+    let expected = if from_release2 {
         (500, 40, 7)
-    );
-    for (i, id) in (8..=14).enumerate() {
-        assert_eq!(st.claimed.get(i as u32).unwrap().rule.id, id);
+    } else {
+        (400, 50, 6)
+    };
+    assert_eq!((st.player.xp, st.player.energy, st.claimed.len()), expected);
+    for i in 0..st.claimed.len() {
+        assert_eq!(st.claimed.get(i).unwrap().rule.id, i + 8);
     }
     println!(
-        "Passed B01–B07 with pinned Blend v2.1 Wasm, isolated positions, auth and duplicate claim checks"
+        "Passed B01–B06 with pinned Blend v2.1 Wasm, B07 retirement, auth and duplicate claim checks"
     );
 }

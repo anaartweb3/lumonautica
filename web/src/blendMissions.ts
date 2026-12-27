@@ -6,7 +6,6 @@ import {
 	BLEND_WITHDRAWAL,
 	BLEND_COLLATERAL,
 	BLEND_BORROW,
-	BLEND_DEBT_FREE,
 	blendPrerequisite,
 	type Status,
 } from "./game.ts";
@@ -22,22 +21,17 @@ export const missions = [
 	{
 		id: BLEND_WITHDRAWAL,
 		name: "First withdrawal",
-		goal: "Claim B01 or B02. Clear all pool debt, then fully withdraw that asset, including any collateral.",
+		goal: "Claim B01 for XLM or B02 for USDC. Then close one matching supply, including any collateral. Other loans don’t affect eligibility.",
 	},
 	{
 		id: BLEND_COLLATERAL,
 		name: "Collateral ready",
-		goal: "Use test XLM, USDC, wETH or wBTC as collateral. You can claim without borrowing.",
+		goal: "Use two different assets as collateral at once. Choose from XLM, USDC, wETH and wBTC. No loan required.",
 	},
 	{
 		id: BLEND_BORROW,
 		name: "First loan",
 		goal: "Borrow a test asset against collateral. Claim B06 while your loan is open, before you repay.",
-	},
-	{
-		id: BLEND_DEBT_FREE,
-		name: "Debt free",
-		goal: "After claiming B06, repay every loan in this pool, including interest. Check your position again.",
 	},
 ] as const;
 
@@ -46,6 +40,7 @@ export function blendProgress(
 	id: number,
 	position: BlendPosition | null,
 	status: Status | null,
+	version?: number,
 ) {
 	const prerequisite = blendPrerequisite(id, status);
 	if (prerequisite)
@@ -70,40 +65,46 @@ export function blendProgress(
 		case BLEND_WITHDRAWAL: {
 			const xlm = status?.claimed.some((c) => c.rule.id === BLEND_XLM);
 			const usdc = status?.claimed.some((c) => c.rule.id === BLEND_USDC);
-			if (!debtFree)
-				return { ready: false, hint: "Clear all pool debt first." };
-			const ready = !!(
-				(xlm && !supplied.includes("XLM")) ||
-				(usdc && !supplied.includes("USDC"))
-			);
-			const asset = xlm && usdc ? "XLM or USDC" : xlm ? "XLM" : "USDC";
+			// A matching supply can be closed even when the legacy debt rule blocks XP.
+			// supplied includes collateral and only a previously claimed asset counts.
+			const closed =
+				xlm && !supplied.includes("XLM")
+					? "XLM"
+					: usdc && !supplied.includes("USDC")
+						? "USDC"
+						: null;
+			if (version === 1 && !debtFree)
+				return {
+					ready: false,
+					blockedByRule: true,
+					closedWhileBlocked: closed,
+					hint: "Wait for the Testnet upgrade to claim B04 with an open loan.",
+				};
+			if (version !== undefined && version !== 1 && version !== 2)
+				return {
+					ready: false,
+					blockedByRule: true,
+					hint: "Unrecognized B04 rule.",
+				};
+			if (closed) return { ready: true, hint: `${closed} supply closed` };
+			const assets = xlm && usdc ? "XLM and USDC" : xlm ? "XLM" : "USDC";
+			return { ready: false, hint: `Still supplied · ${assets}` };
+		}
+		case BLEND_COLLATERAL: {
+			// The deployed rule determines the threshold until the next upgrade.
+			const target = version === 1 ? 1 : 2;
+			const assets = [...new Set(collateral)];
 			return {
-				ready,
-				hint: ready
-					? "Supply closed · No pool debt"
-					: `Fully withdraw ${asset} to qualify.`,
+				ready: assets.length >= target,
+				hint: `${Math.min(assets.length, target)} of ${target} collateral ${target === 1 ? "asset" : "assets"}${assets.length ? ` · ${assets.join(" · ")}` : ""}`,
 			};
 		}
-		case BLEND_COLLATERAL:
-			return {
-				ready: collateral.length > 0,
-				hint: collateral.length
-					? `Collateral · ${collateral.join(" · ")}`
-					: "No eligible collateral yet.",
-			};
 		case BLEND_BORROW:
 			return {
 				ready: borrowed.length > 0,
 				hint: borrowed.length
-					? `Borrowed · ${borrowed.join(" · ")}`
+					? `Borrowed · ${borrowed.map((loan) => loan.asset).join(" · ")}`
 					: "No eligible loan open.",
-			};
-		case BLEND_DEBT_FREE:
-			return {
-				ready: debtFree,
-				hint: debtFree
-					? "All pool debt cleared."
-					: "Pool debt remains. Check for interest.",
 			};
 		default:
 			return { ready: false, hint: "" };

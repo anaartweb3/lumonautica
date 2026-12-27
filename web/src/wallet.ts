@@ -20,7 +20,7 @@ import {
 	notice,
 } from "./game.ts";
 export { read } from "./chain.ts";
-export { checkBlend } from "./blend.ts";
+export { checkBlend, estimateBlendDebt } from "./blend.ts";
 export const fields: Record<Action, string[]> = {
 	register: ["Name"],
 	travel: ["Route"],

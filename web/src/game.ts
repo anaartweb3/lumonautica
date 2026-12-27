@@ -27,14 +27,15 @@ export const BLEND_DIVERSITY = 10;
 export const BLEND_WITHDRAWAL = 11;
 export const BLEND_COLLATERAL = 12;
 export const BLEND_BORROW = 13;
-export const BLEND_DEBT_FREE = 14;
+// Release 2 still advertises B07. Its ID is reserved for past achievements.
+export const RETIRED_B07 = 14;
 export const isBlendQuest = (id: unknown) =>
 	typeof id === "number" &&
 	Number.isInteger(id) &&
 	id >= BLEND_XLM &&
-	id <= BLEND_DEBT_FREE;
+	id <= BLEND_BORROW;
 export const questCode = (id: number) =>
-	isBlendQuest(id)
+	isBlendQuest(id) || id === RETIRED_B07
 		? `B0${id - BLEND_XLM + 1}`
 		: `G${String(id).padStart(2, "0")}`;
 export type Player = {
@@ -214,7 +215,6 @@ export function blendPrerequisite(id: number, status: Status | null) {
 		status?.claimed.some((c) => c.rule.id === quest);
 	if (id === BLEND_WITHDRAWAL && !claimed(BLEND_XLM) && !claimed(BLEND_USDC))
 		return "B01 or B02";
-	if (id === BLEND_DEBT_FREE && !claimed(BLEND_BORROW)) return "B06";
 	return null;
 }
 export const numberOfVisits = (s: Status) =>

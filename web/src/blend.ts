@@ -55,7 +55,7 @@ export type BlendAsset = (typeof assets)[number][0];
 export type BlendPosition = {
 	supplied: BlendAsset[];
 	collateral: BlendAsset[];
-	borrowed: BlendAsset[];
+	borrowed: { asset: BlendAsset; shares: bigint; amount?: string }[];
 	debtFree: boolean;
 };
 
@@ -105,12 +105,68 @@ export function blendPosition(
 		const pledged = shares(collateral, index) > 0n;
 		if (shares(supply, index) > 0n || pledged) result.supplied.push(symbol);
 		if (pledged) result.collateral.push(symbol);
-		if (shares(liabilities, index) > 0n) result.borrowed.push(symbol);
+		const debt = shares(liabilities, index);
+		if (debt > 0n) result.borrowed.push({ asset: symbol, shares: debt });
 	}
 	return result;
 }
 
-// One advisory read covers all quests. Only claim_xp can award XP.
+// Match Blend v2's to_asset_from_d_token. Round up to the smallest token
+// unit before formatting, so a single outstanding debt share never reads as 0.
+export function formatBlendDebt(
+	shares: bigint,
+	rate: bigint,
+	decimals: number,
+) {
+	if (
+		typeof shares !== "bigint" ||
+		shares <= 0n ||
+		typeof rate !== "bigint" ||
+		rate <= 0n ||
+		!Number.isInteger(decimals) ||
+		decimals < 0 ||
+		decimals > 18
+	)
+		throw Error("Invalid Blend debt data");
+	const scale = 1_000_000_000_000n;
+	const amount = (shares * rate + scale - 1n) / scale;
+	const unit = 10n ** BigInt(decimals);
+	const fraction = (amount % unit)
+		.toString()
+		.padStart(decimals, "0")
+		.replace(/0+$/, "");
+	return String(amount / unit) + (fraction ? `.${fraction}` : "");
+}
+
+// Rates are advisory. A failed rate lookup must never alter eligibility.
+export async function estimateBlendDebt(loans: BlendPosition["borrowed"]) {
+	return Promise.all(
+		loans.map(async (loan) => {
+			const i = assets.findIndex(([symbol]) => symbol === loan.asset);
+			try {
+				const reserve = (await simulateRead(pool, "get_reserve", [
+					addr(assets[i][1]),
+				])) as {
+					config: { index: number; decimals: number };
+					data: { d_rate: bigint };
+				};
+				if (reserve.config.index !== i) return loan;
+				return {
+					...loan,
+					amount: formatBlendDebt(
+						loan.shares,
+						reserve.data.d_rate,
+						reserve.config.decimals,
+					),
+				};
+			} catch {
+				return loan;
+			}
+		}),
+	);
+}
+
+// One advisory position read covers all quests. Only claim_xp can award XP.
 export async function checkBlend(wallet: string) {
 	if (!StrKey.isValidEd25519PublicKey(wallet))
 		throw Error("Expected a Stellar account");

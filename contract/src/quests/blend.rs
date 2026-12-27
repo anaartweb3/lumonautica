@@ -16,15 +16,15 @@ const DIVERSITY: u32 = 10;
 const WITHDRAWAL: u32 = 11;
 const COLLATERAL: u32 = 12;
 const BORROW: u32 = 13;
-const DEBT_FREE: u32 = 14;
-pub const IDS: [u32; 7] = [
+// Release 2 issued B07 awards. Reserve its ID for historical reads only.
+pub const RETIRED_DEBT_FREE: u32 = 14;
+pub const IDS: [u32; 6] = [
     XLM_SUPPLY,
     USDC_SUPPLY,
     DIVERSITY,
     WITHDRAWAL,
     COLLATERAL,
     BORROW,
-    DEBT_FREE,
 ];
 pub const HOME: u32 = 2;
 const POOL: &str = "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q";
@@ -63,12 +63,12 @@ pub fn rule(e: &Env, id: u32, active: bool) -> Quest {
         ),
         WITHDRAWAL => (
             "First withdrawal",
-            "Claim B01 or B02, then fully withdraw that asset from Blend. Clear all pool debt first.",
+            "Claim B01 or B02, then close that XLM or USDC supply, including collateral. Withdrawing collateral with an open loan can lead to liquidation.",
             Objective::BlendWithdrawal,
         ),
         COLLATERAL => (
             "Collateral ready",
-            "Hold XLM, USDC, wETH or wBTC as collateral in Blend’s Testnet v2.1 pool.",
+            "Hold two different assets as collateral at once in Blend’s Testnet v2.1 pool. Choose from XLM, USDC, wETH and wBTC.",
             Objective::BlendCollateral,
         ),
         BORROW => (
@@ -76,20 +76,20 @@ pub fn rule(e: &Env, id: u32, active: bool) -> Quest {
             "Borrow a test asset in Blend v2.1. Claim B06 while the loan is open, before repayment.",
             Objective::BlendBorrow,
         ),
-        DEBT_FREE => (
-            "Debt free",
-            "After claiming B06, repay all debt in the same Blend pool, including interest.",
-            Objective::BlendDebtFree,
-        ),
         _ => soroban_sdk::panic_with_error!(e, Error::Unavailable),
     };
-    let medium = matches!(id, DIVERSITY | BORROW | DEBT_FREE);
+    let medium = matches!(id, DIVERSITY | BORROW);
     Quest {
         id,
         name: String::from_str(e, name),
         description: String::from_str(e, description),
         home: HOME,
-        version: 1,
+        // Keep the permanent ID so existing v1 awards cannot be claimed again.
+        version: if matches!(id, WITHDRAWAL | COLLATERAL) {
+            2
+        } else {
+            1
+        },
         objective,
         difficulty: if medium { 2 } else { 1 },
         min_level: if medium { 2 } else { 1 },
@@ -143,11 +143,15 @@ fn qualifies(e: &Env, pool: &Address, factory: &Address, a: &Address, id: u32) -
         XLM_SUPPLY => has(0),
         USDC_SUPPLY => has(3),
         DIVERSITY => reviewed.filter(|&i| has(i)).count() >= 3,
-        WITHDRAWAL => p.liabilities.is_empty() && (closed(0, XLM_SUPPLY) || closed(3, USDC_SUPPLY)),
-        COLLATERAL => reviewed.any(|i| pinned(i) && p.collateral.get(i).unwrap_or(0) > 0),
+        // Verify a previously claimed supply has closed. Pool debt is independent.
+        WITHDRAWAL => closed(0, XLM_SUPPLY) || closed(3, USDC_SUPPLY),
+        COLLATERAL => {
+            reviewed
+                .filter(|&i| pinned(i) && p.collateral.get(i).unwrap_or(0) > 0)
+                .count()
+                >= 2
+        }
         BORROW => reviewed.any(|i| pinned(i) && p.liabilities.get(i).unwrap_or(0) > 0),
-        // Check the entire debt map, including any subsequently added reserves.
-        DEBT_FREE => p.liabilities.is_empty() && reviewed.all(pinned) && earlier(BORROW),
         _ => false,
     }
 }

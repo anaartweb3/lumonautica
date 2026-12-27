@@ -49,12 +49,14 @@ const blendCatalog = [
 	{
 		...blend,
 		id: 11,
+		version: 2,
 		name: "First withdrawal",
 		description: "Close a previously claimed supply.",
 	},
 	{
 		...blend,
 		id: 12,
+		version: 2,
 		name: "Collateral ready",
 		description: "Use test collateral.",
 	},
@@ -68,17 +70,38 @@ const blendCatalog = [
 		xp: 100,
 		energy: 10,
 	},
-	{
-		...blend,
-		id: 14,
-		name: "Debt free",
-		description: "Clear all pool debt.",
-		min_level: 2,
-		difficulty: 2,
-		xp: 100,
-		energy: 10,
-	},
 ];
+function blendRules() {
+	switch (document.body.dataset.blendActive) {
+		case "release2":
+			return [
+				...blendCatalog.map((q) => ({
+					...q,
+					version: 1,
+					description:
+						q.id === 11
+							? "Claim B01 or B02, then fully withdraw that asset from Blend. Clear all pool debt first."
+							: q.description,
+				})),
+				{
+					...blend,
+					id: 14,
+					name: "Debt free",
+					description: "Clear all pool debt.",
+					min_level: 2,
+					difficulty: 2,
+					xp: 100,
+					energy: 10,
+				},
+			];
+		case "all":
+			return blendCatalog;
+		case "yes":
+			return [blend];
+		default:
+			return [];
+	}
+}
 export async function checkBlend(): Promise<BlendPosition> {
 	const state = document.body.dataset.blendPosition;
 	if (state === "unavailable") throw Error("RPC unavailable");
@@ -90,15 +113,23 @@ export async function checkBlend(): Promise<BlendPosition> {
 	};
 	if (state === "supplied") result.supplied = ["XLM"];
 	if (state === "pair") result.supplied = ["XLM", "USDC"];
-	if (state === "diverse" || state === "loan") {
+	if (state === "diverse" || state === "loan" || state === "pledged") {
 		result.supplied = ["XLM", "wETH", "USDC"];
-		result.collateral = ["XLM"];
+		result.collateral = state === "diverse" ? ["XLM"] : ["XLM", "USDC"];
 	}
-	if (state === "loan") {
-		result.borrowed = ["wBTC"];
+	if (state === "closedWithLoan") {
+		result.supplied = ["wETH", "USDC"];
+		result.collateral = ["USDC"];
+	}
+	if (state === "loan" || state === "closedWithLoan") {
+		result.borrowed = [{ asset: "wBTC", shares: 1n }];
 		result.debtFree = false;
 	}
 	return result;
+}
+
+export async function estimateBlendDebt(loans: BlendPosition["borrowed"]) {
+	return loans.map((loan) => ({ ...loan, amount: "0.0000002" }));
 }
 
 // Pause at real UI boundaries so the browser tests don't rely on wall-clock delays.
@@ -127,12 +158,7 @@ export async function read(_: Network, method: string, key?: string | number) {
 	if (method === "atlas")
 		return {
 			...local,
-			quests:
-				document.body.dataset.blendActive === "all"
-					? [...local.quests, ...blendCatalog]
-					: document.body.dataset.blendActive
-						? [...local.quests, blend]
-						: local.quests,
+			quests: [...local.quests, ...blendRules()],
 			settings: {
 				fee: document.body.dataset.guildFee ?? "500000000",
 				recipient: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2)),
@@ -226,17 +252,14 @@ export async function submit(
 		const saved = sessionStorage.getItem(playerKey);
 		if (!saved) throw Error("Missing test player");
 		const status: Status = JSON.parse(saved);
-		const active = document.body.dataset.blendActive;
-		const rule = (active === "all" ? blendCatalog : active ? [blend] : []).find(
-			(q) => q.id === quote.args[0],
-		);
+		const rule = blendRules().find((q) => q.id === quote.args[0]);
 		const position = rule ? await checkBlend() : null;
 		const award =
 			rule &&
 			status.location.planet === rule.home &&
 			status.level >= rule.min_level &&
 			!status.claimed.some((c) => c.rule.id === rule.id) &&
-			blendProgress(rule.id, position, status).ready
+			blendProgress(rule.id, position, status, rule.version).ready
 				? { rule, at: status.time, evidence: 1 << rule.home }
 				: status.earned.find((c) => c.rule.id === quote.args[0]);
 		if (!award) throw Error("Missing test reward");
