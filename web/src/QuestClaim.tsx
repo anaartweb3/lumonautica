@@ -1,6 +1,7 @@
 import type { Receipt } from "./soroban.ts";
 import { useState } from "react";
-import type { Act, Quest, Status } from "./game.ts";
+import { Icon } from "./Art.tsx";
+import { type Act, type Quest, type Status, questCode } from "./game.ts";
 
 const filterKey = "lumonautica:hideCompleted";
 
@@ -33,6 +34,40 @@ export function useQuestFilter() {
 		</label>
 	);
 	return { hideCompleted, filter };
+}
+
+export function QuestLabel({
+	quest,
+	stage,
+	ready,
+}: {
+	quest: Quest;
+	stage: string;
+	ready: boolean;
+}) {
+	const label = `${questCode(quest.id, quest.home)} · ${["", "Easy", "Medium", "Hard"][quest.difficulty]}`;
+	if (!ready)
+		return (
+			<small>
+				{label} · {stage}
+			</small>
+		);
+	return (
+		<div className="quest-ready">
+			<small>{label}</small>
+			<strong>
+				<Icon name="check" size={15} /> Ready to claim
+			</strong>
+		</div>
+	);
+}
+
+export function ClaimDestination({ planet }: { planet: string }) {
+	return (
+		<p className="claim-destination">
+			<Icon name="pin" size={17} /> Land on {planet} to claim XP.
+		</p>
+	);
 }
 
 export function QuestClaim({

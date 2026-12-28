@@ -20,7 +20,12 @@ import {
 } from "./game.ts";
 import { SorobanQuest } from "./SorobanQuest.tsx";
 import { BlendQuest } from "./BlendQuest.tsx";
-import { QuestClaim, useQuestFilter } from "./QuestClaim.tsx";
+import {
+	ClaimDestination,
+	QuestClaim,
+	QuestLabel,
+	useQuestFilter,
+} from "./QuestClaim.tsx";
 import { Icon } from "./Art.tsx";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
@@ -416,15 +421,17 @@ function MissionLog({
 						id={q.id === 7 ? "all-planets-quest" : undefined}
 						tabIndex={q.id === 7 ? -1 : undefined}
 					>
-						<small>
-							{questCode(q.id, q.home)} ·{" "}
-							{["", "Easy", "Medium", "Hard"][q.difficulty]} ·{" "}
-							{readOnly && q.active
-								? "Preview"
-								: earned && status?.location.planet !== q.home
-									? "Eligible"
-									: stage}
-						</small>
+						<QuestLabel
+							quest={q}
+							stage={
+								readOnly && q.active
+									? "Preview"
+									: syncingClaim === q.id
+										? "Claimed"
+										: stage
+							}
+							ready={!!earned && !claimed && !readOnly && syncingClaim !== q.id}
+						/>
 						<h3>{q.name}</h3>
 						<p>
 							{q.id === 4 && !q.active
@@ -502,11 +509,14 @@ function MissionLog({
 												.join(", ")}
 							</p>
 						)}
-						{earned && status && status.location.planet !== q.home && (
-							<p className="claim-location">
-								Ready · Land on {atlas.planets[q.home].name} to claim XP.
-							</p>
-						)}
+						{earned &&
+							!claimed &&
+							!readOnly &&
+							syncingClaim !== q.id &&
+							status &&
+							status.location.planet !== q.home && (
+								<ClaimDestination planet={atlas.planets[q.home].name} />
+							)}
 						{earned &&
 							status &&
 							status.location.planet === q.home &&

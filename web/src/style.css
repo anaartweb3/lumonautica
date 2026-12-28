@@ -2274,6 +2274,43 @@ dialog[open]::backdrop {
 	font-variant-numeric: tabular-nums;
 	color: var(--dim);
 }
+.box:has(> .quest-ready, .proof-verified) {
+	border-color: #51d9b791;
+	background: linear-gradient(120deg, #16363f, #151c34 80%);
+}
+.quest-ready {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.quest-ready strong {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 10px 5px 8px;
+	border-radius: 999px;
+	background: #7ff4d7;
+	color: #082c2a;
+	font-size: 13px;
+	font-weight: 700;
+}
+.quest-ready svg {
+	stroke-width: 2.75;
+}
+.sheet .claim-destination {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	border-top: 1px solid #7ff4d733;
+	padding-top: 10px;
+	color: #94f5df;
+	font-weight: 600;
+}
+.claim-destination svg {
+	flex-shrink: 0;
+}
 .quest-filter {
 	display: inline-flex;
 	align-items: center;

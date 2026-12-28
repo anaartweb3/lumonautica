@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Art.tsx";
 import { theme } from "./Globe.tsx";
-import { QuestClaim, useQuestFilter } from "./QuestClaim.tsx";
+import {
+	ClaimDestination,
+	QuestClaim,
+	QuestLabel,
+	useQuestFilter,
+} from "./QuestClaim.tsx";
 import {
 	type Act,
 	BLEND_PLANET,
@@ -161,24 +166,33 @@ export function BlendQuest({
 				const { ready, hint, prerequisite, blockedByRule, closedWhileBlocked } =
 					blendProgress(id, position, status, quest.version);
 				const locked = status && status.level < quest.min_level;
+				const canClaim =
+					!!status &&
+					!claimed &&
+					!locked &&
+					ready &&
+					status.player.energy >= quest.energy;
 				return (
 					<article
 						className="box blend-mission"
 						key={id}
 						aria-label={quest.name}
 					>
-						<small>
-							{questCode(id)} · {quest.difficulty === 1 ? "Easy" : "Medium"} ·{" "}
-							{claimed
-								? "Claimed"
-								: !status
-									? "Register to begin"
-									: locked || prerequisite || blockedByRule
-										? "Locked"
-										: ready && onBlend
-											? "Verified"
-											: "Available"}
-						</small>
+						<QuestLabel
+							quest={quest}
+							ready={canClaim}
+							stage={
+								claimed
+									? "Claimed"
+									: !status
+										? "Register to begin"
+										: locked || prerequisite || blockedByRule
+											? "Locked"
+											: ready && onBlend
+												? "Verified"
+												: "Available"
+							}
+						/>
 						<h3>{quest.name}</h3>
 						{claimed ? (
 							<strong className="blend-success">
@@ -249,6 +263,7 @@ export function BlendQuest({
 												: `Recheck loan · ${short(wallet)}`}
 										</button>
 									)}
+								{canClaim && !onBlend && <ClaimDestination planet="Blend" />}
 								{ready && status && onBlend && !locked && (
 									<QuestClaim
 										{...{ quest, status, playable, act, syncingClaim }}

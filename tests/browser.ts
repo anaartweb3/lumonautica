@@ -963,6 +963,16 @@ try {
 		"Passed guild validation, draft protection, recruitment modes and payment review",
 	);
 	// Exercise the real mission log with the in-memory wallet, never signing or broadcasting.
+	const land = async (planet: number) => {
+		await page.evaluate((id) => {
+			const status: Status = JSON.parse(
+				sessionStorage.getItem("fixture-player") ?? "null",
+			);
+			status.location.planet = id;
+			sessionStorage.setItem("fixture-player", JSON.stringify(status));
+		}, planet);
+		await click("Refresh from Testnet");
+	};
 	const offerReward = async (id: number) => {
 		await page.evaluate(
 			(rule) => {
@@ -1141,7 +1151,7 @@ try {
 	assert.ok(await hideCompleted.isChecked());
 	await offerReward(1);
 	assert.equal(await cards.count(), 6);
-	await missions.getByText(/G01 · Easy · Claimable/i).waitFor();
+	await cards.filter({ hasText: "G01" }).getByText("Ready to claim").waitFor();
 	for (const [width, height] of [
 		[1440, 900],
 		[320, 640],
@@ -1180,6 +1190,7 @@ try {
 	await reward.getByText(/Claim confirmed/).waitFor();
 	await click("Continue");
 	await page.getByText(/XP claimed. Refresh from Testnet/).waitFor();
+	assert.equal(await cards.getByText("Ready to claim").count(), 0);
 	assert.equal(
 		await page.getByRole("button", { name: "Claim XP", exact: true }).count(),
 		0,
@@ -1222,8 +1233,28 @@ try {
 		);
 		await page.screenshot({ path: `test-results/quest-all-${width}.png` });
 	}
+	const readyBadge = allPlanets.getByText("Ready to claim", { exact: true });
+	assert.equal(await readyBadge.count(), 0);
 	await offerReward(7);
-	await missions.getByText(/G07 · Medium · Claimable/i).waitFor();
+	await readyBadge.waitFor();
+	await land(2);
+	await allPlanets.getByText("Land on Genesis to claim XP.").waitFor();
+	assert.equal(await allPlanets.getByRole("button").count(), 0);
+	for (const width of [1440, 320, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await allPlanets.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(await readyBadge.isVisible());
+		assert.ok(
+			await missions.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await allPlanets.screenshot({
+			path: `test-results/quest-ready-${width}.png`,
+		});
+	}
+	await land(0);
+	await allPlanets.getByRole("button", { name: "Claim XP" }).waitFor();
+	assert.ok(await readyBadge.isVisible());
+	assert.equal(await allPlanets.getByText(/Land on Genesis/).count(), 0);
 	await click("Claim XP");
 	await click("Confirm in Varial");
 	await reward.getByText("+100 XP", { exact: true }).waitFor();
@@ -1239,6 +1270,7 @@ try {
 	assert.equal(await cards.count(), 7);
 	await page.getByText(/G03 · Easy · Claimed/i).waitFor();
 	await page.getByText(/G07 · Medium · Claimed/i).waitFor();
+	assert.equal(await readyBadge.count(), 0);
 	assert.equal(await reward.count(), 0);
 	assert.deepEqual(failures, []);
 	console.log(
@@ -1276,6 +1308,7 @@ try {
 	});
 	await click("Refresh from Testnet");
 	await pilot.getByText(/Travel to Blend first/).waitFor();
+	await pilot.getByText("Land on Blend to claim XP.").waitFor();
 	assert.equal(await claimBlend.count(), 0);
 	await click("View Genesis quests");
 	await missions.getByText("4 of 5 completed").waitFor();
@@ -1487,7 +1520,7 @@ try {
 	await click("Refresh from Testnet");
 	await withdrawal.getByText("XLM supply closed").waitFor();
 	await pilot.getByText("Owed · ≈ 0.0000002 wBTC").waitFor();
-	await withdrawal.getByText(/B04 · Easy · Verified/i).waitFor();
+	await withdrawal.getByText("Ready to claim").waitFor();
 	assert.equal(await claimBlend.count(), 1);
 	await claimMission("First withdrawal", "B04", 50);
 	await pilot.getByText("6 of 6 completed").waitFor();
@@ -1562,16 +1595,6 @@ try {
 	await bonus.getByText(/Blend quest verified/).waitFor();
 	await bonus.getByText(/Land on Genesis/).waitFor();
 	assert.equal(await bonus.getByRole("button").count(), 0);
-	const land = async (planet: number) => {
-		await page.evaluate((id) => {
-			const status: Status = JSON.parse(
-				sessionStorage.getItem("fixture-player") ?? "null",
-			);
-			status.location.planet = id;
-			sessionStorage.setItem("fixture-player", JSON.stringify(status));
-		}, planet);
-		await click("Refresh from Testnet");
-	};
 	await land(0);
 	await bonus.getByRole("button", { name: "Claim XP" }).click();
 	await page
@@ -2099,7 +2122,7 @@ try {
 	await profileBadge.waitFor({ state: "detached" });
 	await page.keyboard.press("Escape");
 	await click("Genesis, current location, quests");
-	await missions.getByText(/M02 · Easy · Eligible/i).waitFor();
+	await cards.filter({ hasText: "M02" }).getByText("Ready to claim").waitFor();
 	await missions.getByText(/Land on Meridian/).waitFor();
 	assert.equal(
 		await missions.getByRole("button", { name: "Claim XP" }).count(),
