@@ -707,8 +707,12 @@ try {
 		.getByText("Visit five different planets")
 		.waitFor();
 	await page.keyboard.press("Escape");
+	const hud = page.locator(".hud");
+	const hudName = hud.locator(".hud-name");
+	assert.equal(await hudName.innerText(), "FirstLumonaut");
 	await click("Wallet details");
 	await click("Disconnect");
+	assert.equal(await hud.count(), 0);
 	const wallet = page.getByRole("dialog", { name: "Wallet" });
 	const openProfile = wallet.getByRole("button", { name: "Open profile" });
 	for (const [width, height] of [
@@ -719,9 +723,10 @@ try {
 		await page.reload({ waitUntil: "networkidle" });
 		await click("Connect wallet");
 		await click("Connect Varial");
-		await page.locator(".hud").waitFor();
+		await hud.waitFor();
 		assert.equal(await page.getByRole("dialog").count(), 0);
-		assert.match(await page.locator(".hud").innerText(), /Lv\. 1/);
+		assert.equal(await hudName.innerText(), "FirstLumonaut");
+		assert.match(await hud.innerText(), /Lv\. 1/);
 		await page.screenshot({ path: `test-results/reconnect-${width}.png` });
 		await click("Wallet details");
 		await openProfile.waitFor();
@@ -907,6 +912,37 @@ try {
 		"Passed registration welcome, Genesis shortcut, reconnect and delayed profile",
 	);
 	await page.keyboard.press("Escape");
+	// A maximum-length name stays available even when the HUD shortens it.
+	assert.equal(await hudName.innerText(), "W".repeat(30));
+	assert.equal(await hudName.getAttribute("title"), "W".repeat(30));
+	for (const [width, height] of [
+		[320, 640],
+		[667, 375],
+		[721, 640],
+		[1024, 768],
+		[1440, 900],
+	]) {
+		await page.setViewportSize({ width, height });
+		await page.waitForFunction(() => {
+			const hud = document.querySelector(".hud")?.getBoundingClientRect();
+			return (
+				hud &&
+				[...document.querySelectorAll(".world")].every(
+					(world) => world.getBoundingClientRect().top >= hud.bottom,
+				)
+			);
+		});
+		assert.ok(await hud.evaluate((el) => el.scrollWidth <= el.clientWidth));
+		assert.equal(
+			await hudName.evaluate((el) => el.scrollWidth > el.clientWidth),
+			width < 1440,
+		);
+		await page.screenshot({ path: `test-results/hud-${width}.png` });
+	}
+	await hudName.click();
+	await profile.getByText("W".repeat(30), { exact: true }).waitFor();
+	await page.keyboard.press("Escape");
+	await page.setViewportSize({ width: 320, height: 640 });
 	await page.route(`${url}/api/rank/guilds?*`, (route) =>
 		route.fulfill({ json: { rows: [], ledger: 1, stale: false } }),
 	);

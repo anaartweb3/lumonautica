@@ -663,12 +663,53 @@ h1 {
 	z-index: 2;
 	left: 50%;
 	top: calc(var(--top) + 15px);
-	transform: translateX(-50%);
 	gap: 6px;
 	max-width: 92vw;
 	font-size: 13px;
 }
+.hud {
+	width: max-content;
+	translate: -50%;
+	white-space: nowrap;
+}
+/* Reserve space only where the top row of planets would meet the HUD. */
+.hud + .galaxy .field {
+	top: max(0px, 70px - 8%);
+}
+.hud-name {
+	color: var(--violet);
+	font-weight: 650;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	padding-right: 10px;
+	margin-right: 4px;
+	border-right: 1px solid var(--line);
+}
+.hud-location {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+}
+@media (min-width: 721px) {
+	.hud {
+		/* Leave room for the map title and planet controls. */
+		max-width: calc(100% - 2 * (var(--pad) + 200px));
+	}
+}
+@media (max-width: 460px), (min-width: 721px) and (max-width: 900px) {
+	.hud {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		row-gap: 0;
+		text-align: left;
+	}
+	.hud-name {
+		grid-row: span 2;
+		font-size: 1.1em;
+	}
+}
 .toast {
+	transform: translateX(-50%);
 	top: auto;
 	bottom: 100px;
 	padding: 12px 20px;
@@ -1815,9 +1856,11 @@ label {
 	}
 	.hud {
 		top: calc(var(--top) + 56px);
-		width: max-content;
 		min-height: 34px;
 		font-size: 11px;
+	}
+	.hud + .galaxy .field {
+		top: max(0px, 110px - 11%);
 	}
 	dialog {
 		inset: auto 0 0;
@@ -2573,6 +2616,15 @@ dialog[open]::backdrop {
 	}
 	.field {
 		inset: 0 56px 26px 8px;
+	}
+	.hud {
+		top: calc(var(--top) + 5px);
+		max-width: calc(100% - 250px);
+		min-height: 34px;
+		font-size: 11px;
+	}
+	.hud + .galaxy .field {
+		top: max(0px, 50px - 8%);
 	}
 	.nav nav button {
 		gap: 2px;

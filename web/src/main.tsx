@@ -864,12 +864,19 @@ function Game({
 					className="float hud"
 					onClick={() => navigate("Profile")}
 				>
-					Lv. {status.level} ·{" "}
-					{BigInt(status.player.xp) - threshold(status.level)}/
-					{threshold(status.level + 1) - threshold(status.level)} XP{" "}
-					<Icon name="energy" size={14} />
-					{energy} · {atlas.planets[current].name}{" "}
-					{status.player.guild > 0 && ` · Guild #${status.player.guild}`}
+					<strong className="hud-name" title={status.player.name}>
+						{status.player.name}
+					</strong>
+					<span>
+						Lv. {status.level} ·{" "}
+						{BigInt(status.player.xp) - threshold(status.level)}/
+						{threshold(status.level + 1) - threshold(status.level)} XP
+					</span>
+					<span className="hud-location">
+						<Icon name="energy" size={14} />
+						{energy} · {atlas.planets[current].name}
+						{status.player.guild > 0 && ` · Guild #${status.player.guild}`}
+					</span>
 				</button>
 			)}
 			<Galaxy
