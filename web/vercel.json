@@ -11,7 +11,10 @@
   "buildCommand": "env -i HOME=\"$HOME\" PATH=\"$PATH\" CI=1 bash ../tools/vercel.sh build",
   "outputDirectory": "dist",
   "functions": {
-    "api/game.js": { "maxDuration": 180 }
+    "api/game.js": {
+      "maxDuration": 180,
+      "includeFiles": "../node_modules/set-cookie-parser/lib/set-cookie.js"
+    }
   },
   "crons": [
     { "path": "/api/maintenance", "schedule": "15 3 * * *" }

@@ -63,6 +63,30 @@ test("hosted API exposes only a null config outside a configured Production depl
 	}
 });
 
+test("hosted errors identify the failed stage without logging raw failures", async (t) => {
+	const logs: unknown[][] = [];
+	t.mock.method(console, "error", (...args: unknown[]) => logs.push(args));
+	const badSettings = hosted({
+		...env,
+		DATABASE_URL: "private-db-fixture",
+		AUTH_SECRET: "invalid-contact-fixture",
+	});
+	const missingFile = hosted(env, async () => {
+		throw Object.assign(Error("private runtime detail"), {
+			code: "MODULE_NOT_FOUND",
+		});
+	});
+	for (const handle of [badSettings, missingFile]) {
+		const response = await handle(get("config"));
+		assert.equal(response.status, 503);
+		assert.equal(await response.text(), "");
+	}
+	assert.deepEqual(logs, [
+		["Hosted Testnet API unavailable (contact settings)."],
+		["Hosted Testnet API unavailable (missing module in function bundle)."],
+	]);
+});
+
 test("hosted adapter rejects foreign origins, oversize requests and unauthorized maintenance before startup", async () => {
 	let starts = 0;
 	const boot = async () => {

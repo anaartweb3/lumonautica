@@ -12,26 +12,42 @@ const privateHeaders = { "Cache-Control": "private, no-store" };
 const empty = (status: number) =>
 	new Response(null, { status, headers: privateHeaders });
 
+class StartupFailure extends Error {
+	readonly stage: string;
+	constructor(stage: string, cause: unknown) {
+		super("Startup failed", { cause });
+		this.stage = stage;
+	}
+}
+
 async function start(env: NodeJS.ProcessEnv, origin: string, n: Deployment) {
-	if (!env.DATABASE_URL || env.GAME_NETWORK !== "testnet")
-		throw Error("Incomplete hosted configuration");
-	const auth = policy(n, env);
-	const attest = attestor(n, env);
-	await verify(n);
-	const pool = database(env.DATABASE_URL, true);
+	let stage = "GAME_NETWORK or DATABASE_URL";
+	let pool: ReturnType<typeof database> | undefined;
 	try {
+		if (!env.DATABASE_URL || env.GAME_NETWORK !== "testnet")
+			throw Error("Incomplete hosted configuration");
+		stage = "contact settings";
+		const auth = policy(n, env);
+		stage = "receipt verifier settings";
+		const attest = attestor(n, env);
+		stage = "Stellar RPC and Wasm verification";
+		await verify(n);
+		stage = "PostgreSQL URL and TLS settings";
+		pool = database(env.DATABASE_URL, true);
 		// The operator initializes the schema separately. No DDL or background
 		// process is required on a cold start.
+		stage = "PostgreSQL connection and schema";
 		await pool.query(
 			"SELECT 1 FROM checkpoints, index_runs, web_sessions LIMIT 0",
 		);
+		stage = "Fastify startup";
 		const refresh = refresher(pool, n);
 		const app = application(origin, { pool, n, auth, attest, refresh });
 		await app.ready();
 		return { app, refresh };
 	} catch (error) {
-		await pool.end();
-		throw error;
+		await pool?.end();
+		throw new StartupFailure(stage, error);
 	}
 }
 
@@ -47,6 +63,7 @@ function authorized(request: Request, secret?: string) {
 export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 	let ready: ReturnType<typeof start> | undefined;
 	return async function fetch(request: Request): Promise<Response> {
+		let stage = "deployment settings";
 		try {
 			const url = new URL(request.url);
 			const method = request.method;
@@ -74,6 +91,7 @@ export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 				url.origin !== env.APP_ORIGIN
 			)
 				return empty(403);
+			stage = "request validation";
 			const headers: Record<string, string> = {};
 			for (const name of ["content-type", "cookie", "origin", "x-game"]) {
 				const value = request.headers.get(name);
@@ -100,11 +118,13 @@ export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 			const payload = method === "POST" ? Buffer.concat(chunks) : undefined;
 
 			// Coalesce cold starts. Transient RPC or DB outages must be retryable.
+			stage = "startup";
 			ready ??= boot(env, url.origin, n).catch((error) => {
 				ready = undefined;
 				throw error;
 			});
 			const { app, refresh } = await ready;
+			stage = daily ? "maintenance" : "request handling";
 			if (daily) return empty((await refresh(true)) ? 204 : 503);
 			const result = await app.inject({
 				method,
@@ -124,11 +144,18 @@ export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 				headers: responseHeaders,
 				status: result.statusCode,
 			});
-		} catch {
-			// Never log the connection URL, credentials, cookies or RPC payloads.
-			console.error(
-				"Hosted Testnet API unavailable. Check configuration, database and RPC.",
-			);
+		} catch (error) {
+			// Only log fixed labels. Driver errors may contain credentials or payloads.
+			const cause = error instanceof StartupFailure ? error.cause : error;
+			if (error instanceof StartupFailure) stage = error.stage;
+			if (
+				cause instanceof Error &&
+				"code" in cause &&
+				(cause.code === "MODULE_NOT_FOUND" ||
+					cause.code === "ERR_MODULE_NOT_FOUND")
+			)
+				stage = "missing module in function bundle";
+			console.error(`Hosted Testnet API unavailable (${stage}).`);
 			return empty(503);
 		}
 	};
