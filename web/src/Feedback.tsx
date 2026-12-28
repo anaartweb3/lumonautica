@@ -172,15 +172,52 @@ function RewardProgress({
 	);
 }
 
+function GalaxyComplete({ total }: { total: number }) {
+	return (
+		<div className="galaxy-complete">
+			<div className="victory-emblem">
+				<img alt="" src="/mark.svg" width={72} height={72} />
+				<svg
+					aria-hidden="true"
+					width="270"
+					height="80"
+					viewBox="-135 -40 270 80"
+					fill="currentColor"
+				>
+					{[1, -1].map((side) => (
+						<g key={side} transform={`scale(${side} 1)`}>
+							<path
+								d="M47 13 Q83 25 128 -3"
+								fill="none"
+								stroke="currentColor"
+								opacity=".45"
+							/>
+							<circle cx="55" cy="15" r="2" />
+							<circle cx="108" cy="8" r="2.5" />
+							<path d="M81 4l2 9 8 2-8 2-2 9-2-9-8-2 8-2Z M64 -28l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" />
+						</g>
+					))}
+				</svg>
+			</div>
+			<h3>Galaxy complete!</h3>
+			<p>
+				{total} of {total} quests claimed
+			</p>
+		</div>
+	);
+}
+
 export function ClaimReward({
 	rule,
 	before,
+	completedTotal,
 	status,
 	dismiss,
 	moving,
 }: {
 	rule: Quest;
 	before: Status;
+	completedTotal: number;
 	status: Status | null;
 	dismiss: () => void;
 	moving: boolean;
@@ -189,7 +226,11 @@ export function ClaimReward({
 	return (
 		<div className="reward" data-moving={moving}>
 			<div className="reward-sky" style={sky}>
-				<img alt="" src="/mark.svg" width={72} height={72} />
+				{completedTotal > 0 ? (
+					<GalaxyComplete total={completedTotal} />
+				) : (
+					<img alt="" src="/mark.svg" width={72} height={72} />
+				)}
 				<strong>+{rule.xp} XP</strong>
 			</div>
 			<small>{questCode(rule.id, rule.home)} · Stellar Testnet</small>

@@ -527,6 +527,17 @@ svg {
 .current small {
 	color: #8fdefd;
 }
+.completed-label {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+	gap: 3px;
+	color: #7ff4b3;
+	font-weight: 650;
+}
+.completed-label svg {
+	stroke-width: 2.5;
+}
 .map-title {
 	position: absolute;
 	top: 34px;
@@ -825,6 +836,40 @@ dialog:has(.welcome, .reward)::backdrop {
 	font-size: clamp(18px, 5vw, 22px);
 	text-wrap: balance;
 }
+.galaxy-complete {
+	color: #ffdf97;
+}
+.victory-emblem {
+	display: grid;
+	place-items: center;
+}
+.victory-emblem > * {
+	grid-area: 1 / 1;
+}
+.victory-emblem svg {
+	filter: drop-shadow(0 0 6px #ffc35fbd);
+}
+.galaxy-complete h3 {
+	font-size: clamp(25px, 7vw, 34px);
+	letter-spacing: -0.035em;
+	text-shadow: 0 0 20px #ffc35f63;
+}
+.galaxy-complete p {
+	color: var(--text);
+	font-weight: 600;
+}
+:where(.reward[data-moving="true"]) .victory-emblem svg {
+	animation: victory-stars 1s ease-out;
+}
+@keyframes victory-stars {
+	from {
+		opacity: 0;
+		transform: scale(0.35);
+	}
+	65% {
+		transform: scale(1.05);
+	}
+}
 .reward-progress {
 	display: grid;
 	gap: 10px;
@@ -932,6 +977,16 @@ dialog:has(.welcome, .reward)::backdrop {
 	width: 100%;
 }
 @media (max-height: 450px) {
+	.victory-emblem {
+		display: none;
+	}
+	.galaxy-complete h3 {
+		font-size: 19px;
+		margin: 0;
+	}
+	.galaxy-complete + strong {
+		font-size: 26px;
+	}
 	.reward-sky {
 		display: flex;
 		justify-content: center;

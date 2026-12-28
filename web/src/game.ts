@@ -291,6 +291,23 @@ export function blendPrerequisite(id: number, status: Status | null) {
 }
 export const numberOfVisits = (s: Status) =>
 	s.location.visited.toString(2).split("1").length - 2;
+// Use the current catalog for planet assignments. Older awards can have a
+// different home (G01 moved to Meridian) or belong to a retired quest.
+export function questProgress(quests: Quest[], claimed: Award[] = []) {
+	const ids = new Set(claimed.map(({ rule }) => rule.id));
+	const planets = new Map<number, "available" | "completed">();
+	const active = quests.filter((q) => q.active);
+	const remaining = active.filter((q) => !ids.has(q.id));
+	for (const q of active) planets.set(q.home, "completed");
+	for (const q of remaining) planets.set(q.home, "available");
+	return {
+		planets,
+		active: active.length,
+		complete: active.length > 0 && remaining.length === 0,
+		finalQuest: remaining.length === 1 ? remaining[0].id : undefined,
+	};
+}
+
 // This is progress only. The contract supplies all claimable rewards.
 export function milestoneProgress(id: number, claimed: Award[]) {
 	const claims = claimed.filter(({ rule }) => rule.id !== RETIRED_B07);

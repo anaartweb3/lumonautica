@@ -5,11 +5,16 @@ import {
 	useState,
 	type PointerEvent as ReactPointer,
 } from "react";
-import { type Atlas, type Status, shortest } from "./game.ts";
+import {
+	type Atlas,
+	type Status,
+	type questProgress,
+	shortest,
+} from "./game.ts";
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
 import { Spacecraft } from "./Spacecraft.tsx";
-import { Control, Icon } from "./Art.tsx";
+import { CompletedLabel, Control, Icon } from "./Art.tsx";
 const desktop = [
 	[33, 44, 153],
 	[14, 26, 101],
@@ -48,6 +53,7 @@ type Props = {
 	moving: boolean;
 	toggleMotion?: () => void;
 	atlas: Atlas;
+	progress: ReturnType<typeof questProgress>;
 	status: Status | null;
 	selected: number | null;
 	select: (id: number) => void;
@@ -61,6 +67,7 @@ export function Galaxy({
 	moving,
 	toggleMotion,
 	atlas,
+	progress,
 	status,
 	selected,
 	select,
@@ -186,16 +193,11 @@ export function Galaxy({
 			x: w / 2 + (x / 100 - 0.5) * w * view.z + view.x,
 			y: h / 2 + (y / 100 - 0.5) * h * view.z + view.y,
 			d: d * scale * view.z,
+			quests: p.active ? progress.planets.get(p.id) : undefined,
 			p,
 		};
 	});
 
-	const active = atlas.quests.filter((q) => q.active).length;
-	const remaining = status
-		? atlas.quests.filter(
-				(q) => q.active && !status.claimed.some((a) => a.rule.id === q.id),
-			).length
-		: active;
 	return (
 		<main
 			className={`galaxy${moving ? "" : " still"}${drag ? " dragging" : ""}`}
@@ -279,7 +281,7 @@ export function Galaxy({
 						}),
 					)}
 				</svg>
-				{pts.map(({ p, x, y, d }) => (
+				{pts.map(({ p, x, y, d, quests }) => (
 					<button
 						type="button"
 						key={p.id}
@@ -305,9 +307,11 @@ export function Galaxy({
 									? ", current location"
 									: ", starting planet"
 								: "") +
-							(!p.id || atlas.quests.some((q) => q.home === p.id && q.active)
-								? ", quests"
-								: ", preview")
+							(quests === "completed"
+								? ", quests completed"
+								: !p.id || quests
+									? ", quests"
+									: ", preview")
 						}
 						style={{ ...theme(p.art), left: x, top: y, width: d, height: d }}
 						onClick={(e) => {
@@ -339,8 +343,10 @@ export function Galaxy({
 										{path.length - 1} {path.length === 2 ? "hop" : "hops"} ·{" "}
 										{(path.length - 1) * 5} energy
 									</>
+								) : quests === "completed" ? (
+									<CompletedLabel />
 								) : p.id ? (
-									atlas.quests.some((q) => q.home === p.id && q.active) ? (
+									quests ? (
 										"Quest available"
 									) : p.id === 6 ? (
 										"Technical"
@@ -367,7 +373,8 @@ export function Galaxy({
 			<div className="map-title">
 				<h1>Stellar Galaxy</h1>
 				<p>
-					{atlas.planets.length} planets <b>·</b> {active} active quests
+					{atlas.planets.length} planets <b>·</b> {progress.active} active
+					quests
 				</p>
 			</div>
 			{toggleMotion && (
@@ -408,7 +415,7 @@ export function Galaxy({
 					<span>
 						<small>Mission log</small>
 						<strong>
-							{remaining === 0
+							{progress.complete
 								? "Exploration complete"
 								: status?.earned.length
 									? "Rewards ready"

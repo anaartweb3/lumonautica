@@ -16,7 +16,7 @@ import { PlanetSheet } from "./PlanetSheet.tsx";
 import { mentorshipWarning, useMentorship } from "./Mentorship.tsx";
 import { Galaxy } from "./Galaxy.tsx";
 import { Globe, theme } from "./Globe.tsx";
-import { Control, Icon } from "./Art.tsx";
+import { CompletedLabel, Control, Icon } from "./Art.tsx";
 import {
 	type Act,
 	type Feedback,
@@ -25,6 +25,7 @@ import {
 	isBlendQuest,
 	isSorobanQuest,
 	questCode,
+	questProgress,
 	MENTOR_QUEST,
 	RETIRED_B07,
 	type Status,
@@ -262,11 +263,27 @@ function Game({
 		// Only a successful lookup returning null should offer registration.
 		[profile, setProfile] = useState<Status | null>();
 	const status = profile ?? null;
+	const progress = useMemo(
+		() => questProgress(atlas.quests, status?.claimed),
+		[atlas.quests, status?.claimed],
+	);
 	const [reward, setReward] = useState<{
 		rule: Quest;
 		before: Status;
+		completedTotal: number;
 		dismissed?: boolean;
 	} | null>(null);
+	function showReward(rule: Quest, before: Status, catalog: Quest[]) {
+		// Only a confirmed claim can finish the galaxy. A profile refresh
+		// may lag behind the confirmation or load an already completed game.
+		const { finalQuest, active } = questProgress(catalog, before.claimed);
+		say("");
+		setReward({
+			rule,
+			before,
+			completedTotal: rule.id === finalQuest ? active : 0,
+		});
+	}
 	const syncingClaim =
 		reward && !status?.claimed.some((c) => c.rule.id === reward.rule.id)
 			? reward.rule.id
@@ -348,10 +365,10 @@ function Game({
 		const world = atlas.planets[id];
 		if (!world) return "Flight preview only";
 		if (!world.active) return "Inactive";
+		const quests = progress.planets.get(id);
+		if (quests === "completed") return <CompletedLabel />;
 		if (!id) return "Genesis quests";
-		return atlas.quests.some((q) => q.home === id && q.active)
-			? "Quest available"
-			: "Preview";
+		return quests ? "Quest available" : "Preview";
 	}
 	function show(panel: Page) {
 		setVisits([]);
@@ -459,6 +476,8 @@ function Game({
 				]);
 				if (version !== latest.current) return;
 				setSyncIssue("");
+				// Filter the catalog once, leaving the player's claim history intact.
+				const quests = data.quests.filter((q) => q.id !== RETIRED_B07);
 				// A pending submission can settle after the initial confirmation window.
 				if (reconciled) {
 					const claimed =
@@ -471,16 +490,11 @@ function Game({
 								),
 						);
 					if (claimed && status) {
-						say("");
-						setReward({ rule: claimed.rule, before: status });
+						showReward(claimed.rule, status, quests);
 					} else say("Previous transaction confirmed on Testnet.");
 				}
 				setNetwork(config);
-				// Filter the catalog once, leaving the player's claim history intact.
-				setAtlas({
-					...data,
-					quests: data.quests.filter((q) => q.id !== RETIRED_B07),
-				});
+				setAtlas({ ...data, quests });
 				setProfile(address ? (player ?? null) : undefined);
 				return player;
 			}
@@ -623,8 +637,7 @@ function Game({
 			if (session.current !== token) return;
 			setStage(null);
 			if (quotedRule && status) {
-				say("");
-				setReward({ rule: quotedRule, before: status });
+				showReward(quotedRule, status, atlas.quests);
 			} else if (q.method === "register") {
 				// The ledger has confirmed the signed name. Profile reads may lag.
 				setRegisteredName(String(q.args[0]));
@@ -858,6 +871,7 @@ function Game({
 				moving={moving}
 				toggleMotion={reduced ? undefined : () => pause(!paused)}
 				atlas={chart}
+				progress={progress}
 				status={status}
 				selected={page === "Planet" ? planet : null}
 				select={select}
@@ -1180,6 +1194,7 @@ function Game({
 						<ClaimReward
 							rule={reward.rule}
 							before={reward.before}
+							completedTotal={reward.completedTotal}
 							status={syncingClaim ? null : status}
 							dismiss={dismissReward}
 							moving={moving}

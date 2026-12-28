@@ -55,6 +55,14 @@ export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 		</svg>
 	);
 }
+export function CompletedLabel() {
+	return (
+		<span className="completed-label">
+			<Icon name="check" size={13} />
+			Completed
+		</span>
+	);
+}
 export function Control({
 	title,
 	icon,

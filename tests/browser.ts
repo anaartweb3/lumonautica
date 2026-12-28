@@ -997,6 +997,7 @@ try {
 		await page.getByRole("button", { name: "Claim XP", exact: true }).waitFor();
 	};
 	const reward = page.getByRole("dialog", { name: "XP claimed" });
+	const celebration = reward.getByRole("heading", { name: "Galaxy complete!" });
 	await page.setViewportSize({ width: 1440, height: 900 });
 	const progress = page.locator(".tx-progress");
 	const nextStage = async () => {
@@ -1269,6 +1270,8 @@ try {
 	await click("Confirm in Varial");
 	await reward.getByText("+100 XP", { exact: true }).waitFor();
 	await reward.getByText("150 / 200 XP").waitFor();
+	await celebration.waitFor();
+	await reward.getByText("4 of 4 quests claimed").waitFor();
 	await click("Continue");
 	await missions.getByText("4 of 4 completed").waitFor();
 	assert.equal(await shortcut.count(), 0);
@@ -1428,6 +1431,7 @@ try {
 	await click("Confirm in Varial");
 	await reward.getByText(/B03/).waitFor();
 	await reward.getByText("+100 XP", { exact: true }).waitFor();
+	assert.equal(await celebration.count(), 0);
 	await click("Continue");
 	await pilot.getByText("3 of 6 completed").waitFor();
 	const claimMission = async (name: string, code: string, xp: number) => {
@@ -1563,6 +1567,18 @@ try {
 	await missions.getByText("10 of 10 completed").waitFor();
 	assert.doesNotMatch(await missions.innerText(), /B07|Debt free/i);
 	await page.keyboard.press("Escape");
+	await click("Wallet details");
+	await click("Disconnect");
+	assert.equal(await page.locator(".world .completed-label").count(), 0);
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page
+		.getByRole("button", { name: "Genesis, quests completed" })
+		.waitFor();
+	assert.equal(await reward.count(), 0);
+	await click("Planet list");
+	assert.equal(await page.locator(".line .completed-label").count(), 2);
+	await page.keyboard.press("Escape");
 	await click("Profile");
 	await profile.getByText(/Debt free · \+100 XP/).waitFor();
 	await profile.getByText("Achievements · 11").waitFor();
@@ -1586,6 +1602,7 @@ try {
 	);
 	await click("Refresh from Testnet");
 	await missions.getByText("10 of 11 completed").waitFor();
+	assert.equal(await page.locator(".world .completed-label").count(), 0);
 	await bonus.getByText(/Blend XP recorded/i).waitFor();
 	assert.equal(await bonus.getByRole("button").count(), 0);
 	await page.evaluate(() => {
@@ -1615,8 +1632,31 @@ try {
 	await click("Confirm in Varial");
 	await reward.getByText(/G04/).waitFor();
 	await reward.getByText("+50 XP", { exact: true }).waitFor();
+	await celebration.waitFor();
+	await reward.getByText("11 of 11 quests claimed").waitFor();
+	for (const [width, height] of [
+		[320, 640],
+		[1440, 900],
+	]) {
+		await page.setViewportSize({ width, height });
+		assert.ok(
+			await reward.evaluate(
+				(el) =>
+					el.scrollWidth <= el.clientWidth &&
+					el.scrollHeight <= el.clientHeight,
+			),
+		);
+		await reward.screenshot({
+			path: `test-results/galaxy-complete-${width}.png`,
+		});
+	}
 	await click("Continue");
 	await missions.getByText("11 of 11 completed").waitFor();
+	await page
+		.locator(".world")
+		.filter({ hasText: "Blend" })
+		.getByText("Completed")
+		.waitFor();
 	await bonus.getByText(/G04 · Easy · Claimed/i).waitFor();
 	assert.equal(await bonus.getByRole("button").count(), 0);
 	console.log(
@@ -2131,7 +2171,7 @@ try {
 	await page.clock.fastForward(20_000);
 	await profileBadge.waitFor({ state: "detached" });
 	await page.keyboard.press("Escape");
-	await click("Genesis, current location, quests");
+	await click("Genesis, current location, quests completed");
 	await cards.filter({ hasText: "M02" }).getByText("Ready to claim").waitFor();
 	await missions.getByText(/Land on Meridian/).waitFor();
 	assert.equal(

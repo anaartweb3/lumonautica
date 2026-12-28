@@ -19,6 +19,7 @@ import { blendProgress, missions } from "../web/src/blendMissions.ts";
 import {
 	type Status,
 	milestoneProgress,
+	questProgress,
 	isBlendQuest,
 	questCode,
 	RETIRED_B07,
@@ -43,6 +44,35 @@ test("B07 remains a historical code only, with six playable Blend missions", () 
 	);
 	assert.equal(isBlendQuest(RETIRED_B07), false);
 	assert.equal(questCode(RETIRED_B07), "B07");
+});
+
+test("planet completion follows active quest IDs and identifies the last missing claim", () => {
+	const claims = local.quests
+		.filter((q) => q.active && q.id !== 15)
+		.map((rule) => ({ rule: { ...rule, home: 0 }, at: 1, evidence: 0 }));
+	const retired = {
+		...claims[0],
+		rule: { ...claims[0].rule, id: RETIRED_B07, home: 2 },
+	};
+	const progress = questProgress(local.quests, [...claims, retired]);
+	assert.equal(progress.planets.get(0), "completed");
+	assert.equal(progress.planets.get(7), "available");
+	assert.equal(progress.planets.has(2), false);
+	assert.equal(progress.complete, false);
+	assert.equal(progress.finalQuest, 15);
+	const finalRule = local.quests.find((q) => q.id === progress.finalQuest);
+	assert.ok(finalRule);
+	const complete = questProgress(local.quests, [
+		...claims,
+		{ rule: finalRule, at: 2, evidence: 0 },
+	]);
+	assert.equal(complete.planets.get(7), "completed");
+	assert.equal(complete.complete, true);
+	assert.equal(complete.finalQuest, undefined);
+	const guest = questProgress(local.quests);
+	assert.equal(guest.planets.get(0), "available");
+	assert.equal(guest.finalQuest, undefined);
+	assert.equal(questProgress([], claims).complete, false);
 });
 
 test("Genesis milestones use award homes and difficulties and omit retired B07", () => {
