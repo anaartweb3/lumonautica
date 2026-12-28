@@ -40,6 +40,17 @@ function requireFact(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new Ineligible(message);
 }
 
+// Stellar RPC can return decimal text even though the SDK types createdAt as a number.
+function transactionTime(value: unknown): number {
+	const at =
+		typeof value === "string" && /^[1-9][0-9]{0,15}$/.test(value)
+			? Number(value)
+			: value;
+	if (typeof at !== "number" || !Number.isSafeInteger(at) || at <= 0)
+		throw Error("Invalid Testnet transaction timestamp");
+	return at;
+}
+
 function instanceHash(
 	changes: xdr.LedgerEntryChange[],
 	target: string,
@@ -153,13 +164,14 @@ export function evidence(
 			!tx.feeBump,
 		"Use a successful, direct Testnet transaction without a fee bump.",
 	);
+	const at = transactionTime(tx.createdAt);
 	requireFact(
 		isSorobanQuest(id) &&
 			ctx.active &&
 			ctx.registered != null &&
 			tx.ledger >= n.first &&
 			tx.ledger > ctx.verifier.since &&
-			BigInt(tx.createdAt) > ctx.registered,
+			BigInt(at) > ctx.registered,
 		"Use a transaction after both registration and quest activation.",
 	);
 	requireFact(
@@ -255,7 +267,7 @@ export function evidence(
 		salt,
 		tx: request.tx,
 		ledger: tx.ledger,
-		at: tx.createdAt,
+		at,
 		issued: ctx.ledger,
 		expires: ctx.ledger + 120,
 	};

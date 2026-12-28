@@ -110,7 +110,7 @@ function sample(id: number, omitAuth = false) {
 		feeBump: false,
 		txHash: body.tx,
 		ledger: id,
-		createdAt: 100 + id,
+		createdAt: (100 + id) as number | string,
 		returnValue: addr(ctx.deployed ?? ""),
 	};
 	function check(context = ctx, game = n) {
@@ -123,6 +123,46 @@ function sample(id: number, omitAuth = false) {
 	}
 	return { response, body, meta, check };
 }
+
+test("decimal Testnet timestamps produce the same signed proof as numeric timestamps", () => {
+	for (const id of [S01, S02, S03]) {
+		const { body, response, check } = sample(id);
+		const expected = check();
+		response.createdAt = String(expected.at);
+		const actual = check();
+		assert.deepEqual(actual, expected);
+		assert.deepEqual(
+			receiptMessage(contract, ctx, body.wallet, id, actual),
+			receiptMessage(contract, ctx, body.wallet, id, expected),
+		);
+		response.createdAt = "100";
+		assert.throws(
+			() => check(),
+			/after both registration and quest activation/,
+		);
+	}
+});
+
+test("malformed or unsafe RPC timestamps cannot produce receipts", () => {
+	const { response, check } = sample(S02);
+	for (const at of [
+		"",
+		" 117",
+		"+117",
+		"0117",
+		"117.0",
+		"1e3",
+		"0x75",
+		"9007199254740993",
+		117.5,
+		Number.MAX_SAFE_INTEGER + 1,
+		NaN,
+		Infinity,
+	]) {
+		response.createdAt = at;
+		assert.throws(() => check(), /Invalid Testnet transaction timestamp/);
+	}
+});
 
 test("all three pilots require a successful recent direct player-authorized transaction after registration and activation", () => {
 	for (const id of [S01, S02, S03]) {
@@ -186,6 +226,7 @@ test("the API signs only verified facts for the currently authorized key and pin
 	const game = { ...n, hash: hex(hash(code)) };
 	const origin = "http://127.0.0.1:3100";
 	const deploy = sample(S01);
+	deploy.response.createdAt = "1798463901";
 	let allowed = key.publicKey();
 	t.mock.method(
 		server,
@@ -242,6 +283,7 @@ test("the API signs only verified facts for the currently authorized key and pin
 		const result = await submit();
 		assert.equal(result.statusCode, 200);
 		const { proof, signature } = result.json();
+		assert.equal(proof.at, 1798463901);
 		assert.deepEqual(proof, deploy.check());
 		assert.ok(
 			key.verify(

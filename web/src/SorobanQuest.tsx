@@ -98,7 +98,7 @@ export function SorobanQuest({
 		} catch {
 			if (!controller.signal.aborted)
 				setError(
-					"Can’t check this transaction right now. Try again in a moment.",
+					"Verification is temporarily unavailable. Try again with the same hash. You don’t need to repeat the transaction.",
 				);
 		} finally {
 			pending.current = null;

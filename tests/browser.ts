@@ -2281,6 +2281,11 @@ try {
 				status: 422,
 				json: { error: "Testnet transaction not found." },
 			});
+		if (checks === 2)
+			return route.fulfill({
+				status: 503,
+				json: { error: "Verification unavailable" },
+			});
 		return route.fulfill({
 			json: {
 				signature: "cd".repeat(64),
@@ -2317,6 +2322,16 @@ try {
 	await hashField.fill("AB".repeat(32));
 	await checkTx.click();
 	await explorer.getByText("Testnet transaction not found.").waitFor();
+	await checkTx.click();
+	await explorer
+		.getByRole("alert")
+		.filter({ hasText: /same hash/ })
+		.waitFor();
+	assert.equal(await hashField.inputValue(), "AB".repeat(32));
+	assert.equal(
+		await explorer.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
 	await checkTx.click();
 	await explorer.getByText(/Verified · Ledger 17/).waitFor();
 	await hashField.fill("ab".repeat(32));
