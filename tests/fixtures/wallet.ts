@@ -6,7 +6,7 @@ import {
 	explainRejection,
 	fields,
 	type Quote,
-	type TransactionStage,
+	type Report,
 } from "../../web/src/wallet.ts";
 import {
 	type Action,
@@ -207,7 +207,7 @@ export async function prepare(
 	address: string,
 	method: Action,
 	args: Arg[],
-	report: (stage: TransactionStage) => void,
+	report: Report,
 ) {
 	if (document.body.dataset.stepTransaction) {
 		await nextStage();
@@ -244,6 +244,7 @@ export async function prepare(
 			labels: fields[method],
 			tx,
 			fee: tx.fee,
+			inclusionFee: tx.fee,
 		};
 	}
 	throw Error("Error(Contract, #2)");
@@ -255,7 +256,7 @@ export async function submit(
 	address: string,
 	quote: Quote,
 	_current: () => boolean,
-	report: (stage: TransactionStage) => void,
+	report: Report,
 ) {
 	if (document.body.dataset.stepTransaction) {
 		for (const stage of [
@@ -264,7 +265,7 @@ export async function submit(
 			"submitting",
 			"confirming",
 		] as const) {
-			report(stage);
+			report(stage, stage === "confirming" ? "ab".repeat(32) : undefined);
 			await nextStage();
 		}
 	}

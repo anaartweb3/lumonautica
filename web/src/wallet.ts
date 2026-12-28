@@ -1,5 +1,6 @@
 import {
 	Asset,
+	BASE_FEE,
 	Contract,
 	Networks,
 	StrKey,
@@ -56,6 +57,7 @@ export type Quote = {
 	labels: string[];
 	tx: Transaction;
 	fee: string;
+	inclusionFee: string;
 };
 export type TransactionStage =
 	| "checking"
@@ -65,7 +67,7 @@ export type TransactionStage =
 	| "submitting"
 	| "confirming"
 	| "syncing";
-type Report = (stage: TransactionStage) => void;
+export type Report = (stage: TransactionStage, hash?: string) => void;
 export async function disconnect() {
 	await varial.disconnect();
 }
@@ -298,28 +300,86 @@ export function explainRejection(
 	transactionFailure("Testnet rejected the transaction", result.errorResult);
 }
 
+// RPC can return decimal strings for ledger timestamps. A local timer alone
+// cannot determine whether a signed transaction can still land.
+function pastDeadline(result: rpc.Api.GetTransactionResponse, expires: number) {
+	const time: unknown = result.latestLedgerCloseTime;
+	if (
+		typeof time !== "number" &&
+		!(typeof time === "string" && /^\d{1,10}$/.test(time))
+	)
+		return false;
+	const closed = Number(time);
+	return (
+		Number.isSafeInteger(expires) &&
+		expires > 0 &&
+		Number.isSafeInteger(closed) &&
+		closed > expires
+	);
+}
+
+function finish(
+	key: string,
+	saved: string,
+	expires: number,
+	result: rpc.Api.GetTransactionResponse,
+) {
+	if (result.status === "NOT_FOUND" && !pastDeadline(result, expires))
+		notice(
+			"Confirmation pending. Don’t sign again. Refresh from Testnet to check the latest ledger.",
+			"Waiting for confirmation",
+		);
+	if (
+		result.status !== "SUCCESS" &&
+		result.status !== "FAILED" &&
+		result.status !== "NOT_FOUND"
+	)
+		notice(
+			"Refresh from Testnet before trying again.",
+			"Confirmation unavailable",
+		);
+	// A second tab may have already resolved this hash and submitted a new one.
+	if (localStorage.getItem(key) === saved) localStorage.removeItem(key);
+	if (result.status === "NOT_FOUND")
+		notice(
+			"The transaction expired without a confirmation in recent history. Refresh from Testnet and check your progress before trying again.",
+			"Transaction expired",
+		);
+	if (result.status === "FAILED")
+		transactionFailure("Transaction failed on Testnet", result.resultXdr);
+	return true;
+}
+
 export async function reconcile(n: Network, a: string) {
 	const key = storageKey(n, a);
 	const saved = localStorage.getItem(key);
 	if (!saved) return;
 	const { id, expires } = JSON.parse(saved);
 	const result = await server.getTransaction(id);
-	if (result.status === "NOT_FOUND") {
-		if (result.latestLedgerCloseTime <= expires)
-			notice(
-				"Confirmation pending. Refresh to check the ledger before retrying.",
-				"Waiting for confirmation",
-			);
-		localStorage.removeItem(key);
-		notice(
-			"Transaction expired or history unavailable. Refresh to verify your game state.",
-		);
-	}
-	localStorage.removeItem(key);
-	if (result.status === "FAILED")
-		transactionFailure("Transaction failed on Testnet", result.resultXdr);
-	return true;
+	return finish(key, saved, expires, result);
 }
+
+// Each game transaction has one Soroban operation. Cap the inclusion bid
+// at 0.0002 test XLM. The SDK adds the simulated resource fee separately.
+export async function testnetInclusionFee(): Promise<string> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		const stats = await Promise.race([
+			server.getFeeStats(),
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), 1500);
+			}),
+		]);
+		const p90 = stats?.sorobanInclusionFee.p90;
+		if (typeof p90 !== "string" || !/^\d{1,20}$/.test(p90)) return BASE_FEE;
+		return String(Math.min(2000, Math.max(Number(BASE_FEE), Number(p90))));
+	} catch {
+		return BASE_FEE;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 export async function prepare(
 	n: Network,
 	a: string,
@@ -333,7 +393,11 @@ export async function prepare(
 			"Previous transaction confirmed. Refresh your state before signing again.",
 		);
 	const values = encode(method, a, args);
-	const raw = builder(await verify(n, a), n.contract, method, values);
+	const [source, inclusionFee] = await Promise.all([
+		verify(n, a),
+		testnetInclusionFee(),
+	]);
+	const raw = builder(source, n.contract, method, values, inclusionFee);
 	report("simulating");
 	const sim = await server.simulateTransaction(raw);
 	if (rpc.Api.isSimulationError(sim)) {
@@ -352,7 +416,24 @@ export async function prepare(
 		notice("Storage restore required. Contact the administrator.");
 	checkAuth(sim.result.auth, n.contract, method, values);
 	const tx = rpc.assembleTransaction(raw, sim).build();
-	return { method, args, labels: fields[method], tx, fee: tx.fee };
+	const envelope = tx.toEnvelope();
+	if (
+		envelope.type !== "envelopeTypeTx" ||
+		envelope.value.tx.ext.type !== "sorobanData" ||
+		BigInt(tx.fee) - envelope.value.tx.ext.value.resourceFee !==
+			BigInt(inclusionFee)
+	)
+		notice(
+			"The network fee changed during simulation. Request a new estimate.",
+		);
+	return {
+		method,
+		args,
+		labels: fields[method],
+		tx,
+		fee: tx.fee,
+		inclusionFee,
+	};
 }
 async function sign(tx: Transaction, a: string, report?: Report) {
 	await assertWallet(a);
@@ -396,7 +477,8 @@ export async function submit(
 	const key = storageKey(n, a);
 	if (localStorage.getItem(key))
 		notice("A transaction is pending. Refresh to check its status.");
-	localStorage.setItem(key, JSON.stringify({ id, expires }));
+	const saved = JSON.stringify({ id, expires });
+	localStorage.setItem(key, saved);
 	report("submitting");
 	const sentAt = performance.now();
 	const result = await server
@@ -408,29 +490,28 @@ export async function submit(
 			),
 		);
 	if (result.status === "ERROR" || result.status === "TRY_AGAIN_LATER") {
-		localStorage.removeItem(key);
+		if (localStorage.getItem(key) === saved) localStorage.removeItem(key);
 		explainRejection(result);
 	}
-	report("confirming");
-	const state = await waitForConfirmation(id, current, sentAt);
+	report("confirming", id);
+	const state = await waitForConfirmation(id, current, sentAt, expires);
 	if (!state) return;
-	localStorage.removeItem(key);
-	if (state.status === "FAILED")
-		transactionFailure("Transaction failed on Testnet", state.resultXdr);
+	finish(key, saved, expires, state);
 }
 
 export async function waitForConfirmation(
 	id: string,
 	current: () => boolean,
 	sentAt: number,
+	expires: number,
 ) {
-	// Check soon after submission, then ease back. Keep the 20-read budget
-	// and roughly 30s window. Only retry lookups, never the signed action.
+	// Poll quickly for the first ledger, then about once per ledger through
+	// the 90-second signing window. A stalled RPC leaves the hash pending.
 	let readFailures = 0;
 	let lastRequest = sentAt;
-	for (let i = 0; i < 20 && current(); i++) {
+	for (let i = 0; i < 25 && current(); i++) {
 		// Network round trips already count toward the interval.
-		const interval = Math.min(500 + i * 300, 1650);
+		const interval = i < 7 ? Math.min(500 + i * 300, 1650) : 5000;
 		const delay = interval - (performance.now() - lastRequest);
 		if (delay > 0) await new Promise((done) => setTimeout(done, delay));
 		if (!current()) return;
@@ -445,13 +526,16 @@ export async function waitForConfirmation(
 			);
 		}
 		readFailures = 0;
-		if (state.status === "NOT_FOUND") continue;
+		if (state.status === "NOT_FOUND") {
+			if (pastDeadline(state, expires)) return state;
+			continue;
+		}
 		if (state.status !== "SUCCESS" && state.status !== "FAILED") break;
 		return state;
 	}
 	if (!current()) return;
 	notice(
-		"Refresh from Testnet to check your progress before trying again.",
+		"Still waiting for the ledger. Don’t sign again. Refresh from Testnet to check the latest status.",
 		"Waiting for confirmation",
 	);
 }

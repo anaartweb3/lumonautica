@@ -1031,6 +1031,8 @@ try {
 	await nextStage();
 	await progress.getByText("Estimating the fee").waitFor();
 	await nextStage();
+	await quote.getByText(/Maximum network fee/).waitFor();
+	await quote.getByText(/Includes 0\.00001 test XLM for inclusion/).waitFor();
 	await click("Confirm in Varial");
 	for (const step of [
 		"Waiting for Varial",
@@ -1041,6 +1043,7 @@ try {
 		await nextStage();
 	}
 	await progress.getByText("Waiting for Testnet").waitFor();
+	assert.equal(await progress.getByRole("link").count(), 0);
 	assert.equal(await reward.count(), 0);
 	assert.ok(
 		await page
@@ -1059,6 +1062,13 @@ try {
 		.getByRole("status")
 		.filter({ hasText: /No need to sign again/ })
 		.waitFor();
+	const explorerLink = progress.getByRole("link", {
+		name: "View on Stellar Expert",
+	});
+	assert.equal(
+		await explorerLink.getAttribute("href"),
+		`https://stellar.expert/explorer/testnet/tx/${"ab".repeat(32)}`,
+	);
 	for (const [width, height] of [
 		[390, 844],
 		[320, 640],

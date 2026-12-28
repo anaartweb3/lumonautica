@@ -283,8 +283,8 @@ test("pending submissions require ledger reconciliation before another attempt",
 			`pending:testnet:${n.contract}:${account}`,
 			JSON.stringify({ id: "local", expires: 100 }),
 		);
-	let status = "NOT_FOUND",
-		time = 99;
+	let status = "NOT_FOUND";
+	let time: number | string = 99;
 	t.mock.method(server, "getTransaction", async () => ({
 		status,
 		latestLedgerCloseTime: time,
@@ -292,7 +292,11 @@ test("pending submissions require ledger reconciliation before another attempt",
 	pending();
 	await assert.rejects(reconcile(n, account), /pending/);
 	assert.equal(store.size, 1);
-	time = 101;
+	for (time of ["100", "malformed", "5e8"]) {
+		await assert.rejects(reconcile(n, account), /pending/);
+		assert.equal(store.size, 1);
+	}
+	time = "101";
 	await assert.rejects(reconcile(n, account), /expired/);
 	assert.equal(store.size, 0);
 	pending();
@@ -305,6 +309,12 @@ test("pending submissions require ledger reconciliation before another attempt",
 	status = "SUCCESS";
 	assert.equal(await reconcile(n, account), true);
 	assert.equal(store.size, 0);
+	pending();
+	const anotherTab = reconcile(n, account);
+	const newer = JSON.stringify({ id: "newer", expires: 201 });
+	store.set(`pending:testnet:${n.contract}:${account}`, newer);
+	assert.equal(await anotherTab, true);
+	assert.equal(store.get(`pending:testnet:${n.contract}:${account}`), newer);
 });
 
 test("authored map, stable shortest paths and preview-only free route", () => {

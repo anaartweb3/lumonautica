@@ -77,8 +77,9 @@ export function builder(
 	contract: string,
 	method: string,
 	args: xdr.ScVal[],
+	fee: string = BASE_FEE,
 ) {
-	return new TransactionBuilder(a, { fee: BASE_FEE, networkPassphrase: pass })
+	return new TransactionBuilder(a, { fee, networkPassphrase: pass })
 		.addOperation(new Contract(contract).call(method, ...args))
 		.setTimeout(90)
 		.build();

@@ -64,12 +64,14 @@ const secondsSince = (start: number) =>
 
 export function TransactionProgress({
 	stage,
+	hash,
 	confirmation,
 	since,
 	moving,
 	floating,
 }: {
 	stage: TransactionStage;
+	hash?: string;
 	confirmation: string;
 	since: number;
 	moving: boolean;
@@ -98,13 +100,24 @@ export function TransactionProgress({
 					}
 				/>
 			</span>
-			<div role="status" aria-atomic="true">
-				<strong>
-					{stage === "syncing" && confirmation ? confirmation : title}
-				</strong>
-				{slow
-					? "Still checking for confirmation. No need to sign again."
-					: detail}
+			<div>
+				<div role="status" aria-atomic="true">
+					<strong>
+						{stage === "syncing" && confirmation ? confirmation : title}
+					</strong>
+					{slow
+						? "Still checking for confirmation. No need to sign again."
+						: detail}
+				</div>
+				{slow && hash && /^[0-9a-f]{64}$/.test(hash) && (
+					<a
+						href={`https://stellar.expert/explorer/testnet/tx/${hash}`}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						View on Stellar Expert <Icon name="external" size={14} />
+					</a>
+				)}
 			</div>
 			{seconds > 0 && <span aria-hidden="true">{seconds}s</span>}
 		</div>

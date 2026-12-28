@@ -11,6 +11,7 @@ import {
 import {
 	connect,
 	explainRejection,
+	testnetInclusionFee,
 	waitForConfirmation,
 	walletNetwork,
 } from "../web/src/wallet.ts";
@@ -122,6 +123,34 @@ test("one ledger read binds the source, live executable and approved bytes", asy
 	await assert.rejects(verify(network), /Deployment changed/);
 });
 
+test("Testnet quotes use Soroban p90 with a 2,000 stroop ceiling and a bounded fallback", async (t) => {
+	let p90: unknown;
+	t.mock.method(server, "getFeeStats", async () => {
+		if (p90 === "offline") throw Error("offline");
+		if (p90 === "stalled") return new Promise(() => {});
+		return { sorobanInclusionFee: { p90 }, inclusionFee: { p90: "1700" } };
+	});
+	for (const [value, expected] of [
+		["1000", "1000"],
+		["1", "100"],
+		["0", "100"],
+		["2000", "2000"],
+		["999999999999", "2000"],
+		["-1", "100"],
+		[null, "100"],
+		["1e6", "100"],
+		["offline", "100"],
+	]) {
+		p90 = value;
+		assert.equal(await testnetInclusionFee(), expected);
+	}
+	p90 = "stalled";
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const quote = testnetInclusionFee();
+	t.mock.timers.tick(1500);
+	assert.equal(await quote, "100");
+});
+
 test("confirmation checks early, retries only reads and stops when the session changes", async (t) => {
 	const delays: number[] = [];
 	let now = 0;
@@ -143,14 +172,14 @@ test("confirmation checks early, retries only reads and stops when the session c
 		return { status };
 	});
 	const check = (sent = now) =>
-		waitForConfirmation("pending", () => true, sent);
+		waitForConfirmation("pending", () => true, sent, 100);
 	assert.equal((await check())?.status, "SUCCESS");
 	assert.deepEqual(delays, [500, 600, 900]);
 	// A slow submission response already covered the first polling interval.
 	assert.equal((await check(now - 750))?.status, "FAILED");
 	assert.equal(delays.length, 3);
 	let active = true;
-	const cancelled = waitForConfirmation("pending", () => active, now);
+	const cancelled = waitForConfirmation("pending", () => active, now, 100);
 	active = false;
 	assert.equal(await cancelled, undefined);
 	assert.equal(read.mock.callCount(), 4);
@@ -158,7 +187,18 @@ test("confirmation checks early, retries only reads and stops when the session c
 	await assert.rejects(check(), { title: "Confirmation unavailable" });
 	assert.equal(read.mock.callCount(), 7);
 	await assert.rejects(check(), { title: "Waiting for confirmation" });
-	assert.equal(read.mock.callCount(), 27);
+	assert.equal(read.mock.callCount(), 32);
+	const start = now;
+	outcomes.push(...Array(21).fill("NOT_FOUND"), "SUCCESS");
+	assert.equal((await check())?.status, "SUCCESS");
+	assert.ok(now - start > 75000);
+	const times = ["99", "100", "101"];
+	read.mock.mockImplementation(async () => ({
+		status: "NOT_FOUND",
+		latestLedgerCloseTime: times.shift(),
+	}));
+	assert.equal((await check())?.status, "NOT_FOUND");
+	assert.equal(times.length, 0);
 	assert.equal(send.mock.callCount(), 0);
 });
 

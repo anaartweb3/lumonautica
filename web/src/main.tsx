@@ -42,7 +42,7 @@ import {
 } from "./game.ts";
 import { Community, useRoster } from "./Community.tsx";
 import { GuildForm } from "./GuildForm.tsx";
-import type { NetworkName, Quote, TransactionStage } from "./wallet.ts";
+import type { NetworkName, Quote, Report, TransactionStage } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
 import {
@@ -281,6 +281,7 @@ function Game({
 		[stage, setStage] = useState<{
 			name: TransactionStage;
 			since: number;
+			hash?: string;
 		} | null>(null),
 		[quote, setQuote] = useState<Quote | null>(null);
 	// Blend qualifies during the claim. Genesis awards keep their original earned terms.
@@ -459,17 +460,20 @@ function Game({
 				if (version !== latest.current) return;
 				setSyncIssue("");
 				// A pending submission can settle after the initial confirmation window.
-				if (reconciled && player && status) {
-					const claimed = player.claimed.find(
-						(c) =>
-							!status.claimed.some(
-								(previous) => previous.rule.id === c.rule.id,
-							),
-					);
-					if (claimed) {
+				if (reconciled) {
+					const claimed =
+						player &&
+						status &&
+						player.claimed.find(
+							(c) =>
+								!status.claimed.some(
+									(previous) => previous.rule.id === c.rule.id,
+								),
+						);
+					if (claimed && status) {
 						say("");
 						setReward({ rule: claimed.rule, before: status });
-					}
+					} else say("Previous transaction confirmed on Testnet.");
 				}
 				setNetwork(config);
 				// Filter the catalog once, leaving the player's claim history intact.
@@ -549,10 +553,7 @@ function Game({
 		};
 	}, [wallet]);
 	async function perform(
-		task: (
-			token: number,
-			report: (stage: TransactionStage) => void,
-		) => Promise<void>,
+		task: (token: number, report: Report) => Promise<void>,
 		failure: string,
 	) {
 		if (busy || readOnly) return;
@@ -560,9 +561,9 @@ function Game({
 		wait(true);
 		say("");
 		try {
-			await task(token, (next) => {
+			await task(token, (next, hash) => {
 				if (token === session.current)
-					setStage({ name: next, since: performance.now() });
+					setStage({ name: next, since: performance.now(), hash });
 			});
 		} catch (err) {
 			if (token === session.current) say(problem(err, failure));
@@ -717,6 +718,7 @@ function Game({
 			<TransactionProgress
 				key={stage.name}
 				stage={stage.name}
+				hash={stage.hash}
 				confirmation={typeof msg === "string" ? msg : ""}
 				since={stage.since}
 				moving={moving}
@@ -1156,7 +1158,11 @@ function Game({
 						{quote.method === "travel" && Array.isArray(quote.args[0]) && (
 							<p>Travel cost · {(quote.args[0].length - 1) * 5} energy</p>
 						)}
-						<p>Estimated network fee · {xlm(quote.fee)} test XLM</p>
+						<p>
+							Maximum network fee · {xlm(quote.fee)} test XLM
+							<br />
+							Includes {xlm(quote.inclusionFee)} test XLM for inclusion.
+						</p>
 						<QuoteApproval
 							expires={Number(quote.tx.timeBounds?.maxTime)}
 							confirm={confirm}

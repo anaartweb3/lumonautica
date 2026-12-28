@@ -981,6 +981,13 @@ dialog:has(.welcome, .reward)::backdrop {
 	color: #effbff;
 	margin-bottom: 2px;
 }
+.tx-progress a {
+	min-height: 32px;
+	padding: 0;
+	gap: 5px;
+	color: #8deaff;
+	font-weight: 600;
+}
 .tx-progress > span {
 	font-variant-numeric: tabular-nums;
 	color: #8deaff;
