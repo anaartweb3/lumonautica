@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import Fastify from "fastify";
 import type { Pool } from "pg";
 import {
@@ -47,10 +48,14 @@ export function application(
 			return reply.code(403).send();
 		const now = Date.now();
 		if (rate.size > 4096) rate.clear();
-		const prior = rate.get(req.ip);
+		// Only the hosted adapter sits behind Vercel's trusted proxy.
+		const forwarded = live?.refresh && req.headers["x-vercel-forwarded-for"];
+		const ip =
+			typeof forwarded === "string" && isIP(forwarded) ? forwarded : req.ip;
+		const prior = rate.get(ip);
 		const item =
 			prior && prior.at + 60000 > now ? prior : { at: now, count: 0 };
-		rate.set(req.ip, item);
+		rate.set(ip, item);
 		if (++item.count > 90) return reply.code(429).send();
 	});
 	app.setErrorHandler((err, _, reply) => {

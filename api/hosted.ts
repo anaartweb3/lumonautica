@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { isIP } from "node:net";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { finished } from "node:stream/promises";
 import { verify } from "../web/src/chain.ts";
 import { application } from "./app.ts";
 import { deployment } from "./config.ts";
@@ -7,10 +8,6 @@ import { policy } from "./privacy.ts";
 import { refresher } from "./refresh.ts";
 import { attestor } from "./soroban.ts";
 import { database, type Deployment } from "./store.ts";
-
-const privateHeaders = { "Cache-Control": "private, no-store" };
-const empty = (status: number) =>
-	new Response(null, { status, headers: privateHeaders });
 
 class StartupFailure extends Error {
 	readonly stage: string;
@@ -51,9 +48,9 @@ async function start(env: NodeJS.ProcessEnv, origin: string, n: Deployment) {
 	}
 }
 
-function authorized(request: Request, secret?: string) {
+function authorized(request: IncomingMessage, secret?: string) {
 	if (!secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(secret)) return false;
-	const provided = Buffer.from(request.headers.get("authorization") ?? "");
+	const provided = Buffer.from(request.headers.authorization ?? "");
 	const expected = Buffer.from(`Bearer ${secret}`);
 	return (
 		provided.length === expected.length && timingSafeEqual(provided, expected)
@@ -62,13 +59,22 @@ function authorized(request: Request, secret?: string) {
 
 export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 	let ready: ReturnType<typeof start> | undefined;
-	return async function fetch(request: Request): Promise<Response> {
+	return async function handler(
+		request: IncomingMessage,
+		response: ServerResponse,
+	): Promise<void> {
+		response.setHeader("Cache-Control", "private, no-store");
+		function empty(status: number) {
+			response.statusCode = status;
+			response.end();
+		}
 		let stage = "deployment settings";
 		try {
-			const url = new URL(request.url);
-			const method = request.method;
+			const { method, headers } = request;
 			if (method !== "GET" && method !== "POST") return empty(405);
-			const daily = url.pathname === "/api/maintenance";
+			const path = request.url?.split("?", 1)[0];
+			if (!path?.startsWith("/api/")) return empty(404);
+			const daily = path === "/api/maintenance";
 			if (
 				daily &&
 				(method !== "GET" ||
@@ -81,69 +87,46 @@ export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 			)
 				return empty(403);
 			const n = env.VERCEL_ENV === "production" ? deployment(env) : null;
-			if (!n)
-				return method === "GET" && url.pathname === "/api/config"
-					? Response.json(null, { headers: privateHeaders })
-					: empty(404);
+			if (!n) {
+				if (method !== "GET" || path !== "/api/config") return empty(404);
+				response.setHeader("Content-Type", "application/json; charset=utf-8");
+				response.end("null");
+				return;
+			}
+			const origin = env.APP_ORIGIN;
 			if (
-				!env.APP_ORIGIN ||
-				url.protocol !== "https:" ||
-				url.origin !== env.APP_ORIGIN
+				!headers.host ||
+				headers["x-forwarded-proto"] !== "https" ||
+				origin !== `https://${headers.host}`
 			)
 				return empty(403);
 			stage = "request validation";
-			const headers: Record<string, string> = {};
-			for (const name of ["content-type", "cookie", "origin", "x-game"]) {
-				const value = request.headers.get(name);
-				if (value !== null) headers[name] = value;
-			}
 			if (
-				(headers.origin && headers.origin !== url.origin) ||
+				(headers.origin && headers.origin !== origin) ||
 				(method === "POST" &&
-					(headers.origin !== url.origin || headers["x-game"] !== "1"))
+					(headers.origin !== origin || headers["x-game"] !== "1"))
 			)
 				return empty(403);
-			const ip = request.headers.get("x-vercel-forwarded-for") ?? "";
-			if (Number(request.headers.get("content-length")) > 8192)
-				return empty(413);
-			const chunks: Uint8Array[] = [];
-			let length = 0;
-			if (method === "POST" && request.body) {
-				for await (const chunk of request.body) {
-					length += chunk.length;
-					if (length > 8192) return empty(413);
-					chunks.push(chunk);
-				}
-			}
-			const payload = method === "POST" ? Buffer.concat(chunks) : undefined;
+			if (Number(headers["content-length"]) > 8192) return empty(413);
 
 			// Coalesce cold starts. Transient RPC or DB outages must be retryable.
 			stage = "startup";
-			ready ??= boot(env, url.origin, n).catch((error) => {
+			ready ??= boot(env, origin, n).catch((error) => {
 				ready = undefined;
 				throw error;
 			});
 			const { app, refresh } = await ready;
-			stage = daily ? "maintenance" : "request handling";
-			if (daily) return empty((await refresh(true)) ? 204 : 503);
-			const result = await app.inject({
-				method,
-				url: url.pathname + url.search,
-				headers,
-				payload,
-				remoteAddress: isIP(ip) ? ip : "127.0.0.1",
-			});
-			const responseHeaders = new Headers(privateHeaders);
-			for (const name of ["content-type", "set-cookie"]) {
-				const value = result.headers[name];
-				if (value !== undefined)
-					for (const v of [value].flat())
-						responseHeaders.append(name, String(v));
+			if (daily) {
+				stage = "maintenance";
+				return empty((await refresh(true)) ? 204 : 503);
 			}
-			return new Response(result.body, {
-				headers: responseHeaders,
-				status: result.statusCode,
-			});
+
+			// Give Fastify the original HTTP streams, including its body limit and
+			// cookie handling. Keep the function alive until the response completes.
+			stage = "Fastify routing";
+			app.routing(request, response);
+			stage = "HTTP response";
+			await finished(response, { cleanup: true });
 		} catch (error) {
 			// Only log fixed labels. Driver errors may contain credentials or payloads.
 			const cause = error instanceof StartupFailure ? error.cause : error;
@@ -156,6 +139,11 @@ export function hosted(env: NodeJS.ProcessEnv, boot = start) {
 			)
 				stage = "missing module in function bundle";
 			console.error(`Hosted Testnet API unavailable (${stage}).`);
+			if (response.destroyed || response.writableEnded) return;
+			if (response.headersSent) {
+				response.destroy();
+				return;
+			}
 			return empty(503);
 		}
 	};

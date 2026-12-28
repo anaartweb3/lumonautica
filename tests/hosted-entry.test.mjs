@@ -1,40 +1,55 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { Asset, Networks } from "@stellar/stellar-sdk";
 import { application } from "../target/hosted/api/app.js";
+import { hosted } from "../target/hosted/api/hosted.js";
 import entry from "../web/api/game.js";
+import { overHttp } from "./hosted-http.ts";
 
-test("compiled Vercel entry serves a visitor config without runtime settings", async () => {
+const origin = "https://lumonautica.invalid";
+
+test("compiled Vercel Node entry serves a visitor config without runtime settings", async (t) => {
 	delete process.env.VERCEL_ENV;
-	const response = await entry.fetch(
-		new Request("https://lumonautica.invalid/api/config"),
-	);
+	assert.equal(entry.length, 2);
+	const response = await overHttp(
+		t,
+		entry,
+	)(new Request(`${origin}/api/config`));
 	assert.equal(response.status, 200);
 	assert.equal(await response.json(), null);
 	assert.match(response.headers.get("cache-control") ?? "", /no-store/);
 });
 
-test("the function includes the cookie parser Node loads on Fastify's first request", async () => {
-	// Vercel can trace the CJS export while Node 24 selects module-sync.
-	// Follow the same dependency chain as Fastify's lazy inject() call.
-	const config = new URL("../web/vercel.json", import.meta.url);
-	const settings = JSON.parse(await readFile(config, "utf8"));
-	const included = settings.functions["api/game.js"].includeFiles;
-	const fastify = createRequire(import.meta.resolve("fastify"));
-	const inject = createRequire(fastify.resolve("light-my-request"));
-	assert.equal(
-		fileURLToPath(new URL(included, config)),
-		inject.resolve("set-cookie-parser"),
+test("production config uses the native HTTP router and never loads Fastify test injection", async (t) => {
+	const n = {
+		contract: Asset.native().contractId(Networks.TESTNET),
+		hash: "1".repeat(64),
+		first: 123,
+	};
+	const env = {
+		VERCEL_ENV: "production",
+		APP_ORIGIN: origin,
+		GAME_NETWORK: "testnet",
+		TESTNET_CONTRACT: n.contract,
+		TESTNET_WASM_HASH: n.hash,
+		TESTNET_FIRST_LEDGER: String(n.first),
+	};
+	const refresh = async () => true;
+	const app = application(origin, { n, pool: {}, refresh });
+	await app.ready();
+	t.after(() => app.close());
+	Object.defineProperty(app, "inject", {
+		get() {
+			throw Error("Test-only injection unavailable");
+		},
+	});
+	const call = overHttp(
+		t,
+		hosted(env, async () => ({ app, refresh })),
 	);
-
-	const app = application("https://lumonautica.invalid");
-	try {
-		const response = await app.inject("/api/config");
-		assert.equal(response.statusCode, 200);
-		assert.equal(response.json(), null);
-	} finally {
-		await app.close();
-	}
+	const response = await call(new Request(`${origin}/api/config`));
+	assert.equal(response.status, 200);
+	assert.deepEqual(await response.json(), { ...n, contacts: false });
+	assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+	assert.match(response.headers.get("content-type") ?? "", /application\/json/);
 });

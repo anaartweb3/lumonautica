@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -6,11 +6,16 @@ import { Asset, Keypair, Transaction, type rpc } from "@stellar/stellar-sdk";
 import pg from "pg";
 import { pass } from "../web/src/chain.ts";
 import { application } from "../api/app.ts";
-import { hosted } from "../api/hosted.ts";
+import { hosted as nodeHandler } from "../api/hosted.ts";
+import { overHttp } from "./hosted-http.ts";
 import { policy } from "../api/privacy.ts";
 import { refresher } from "../api/refresh.ts";
 import { database, initialize, rankings, scope } from "../api/store.ts";
 import { sync } from "../api/indexer.ts";
+
+function hosted(t: TestContext, ...settings: Parameters<typeof nodeHandler>) {
+	return overHttp(t, nodeHandler(...settings));
+}
 
 const origin = "https://lumonautica.invalid";
 const n = {
@@ -41,13 +46,13 @@ const post = (path: string, body: object, cookie = "", site = origin) =>
 		body: JSON.stringify(body),
 	});
 
-test("hosted API exposes only a null config outside a configured Production deployment", async () => {
+test("hosted API exposes only a null config outside a configured Production deployment", async (t) => {
 	for (const config of [
 		{},
 		{ ...env, VERCEL_ENV: "preview" },
 		{ VERCEL_ENV: "production" },
 	]) {
-		const handle = hosted(config);
+		const handle = hosted(t, config);
 		const r = await handle(get("config"));
 		assert.equal(r.status, 200);
 		assert.equal(await r.json(), null);
@@ -59,19 +64,19 @@ test("hosted API exposes only a null config outside a configured Production depl
 		{ ...env, TESTNET_FIRST_LEDGER: "0" },
 		env,
 	]) {
-		assert.equal((await hosted(config)(get("config"))).status, 503);
+		assert.equal((await hosted(t, config)(get("config"))).status, 503);
 	}
 });
 
 test("hosted errors identify the failed stage without logging raw failures", async (t) => {
 	const logs: unknown[][] = [];
 	t.mock.method(console, "error", (...args: unknown[]) => logs.push(args));
-	const badSettings = hosted({
+	const badSettings = hosted(t, {
 		...env,
 		DATABASE_URL: "private-db-fixture",
 		AUTH_SECRET: "invalid-contact-fixture",
 	});
-	const missingFile = hosted(env, async () => {
+	const missingFile = hosted(t, env, async () => {
 		throw Object.assign(Error("private runtime detail"), {
 			code: "MODULE_NOT_FOUND",
 		});
@@ -87,13 +92,17 @@ test("hosted errors identify the failed stage without logging raw failures", asy
 	]);
 });
 
-test("hosted adapter rejects foreign origins, oversize requests and unauthorized maintenance before startup", async () => {
+test("hosted adapter rejects foreign origins, oversize requests and unauthorized maintenance before startup", async (t) => {
 	let starts = 0;
 	const boot = async () => {
 		starts++;
 		throw Error();
 	};
-	const handle = hosted(env, boot);
+	const handle = hosted(t, env, boot);
+	assert.equal(
+		(await handle(new Request("http://lumonautica.invalid/api/config"))).status,
+		403,
+	);
 	assert.equal(
 		(await handle(new Request("https://other.invalid/api/config"))).status,
 		403,
@@ -125,8 +134,13 @@ test("hosted adapter rejects foreign origins, oversize requests and unauthorized
 		);
 	}
 	assert.equal(
-		(await hosted({ ...env, CRON_SECRET: undefined }, boot)(get("maintenance")))
-			.status,
+		(
+			await hosted(
+				t,
+				{ ...env, CRON_SECRET: undefined },
+				boot,
+			)(get("maintenance"))
+		).status,
 		403,
 	);
 	assert.equal((await handle(post("maintenance", {}))).status, 403);
@@ -163,9 +177,27 @@ test("pooled PostgreSQL verifies TLS and rejects insecure remote options", async
 	);
 });
 
+test("hosted rate limits apply per Vercel client on the same proxy", async (t) => {
+	const refresh = async () => true;
+	const pool = new pg.Pool();
+	const app = application(origin, { pool, n, refresh });
+	await app.ready();
+	t.after(async () => {
+		await app.close();
+		await pool.end();
+	});
+	const handle = hosted(t, env, async () => ({ app, refresh }));
+	const read = (ip: string) =>
+		handle(get("config", { "x-vercel-forwarded-for": ip }));
+	for (let i = 0; i < 90; i++)
+		assert.equal((await read("192.0.2.1")).status, 200);
+	assert.equal((await read("192.0.2.1")).status, 429);
+	assert.equal((await read("192.0.2.2")).status, 200);
+});
+
 test("hosted routing, once-only authentication across instances, daily replay and stale journal protection", {
 	skip: !process.env.ISOLATED_PG_URL,
-}, async () => {
+}, async (t) => {
 	const url = process.env.ISOLATED_PG_URL;
 	const base = database(url ?? "");
 	const pool = new pg.Pool({
@@ -222,7 +254,7 @@ test("hosted routing, once-only authentication across instances, daily replay an
 	let starts = 0;
 	const apps: ReturnType<typeof application>[] = [];
 	const make = (p: pg.Pool, run: typeof first) =>
-		hosted(env, async () => {
+		hosted(t, env, async () => {
 			starts++;
 			const app = application(origin, {
 				pool: p,
@@ -234,6 +266,7 @@ test("hosted routing, once-only authentication across instances, daily replay an
 				},
 			});
 			apps.push(app);
+			await app.ready();
 			return { app, refresh: run };
 		});
 	const a = make(pool, first),
@@ -259,6 +292,9 @@ test("hosted routing, once-only authentication across instances, daily replay an
 		assert.equal(checks, 0);
 		assert.equal((await a(get("private.txt"))).status, 404);
 		assert.equal((await a(post("soroban/verify", { id: 0 }))).status, 400);
+		const oversized = post("session", { signed: "x".repeat(8193) });
+		oversized.headers.set("transfer-encoding", "chunked");
+		assert.equal((await a(oversized)).status, 413);
 		const login = await a(post("challenge", { wallet: wallet.publicKey() }));
 		assert.equal(login.status, 200);
 		const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
