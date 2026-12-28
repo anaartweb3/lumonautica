@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTexture } from "./artwork.ts";
+import { createProjectionCache } from "./projectionCache.ts";
 
 // Art slots are permanent, even when a planet's display name is edited.
 const worlds = [
@@ -18,30 +19,26 @@ export const theme = (art: number) =>
 		"--accent": worlds[art]?.[0] ?? "#b8a2ff",
 	}) as CSSProperties;
 
-// Match the tilted axes and fixed light in tools/atlas.cpp. Projection and
-// shading are constant for a given viewport. Only longitude changes per frame.
-function renderer(
-	canvas: HTMLCanvasElement,
-	source: HTMLImageElement,
-	art: number,
-) {
-	const context = canvas.getContext("2d");
+// Zoom and opening the planet panel often alternate between the same sizes.
+const projectionFor = createProjectionCache(16 * 1024 * 1024);
+
+// Match the tilted axes and fixed light in tools/atlas.cpp.
+function project(source: HTMLImageElement, art: number, size: number) {
 	const map = document.createElement("canvas");
 	// Prefilter small planets to avoid shimmering as fine details rotate.
-	const size = canvas.width;
 	const w = Math.min(source.naturalWidth, size * 2);
 	const h = w / 2;
 	map.width = w;
 	map.height = h;
 	const input = map.getContext("2d");
-	if (!context || !input || !w || !h) return;
+	if (!input || !w || !h) return;
 	input.imageSmoothingQuality = "high";
 	input.drawImage(source, 0, 0, w, h);
 	const pixels = input.getImageData(0, 0, w, h).data;
-	const frame = context.createImageData(size, size);
+	const alpha = new Uint8ClampedArray(size * size);
 	const coordinates = new Uint32Array(size * size);
 	const light = new Float32Array(size * size);
-	const [, slope, period] = worlds[art];
+	const [, slope] = worlds[art];
 	const axis = Math.hypot(1, slope);
 	for (let i = 0; i < coordinates.length; i++) {
 		const x = (2 * ((i % size) + 0.5)) / size - 1,
@@ -60,9 +57,26 @@ function renderer(
 		const sun = Math.max(0, 0.13 - 0.68 * x - 0.55 * y + 0.43 * z);
 		light[i] = 0.09 + Math.min(1, sun) ** 0.66 * (ring ? 0.495 : 0.99);
 		// Leave the illuminated atmospheric rim of the poster visible.
-		frame.data[i * 4 + 3] = 255 * Math.min(1, z * z * 9);
+		alpha[i] = 255 * Math.min(1, z * z * 9);
 	}
+	return { w, pixels, coordinates, light, alpha };
+}
+
+function renderer(
+	canvas: HTMLCanvasElement,
+	source: HTMLImageElement,
+	art: number,
+) {
+	const context = canvas.getContext("2d");
+	if (!context) return;
+	const size = canvas.width;
+	const projection = projectionFor(art, size, () => project(source, art, size));
+	if (!projection) return;
+	const { w, pixels, coordinates, light, alpha } = projection;
+	const period = worlds[art][2];
+	const frame = context.createImageData(size, size);
 	const out = frame.data;
+	for (let i = 0; i < alpha.length; i++) out[i * 4 + 3] = alpha[i];
 	return (time: number) => {
 		const shift = w + (time * w) / (period * 1000),
 			offset = Math.floor(shift) % w,

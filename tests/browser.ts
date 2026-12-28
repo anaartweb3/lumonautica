@@ -265,6 +265,11 @@ try {
 			await page.keyboard.press("Escape");
 		}
 		await button("Dismiss error").click();
+		const sky = page.locator(".sky");
+		assert.equal(
+			await sky.evaluate((el) => getComputedStyle(el, "::after").animationName),
+			"none",
+		);
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await page.mouse.move(1, 1);
 		await page.waitForFunction(
@@ -317,7 +322,37 @@ try {
 		assert.deepEqual(overlaps, []);
 		await button("Pause motion").click();
 		assert.equal(await page.locator(".world canvas").count(), 0);
+		assert.equal(
+			await sky.evaluate(
+				(el) => getComputedStyle(el, "::after").animationPlayState,
+			),
+			"paused",
+		);
+		if (width === 1440) {
+			// Sample the paused fade deterministically without waiting twelve seconds.
+			const levels = await sky.evaluate((el) => {
+				const fade = el
+					.getAnimations({ subtree: true })
+					.find(
+						(a) =>
+							a instanceof CSSAnimation && a.animationName === "nebula-levels",
+					);
+				if (!fade) throw Error("Missing nebula fade");
+				const original = fade.currentTime;
+				const values = [0, 6000, 12000].map((time) => {
+					fade.currentTime = time;
+					return Number(getComputedStyle(el, "::after").opacity);
+				});
+				fade.currentTime = original;
+				return values;
+			});
+			assert.deepEqual(levels, [0.15, 0.5, 0.85]);
+		}
 		await button("Resume motion").click();
+		await page.waitForFunction(
+			() =>
+				document.querySelectorAll(".world canvas[data-painted]").length === 9,
+		);
 		const meridian = button("Meridian, quests");
 		if (width < 720) await meridian.tap();
 		else {

@@ -276,6 +276,17 @@ svg {
 	position: absolute;
 	inset: 0;
 }
+/* Keep the original opacity fade in browsers without registered properties. */
+@property --nebula-animation {
+	syntax: "<custom-ident>";
+	inherits: false;
+	initial-value: nebula-levels;
+}
+@property --nebula-level {
+	syntax: "<integer>";
+	inherits: false;
+	initial-value: 40;
+}
 .sky:after {
 	content: "";
 	position: absolute;
@@ -283,10 +294,20 @@ svg {
 	background:
 		radial-gradient(circle at 23% 60%, #637bff22, transparent 30%),
 		radial-gradient(circle at 69% 25%, #8971ff22, transparent 38%);
-	animation: nebula 12s ease-in-out infinite alternate;
+	/* At peak gradient alpha (34/255), one step changes alpha by less than 1/255. */
+	opacity: calc(var(--nebula-level, 40) / 40);
+	animation: var(--nebula-animation, nebula) 12s ease-in-out infinite alternate;
 }
 .paused .sky:after {
 	animation-play-state: paused;
+}
+@keyframes nebula-levels {
+	from {
+		--nebula-level: 6;
+	}
+	to {
+		--nebula-level: 34;
+	}
 }
 @keyframes nebula {
 	from {
