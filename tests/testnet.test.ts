@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { verifyTestnetReport } from "../tools/testnet-rustsec.ts";
 
 const lock = "2085b4c04c4832f6d800be3a73508f6966d57138ec5ab064c045a40c54780e26";
-const wasm = "fa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a";
+const wasm = "c91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151";
 const guest = "lumonautica v0.1.0 (/fixture/contract)\nsoroban-sdk v30.1.0\n";
 
 function finding(id: string, name: string, version: string) {
@@ -57,6 +57,9 @@ test("Testnet exception requires the exact reviewed artifacts and native finding
 	const release4 =
 		"f2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f";
 	assert.throws(() => verifyTestnetReport(1, json, lock, release4, guest));
+	const release5 =
+		"fa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a";
+	assert.throws(() => verifyTestnetReport(1, json, lock, release5, guest));
 	for (const tree of [
 		"",
 		"invalid",
