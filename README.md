@@ -4,7 +4,30 @@
 
 Lumonautica is a multiplayer exploration game built around the Stellar ecosystem. Lumonauts travel between planets representing Stellar DApps, complete quests, and level up their guilds together.
 
-For the shared website, follow the [Vercel Hobby and Neon Free setup](docs/VERCEL.md). It uses the same Testnet contract, Fastify API and event journal as the local game. The map remains available without sign-in. Publication is a separate operator action.
+[Play on Stellar Testnet](https://lumonautica.vercel.app/) · [Public configuration](https://lumonautica.vercel.app/api/config) · [Hosting and release settings](docs/VERCEL.md)
+
+The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet release 7 has **9 planets and 17 active quests**. A new Lumonaut can earn **1,500 XP** and reach **level 6**. Mainnet is a read-only preview.
+
+| Claim on | Quests | Count | XP |
+|---|---|---:|---:|
+| Genesis | G02–G07 · Exploration and milestones | 6 | 700 |
+| Blend | B01–B06 · Testnet v2.1 positions | 6 | 400 |
+| Soroban | S01–S03 · Verified transactions | 3 | 300 |
+| Meridian | M01–M02 · Guilds and mentorship | 2 | 100 |
+
+## Judge walkthrough
+
+1. Open the hosted galaxy as a visitor. Inspect the map, preview a flight and open **Leaderboard → Lumonauts** to see rank, level and total XP.
+2. To save progress, connect Varial desktop on Stellar Testnet with a separate funded test account. Register a new Lumonaut or reconnect to an existing one. Review each transaction in the wallet. Use test assets only. The next steps assume a new character.
+3. Take six **separate flights**. Follow Genesis → Soroswap → Blend → Curve → XOXNO → Aquarius → Genesis. Only the final destination of each flight counts. This costs 30 of your starting 100 energy.
+4. Open **Genesis → Mission log** and claim G02 and G03 for 50 XP each. You’re now level 2 without a guild creation fee or external protocol action. Stellar network fees still apply.
+5. Join an open guild or apply and wait for approval. Fly to Meridian to claim M01. For M02, request a mentor from another player’s profile and claim on Meridian once they accept. Requests and decisions are public on Testnet, including declines and cancellations.
+
+The mission log covers every planet. Look for **Ready to claim** and land on the quest’s home planet to collect XP. **Hide completed** filters the list without changing totals. Planets with all their active quests claimed get a **Completed** label. Claim the last active reward to see **Galaxy complete!**
+
+See the [quest catalog](docs/MVP.md#7-quest-system-and-playable-launch-content) for requirements, [Blend](#blend-v21-testnet-pilot) for position checks and [Soroban](#soroban-testnet-pilot) for transaction verification.
+
+**Profile** shows mentorship requests and accepted links. The three mentor slots include pending requests. Mentors can belong to any guild or none. Under **Guild contacts**, you can choose to share manually entered Discord and Telegram usernames with current guildmates. The game does not verify ownership of those names.
 
 ## Explore locally
 
@@ -30,7 +53,7 @@ You can also view the other map without connecting. Changing maps clears the cur
 
 To connect on Testnet, choose a separate test account in Varial, select **Connect wallet → Connect Varial** and approve access to the site. Connecting checks the public address and the Stellar Testnet network. It requires no funding or transaction signature.
 
-The local preview can confirm a wallet connection without a deployed contract. Registration and on-chain actions remain unavailable until a separately approved Testnet deployment is configured.
+Without a configured contract the local preview can confirm a wallet connection and show five active core quests. To register and play, use the hosted Testnet game or follow the [operator guide](docs/OPERATIONS.md) to connect a local instance. WalletConnect is deferred.
 
 ## Verify the game
 
@@ -38,32 +61,37 @@ Install the exact Rust toolchain from `rust-toolchain.toml`, Stellar CLI 30.1.0 
 
 ```sh
 bash tools/build.sh
+npm run build:api
 bash tools/ledger-test.sh
 node_modules/.bin/playwright install chromium --only-shell
 npm run browser
 bash tools/security.sh
 ```
 
-The first command runs contract tests, creates a locked Wasm, installs the web dependencies, checks types and lint, and builds the site. PostgreSQL tests run in the second command.
+The build script runs contract tests, creates a locked Wasm, installs the web dependencies, checks types and lint, and builds the site. `npm run build:api` compiles and tests the hosted API entry point. The ledger script includes PostgreSQL tests.
 
 Playwright needs a matching Chromium build in the environment running the tests. If `npm run browser` reports a missing executable, repeat `node_modules/.bin/playwright install chromium --only-shell` in that same Linux or WSL shell. This uses the locked Playwright version. Set `CHROMIUM` only if you already have a compatible headless executable. Screenshots go to `test-results/`. The security command needs the scanners listed in [the release notes](docs/SECURITY.md).
 
-## Judge walkthrough
+## Standalone ledger walkthrough
+
+This automated test runs against disposable local services. It never publishes fixtures or signs on public Testnet.
 
 1. Inspect the map, planet list, travel costs and mission log before connecting. Open the leaderboard. An unconfigured deployment has no standings.
 2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, visits Soroswap, returns to Genesis for G02 and continues via Soroban to Meridian for M01.
 3. The explorer lands on Soroswap, Blend, Aquarius, XOXNO and Reflx, then returns through Aquarius to Genesis. Claim G02 and G03 on Genesis for level 2 with 60 energy remaining.
 4. The explorer joins for free and flies via Aquarius to Meridian to claim M01. Land on Soroban, fly via Genesis, Soroswap and Blend to Curve, then return to Genesis to claim G07. The explorer has 250 XP and 10 energy before regeneration. The founder accepts a mentorship request. The explorer returns to Meridian to claim M02, reaching 300 XP and level 3. The test also checks the indexed graph, fee transfer, duplicate rejection and upgrade.
 
-To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#outstanding-checks) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and returns to Genesis to claim G07. It then adds Curve and verifies that landing there cannot award G07 a second time.
+To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#upgrade-fixtures) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and returns to Genesis to claim G07. It then adds Curve and verifies that landing there cannot award G07 a second time.
 
-Every XP claim requires a landing on the quest’s planet. The mission log shows where to collect eligible rewards. On Meridian, M01 preserves the original G01 guild reward and M02 rewards the learner’s first accepted mentor. Open another player’s profile to request mentorship. Check **Profile** for incoming requests and accepted links. Testnet records requests and decisions publicly, including declines and cancellations.
+## Genesis and Meridian milestones
 
-G03 accepts any five distinct arrivals beyond Genesis. G04 v2 requires a verified Blend claim on a supported Testnet game. Release 7 activates G05 and G06 on Testnet. Earlier claims count. Claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims (G05, G07, B03, B06 and S01). External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+G03 accepts any five distinct landings beyond Genesis. M01 preserves the original G01 guild reward. The learner earns M02 for their first accepted mentor.
+
+On Testnet, claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims (G05, G07, B03, B06 and S01). Earlier qualifying awards count.
 
 ## Curve
 
-Select Curve between Blend and XOXNO to rotate the globe, preview a flight or open [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar). G07 tracks nine planets, including Genesis. On the original eight-planet deployment, the tracker marks Curve as a preview. The [map update](docs/OPERATIONS.md#content-changes) enables recorded visits and makes Curve required for unfinished G07 missions. Earlier awards remain valid. Curve has no DApp quests.
+Curve is reachable between Blend and XOXNO. The [release 4 map update](docs/OPERATIONS.md#content-changes) made Curve required for unfinished G07 missions. Earlier awards remain valid. G07 counts nine planets, including Genesis at registration. Curve has no protocol quests yet. Opening [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar) earns no XP.
 
 To rehearse the map update with the release 3 binary on a local standalone ledger, run these commands after the locked build. The test verifies the fixture hash, upgrades without a migration, adds Curve and checks that eight landings cannot earn a new G07 reward.
 
@@ -75,17 +103,26 @@ TEST_RELEASE3=1 bash tools/ledger-test.sh
 
 ## Soroban Testnet pilot
 
-The [optional technical quests](docs/MVP.md#soroban-technical-quests) require an approved game upgrade and [dedicated verification service](docs/OPERATIONS.md#soroban-quest-activation). When active, land on Soroban and verify a recent public transaction hash from your registered wallet. S01 covers a direct Wasm deployment, S02 a direct Blend Testnet v2.1 action and S03 an upgrade of your S01 contract. Check the target and reward before approving the separate XP claim. Never enter secret keys in the game.
+The [technical quests](docs/MVP.md#soroban-technical-quests) are active on the shared game. Use your registered wallet after registration and [verifier activation](docs/OPERATIONS.md#soroban-quest-activation).
+
+- **S01** · Deploy a Wasm contract directly. Use the deployment transaction hash. Uploading code alone does not count.
+- **S02** · Call the reviewed Blend v2.1 Testnet pool directly with a qualifying action such as supplying test XLM.
+- **S03** · Claim S01 and upgrade that same contract to different Wasm on a later ledger than deployment.
+
+Land on Soroban, enter the recent public transaction hash and choose **Verify transaction**. Check the target and reward before approving the separate **Claim XP** transaction. The claim publicly links the two actions. Never enter secret keys in the game.
 
 ## Blend v2.1 Testnet pilot
 
-On an upgraded game, claim XP for any one B01–B06 quest. Return to **Genesis → Mission log** to claim G04 for another 50 XP at zero energy cost. Earlier Blend claims on this game count automatically. No new Blend transaction is needed. Release 4 still shows G04 as inactive.
+Claim XP for any one B01–B06 quest, then return to **Genesis → Mission log** to claim G04 for another 50 XP at zero energy cost. Earlier Blend awards on this game count. Meridian quests and S02 alone do not unlock G04.
 
-On a configured Testnet site, connect your test wallet and open Blend. Opening Blend or selecting **Refresh from Testnet** reloads your supplies, collateral and loans. Use **Check position** or B06’s **Recheck loan** if you just borrowed in another tab. **Open Blend Testnet** takes you to the official app. The [Blend quests](docs/MVP.md#blend-v21-quests) verify your v2.1 position again when you claim. Older contracts show previews for unsupported quests.
+Use the same wallet on [Blend Testnet](https://testnet.blend.capital/) and select the **Testnet v2.1** pool. B01 uses test XLM. B02 requires the pool’s specific test USDC. Return to Blend in Lumonautica and choose **Check position** or B06’s **Recheck loan**. Opening the planet or selecting **Refresh from Testnet** also reloads your position. The game contract checks the [Blend requirements](docs/MVP.md#blend-v21-quests) again at claim time.
 
-For B04, claim B01 (XLM) or B02 (USDC). In version 2, the game checks that one matching supply has since closed, including any collateral. Other loans can remain open. The release 3 upgrade removes the zero-debt requirement from release 2. Withdrawing collateral can put a loan [at risk of liquidation](https://docs.blend.capital/users/lending-borrowing/liquidations). Check your borrow limit on Blend before withdrawing. B05 version 2 requires two different collateral assets at once. Release 2 accepts one. Existing awards remain valid. Only B06 requires borrowing. Reach level 2 and claim while a test loan is open. Borrowing can lead to liquidation. Use test assets only.
+- **B03** · Supply three distinct assets from XLM, USDC, wETH and wBTC. Collateral counts toward supply.
+- **B04** · Claim B01 (XLM) or B02 (USDC). On a later ledger the matching supply and collateral must both be closed. Other loans can remain open. Withdrawing collateral can put a loan [at risk of liquidation](https://docs.blend.capital/users/lending-borrowing/liquidations). Check your borrow limit on Blend before withdrawing.
+- **B05** · Use two different assets as collateral at once. No loan is required.
+- **B06** · Reach level 2 and claim while a qualifying test loan is open. Borrowing can lead to liquidation. You can skip B06 and its dependent milestone G06 and still reach level 5.
 
-B07 is retired. It no longer counts toward progress. Existing achievements and XP stay in the profile. The client hides B07 on release 2. The release 3 upgrade also blocks direct claims.
+B07 is retired. It no longer counts toward progress. Existing achievements and XP stay in the profile.
 
 For an optional local interoperability test, first build the game Wasm. Fetch the two pinned public Wasm files once. The example verifies their hashes before loading them and uses an isolated position in a local Soroban host. It requires no wallet, funds or deployment.
 

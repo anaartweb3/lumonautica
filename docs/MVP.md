@@ -1,8 +1,8 @@
-# Lumonautica · Stellar game MVP implementation brief
+# Lumonautica · Stellar game MVP specification
 
 *Discover Stellar Together.*
 
-Use this file as the implementation prompt and acceptance contract. [POST_MVP.md](POST_MVP.md) records ideas outside this release.
+This document describes the current game and its acceptance criteria. See the [hosted walkthrough](../README.md#judge-walkthrough), [deployment settings](VERCEL.md#2-configure-production-only) and [release status](SECURITY.md). [POST_MVP.md](POST_MVP.md) records ideas outside this release.
 
 Use **Lumonaut** for one participant and **Lumonauts** for the community throughout the interface, onboarding and documentation. Keep the slogan exactly as written above.
 
@@ -10,11 +10,12 @@ Use **Lumonaut** for one participant and **Lumonauts** for the community through
 
 Build a responsive multiplayer web game where a Lumonaut explores a fixed galaxy, discovers Stellar applications, earns permanent XP and contributes to a guild. The galaxy itself is the progression screen. A beginner should understand where they are, what they can do next and how their action helps their guild within a minute.
 
-Read both files before coding. The owner approved the proposed defaults below with these decisions taking precedence.
+These decisions define the scope of the MVP.
 
 - Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
-- Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
-- Launch with the nine-node graph and G02, G03, G07, M01 and M02 enabled. The Testnet catalog adds G04 on Genesis and B01–B06 on Blend where supported by the deployed contract. S01–S03 are conditional on separate verifier activation. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect is deferred. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
+- The shared Testnet game runs release 7 with nine planets, six Genesis quests, six Blend quests, three Soroban quests and two Meridian quests. The unconfigured preview marks only G02, G03, G07, M01 and M02 active and cannot record progress. Use local fixtures for development.
+- Default to Testnet with Mainnet signing disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Keep the hosting budget at $0. No fabricated public activity or real spending.
 - Keep CI and the general release gate strict. A manual Testnet deployment may use the [reviewed native RustSec exception](SECURITY.md#testnet-only-exception) for the exact locked build. This does not authorize deployment.
 - Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
@@ -23,7 +24,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 - A newcomer can register, travel, complete verified exploration quests, claim XP, reach level 2 and join a guild without paying the guild creation fee. Network fees can still apply.
 - A founder can create a guild immediately at level 1 for the displayed fee. Lumonauts can progress independently before joining.
 - A guild benefits when members level up. Leaving or switching never erases personal progress. Someone inspecting an achievement can understand which action earned it.
-- A game-only prototype with every DApp in preview is an accepted launch target. Support two completely separate galaxies. The testnet experience must demonstrate the complete loop using real testnet transactions. Mainnet shows only genuine mainnet results. A mainnet-compatible build and actual deployment are separate decisions.
+- The full multiplayer loop runs on Stellar Testnet. Mainnet displays an offline map only. Keep deployments, data and credentials isolated if a future Mainnet release is approved.
 - No investment, trading volume, wallet balance or transaction speed multiplier. Prefer low-cost, useful actions. Never present game exploration as verified DApp adoption. Do not encourage repeated unnecessary transactions, borrowing, leverage or speculative activity to progress.
 
 ## 2. First session and interface
@@ -46,9 +47,10 @@ Use a dark, legible sky, distinctive planet silhouettes, restrained animation an
 - Each live Testnet planet panel shows public unique visitors, counted once per wallet and planet from indexed first visits for this deployment. Registration counts at Genesis. Only confirmed arrivals count elsewhere. Map clicks, preview flights, intermediate hops and repeat landings add nothing. Label delayed totals and distinguish missing data from zero. Keep Testnet counts out of the static and Mainnet previews.
 - Show a quest's objective, evidence criteria, minimum level, XP, energy, activity window if any and explanation for each unavailable state. Distinguish travel, viewing a preview and claiming. Opening a URL awards nothing.
 - The mission log opens from Genesis or the map shortcut. The **Hide completed** switch defaults to off and remembers the preference in this browser. Hide only quests recorded as claimed in the player’s profile. Keep unclaimed rewards, other quest states and the full active quest progress visible.
+- Highlight eligible rewards with **Ready to claim** and show where to land when away. Keep the claim button on the quest’s home planet. Count completion by permanent quest ID against the current active catalog. Show **Completed** in the planet list and on the map when every active quest on that world is claimed. On the map, the current location and route preview take priority. Worlds with no active quests do not earn a completion badge.
 - Show the maximum network fee at review, including the Testnet inclusion bid. Use the recent 90th percentile of Soroban inclusion fees, bounded between 100 and 2,000 stroops (0.0002 test XLM maximum). Fall back to the base fee if the estimate is unavailable. The simulated contract resource fee is separate from this cap.
 - Keep transaction progress visible in the open panel or on the map. Show account and contract checks, fee estimation, Varial approval, submission and Testnet confirmation separately. Show elapsed time for the current step and link slow confirmations to Stellar Expert. Retry status reads only. Keep the pending hash until the ledger confirms success, failure or a missing transaction past its signed deadline. Wallet approval alone never counts as success.
-- Animate movement after confirmation. A confirmed XP claim opens a dismissible reward dialog showing the quest, XP gained, level progress and any level increase or guild contribution. If the profile read lags, show the confirmed reward while waiting for the updated totals. Reconnecting and routine refreshes must not replay old rewards. Present pending, rejected, expired, failed, indexer-delayed and offline states. Never imply success while a transaction is unresolved.
+- Animate movement after confirmation. A confirmed XP claim opens a dismissible reward dialog showing the quest, XP gained, level progress and any level increase or guild contribution. Show **Galaxy complete!** when the confirmed claim finishes the last active quest. If the profile read lags, show the confirmed reward while waiting for the updated totals. Reconnecting and routine refreshes must not replay old rewards. Present pending, rejected, expired, failed, indexer-delayed and offline states. Never imply success while a transaction is unresolved.
 - Provide list-based navigation equivalent to the map, keyboard controls, visible focus, screen-reader status announcements, sufficient contrast, touch targets and reduced motion. Target WCAG 2.2 AA. Never rely solely on color. Pause expensive animation in background tabs. Test a narrow mobile viewport and desktop.
 
 ### Other views
@@ -56,8 +58,8 @@ Use a dark, legible sky, distinctive planet silhouettes, restrained animation an
 | View | Required behavior |
 |---|---|
 | Guild | Search active guilds, inspect roster, level and application mode, create, join, manage requests and roles, leave or transfer leadership. Open a member's or applicant's profile and use Back to return to the same guild, scroll position and selected player. Preserve the directory search and page. Show archived guilds only by history or direct link. |
-| Leaderboard | Separate Lumonaut and guild standings per network. Show rank, score, member count where relevant, own position and last indexed ledger. Paginate. No invented activity or fake accounts. |
-| Profile | Generated avatar, username, wallet, XP, level, next threshold, energy, location, visits, completed quests, achievements, current guild and role, previous guilds and leadership history. |
+| Leaderboard | Show rank, name, level and total XP for Lumonauts. Show rank, name, guild level and member count for guilds. Display the viewer’s rank when available, the indexed ledger and paging controls. Use real standings from the selected deployment. |
+| Profile | Generated avatar, username, wallet, XP, level, next threshold, energy, location, visits, completed quests, achievements, current guild and role, previous guilds and leadership history. Show direct mentorship links, incoming and outgoing requests on the owner’s profile, and opt-in guild contacts with an unverified warning. |
 | Administration | Provide documented, authenticated contract commands or a minimal restricted interface. All authority is enforced by the contract. A graphical admin dashboard is optional. |
 
 Keep navigation to Galaxy, Guild, Leaderboard and Profile. Use plain English by default. Keep the visual focus on the map. No generic marketing page, dead buttons or references to unimplemented features. Show a deliberate preview state for future planets.
@@ -142,12 +144,12 @@ Creation, payment, name reservation, leadership, membership and level initializa
 
 ### Membership and history
 
-- Check membership, capacity, role, guild status and level at execution, including application approval. Prevent stale requests from rejoining a Lumonaut after a membership change. Allow withdrawal of pending requests. Proposed use a membership generation number to invalidate stale approvals.
-- Moderators may process applicants and remove ordinary members. Only the leader manages moderators, recruitment settings and leadership transfer. Prevent self-promotion, moderator escalation and removal of the leader. Proposed require the successor's acceptance.
+- Check membership, capacity, role, guild status and level at execution, including application approval. Prevent stale requests from rejoining a Lumonaut after a membership change. Allow withdrawal of pending requests. Use a membership generation number to invalidate stale approvals.
+- Moderators may process applicants and remove ordinary members. Only the leader manages moderators, recruitment settings and leadership transfer. Prevent self-promotion, moderator escalation and removal of the leader. Require the successor's acceptance.
 - A leader with others remaining must transfer leadership before leaving. The final member's exit automatically archives the guild, clears its active name reservation, sets level to zero and closes recruitment. Archived guilds are read-only and cannot be reactivated. Preserve IDs and history.
 - Update cached guild level atomically. Add the joining member's full level, subtract their current level on exit or removal, and add new level minus old level on XP changes. Never charge old guilds or credit two guilds. A late claim affects the Lumonaut's current guild only.
 - Record membership and leadership events for the timeline. Do not rely on an unbounded on-chain history array. Preserve snapshots of names and dates even if a name is reused.
-- Proposed ranking order is descending total XP for Lumonauts and descending guild level for active guilds. Share ranks on equal scores and use immutable IDs for stable pagination. The MVP has no monetary prizes. A founder still contributes level 1. Level gates and fees add friction but do not prevent coordinated multi-wallet play.
+- Rank Lumonauts by descending total XP and active guilds by descending guild level. Equal scores share a rank. Order ties by wallet address or numeric guild ID and show 20 entries per page. The MVP has no monetary prizes. A founder still contributes level 1. Level gates and fees add friction but do not prevent coordinated multi-wallet play.
 
 ## 6. Galaxy configuration and travel
 
@@ -169,11 +171,11 @@ Blend    — Curve
 Curve    — XOXNO
 ```
 
-Curve (ID 8) represents [Curve Finance’s Stellar StableSwap deployment](https://news.curve.finance/curve-is-live-on-stellar/). Its panel links to the [Curve Stellar overview on DefiLlama](https://defillama.com/protocol/curve-stellar). There are no swap or liquidity quests. On the original eight-planet deployment Curve offers a flight preview only. Until the contract adds Curve, omit its visitor count and signed travel. The G07 shortcut, progress bar and remaining destinations track all nine visible planets and label Curve as preview-only. The contract still awards XP for the original map during that transition.
+Curve (ID 8) represents [Curve Finance’s Stellar StableSwap deployment](https://news.curve.finance/curve-is-live-on-stellar/). Its panel links to the [Curve Stellar overview on DefiLlama](https://defillama.com/protocol/curve-stellar). The release 4 map edit connected Curve to Blend and XOXNO. Signed landings count toward unique visitors and G07. The **Preview** label means that Curve has no swap or liquidity quests. Only the original eight-planet map uses a display-only Curve.
 
 All Lumonauts may visit every planet, including inactive or preview locations. No Lumonaut or guild level gates on travel. Deactivation suspends new qualifying quest activity only. Keep the planet, connections, visit history and existing valid claims. No hard deletion or ID reuse.
 
-Use breadth-first search in the frontend for the shortest path with stable tie-breaking. Include inactive planets. Display the complete route and require one wallet confirmation for the journey. Proposed contract route includes origin and destination. Require 2–21 nodes, matching origin, known IDs, distinct adjacent edges and sufficient energy. Reject repeated nodes, self-loops and invalid paths. Charge 5 × (node count − 1). Validate against current edges even if the frontend preview is stale. No on-chain pathfinding. Reject journeys over 20 hops, and offer a reachable intermediate stop.
+Use breadth-first search in the frontend for the shortest path with stable tie-breaking. Include inactive planets. Display the complete route and require one wallet confirmation for the journey. The submitted route includes origin and destination. Require 2–21 nodes, matching origin, known IDs, distinct adjacent edges and sufficient energy. Reject repeated nodes, self-loops and invalid paths. Charge 5 × (node count − 1). Validate against current edges even if the frontend preview is stale. No on-chain pathfinding. Reject journeys over 20 hops, and offer a reachable intermediate stop.
 
 Update location, energy and destination visit flag atomically. Only the final destination counts as visited. Passing through a planet does not qualify as being stationed there. Emit origin, destination, Lumonaut, cost and route or route reference. Example Genesis → Aquarius → Reflx takes 75 energy to 65 in one transaction. If an edge disappears before execution, fail without moving or consuming game energy.
 
@@ -181,7 +183,7 @@ Require admin graph updates to preserve connectivity to Genesis, including inact
 
 ## 7. Quest system and playable launch content
 
-**Launch decision.** Every planet in the contract stays visitable without external transactions. Blend is the first Testnet integration. The remaining DApps are previews. The game contract verifies the MVP actions. Clearly label previews. Do not imply endorsement. Use verified official links or the specifically reviewed Curve Stellar information page above. Describe map visits as game activity in all metrics.
+**Current scope.** All nine planets accept landings. Genesis and Meridian award game milestones. Blend checks current Testnet v2.1 positions on-chain. Soroban uses signed receipts for recent successful Testnet transactions. Soroswap, Aquarius, XOXNO, Reflx and Curve have no protocol quests. Count visits as game activity only. Clearly label previews and avoid implying endorsement. Use verified official links or the reviewed Curve information page.
 
 ### Quest definition
 
@@ -189,7 +191,7 @@ Each quest has a never-reused ID, version, planet ID, name, description, difficu
 
 ### Genesis and Meridian catalog
 
-Genesis hosts G02–G07. Meridian hosts M01 and M02. The mission log counts active quests across all planets and shows the remaining destinations for G07. Until G07 is claimed, registered players can select the progress shortcut near the top of Genesis to jump to the quest. A connected game uses the catalog returned by its contract. Schema 1 has six quests until an approved upgrade and migration to schema 2.
+Genesis hosts G02–G07. Meridian hosts M01 and M02. The mission log counts active quests across all planets and shows the remaining destinations for G07. Until G07 is claimed, registered players can select the progress shortcut near the top of Genesis to jump to the quest. It also links to Blend, Soroban and Meridian for their rewards. A connected game uses the catalog returned by its contract. The shared game uses schema 2.
 
 | ID | Quest | Difficulty | Min level | XP | Energy | Launch condition |
 |---|---|---|---:|---:|---:|---|
@@ -202,9 +204,9 @@ Genesis hosts G02–G07. Meridian hosts M01 and M02. The mission log counts acti
 | G06 | Complete five medium quests | Hard | 5 | 300 | 0 | On Testnet, claim five different Medium quests. The current five are G05, G07, B03, B06 and S01. |
 | G07 | Visit all planets | Medium | 1 | 100 | 0 | Register at Genesis and land on every other planet in the map, including previews. |
 
-G04 version 2 is a Testnet-only milestone. It uses the earliest recorded B01–B06 claim on the same game contract and wallet, including before the upgrade. A visit, a position, or an external link alone never qualifies. The player can claim the Genesis bonus once on Genesis, even after closing the position. Release 4 and earlier keep G04 inactive until upgraded. Never show a claim button without the game's entitlement.
+G04 version 2 is a Testnet-only milestone. It uses the earliest recorded B01–B06 claim on the same game contract and wallet, including before the upgrade. A visit, a position, or an external link alone never qualifies. The player can claim the Genesis bonus once on Genesis, even after closing the position. Meridian quests and Soroban receipts, including S02, do not qualify. Never show a claim button without the game's entitlement.
 
-Release 7 activates G05 and G06 as fixed version 2 milestones on Testnet. The contract reads lifetime claim counters on status and claim, so earlier achievements qualify without a migration. Claim either reward once on Genesis. For G05 use the quest's home planet, independent of where the Lumonaut claimed it. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
+Release 7 activates G05 and G06 as fixed version 2 milestones on Testnet. The contract reads lifetime claim counters on status and claim, so earlier achievements qualify without a migration. Claim either reward once on Genesis. G05 uses the home recorded with each award. A legacy G01 award counts toward Genesis even though ID 1 now appears as M01 on Meridian. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
 
 G07 counts each final destination once. Genesis counts on registration. On the nine-planet map the other eight landings must include Curve. Flying through a planet, previewing a route or opening a planet panel gives no credit. Claim the one-time reward on Genesis with no guild requirement. Only a contract entitlement enables the claim. Players who already covered the map at migration qualify immediately. Later map additions expand the target for unfinished players and preserve earned and claimed rewards.
 
@@ -212,7 +214,7 @@ G07 counts each final destination once. Genesis counts on registration. On the n
 
 **Founder route.** At level 1 create a guild, visit Soroswap and fly back to Genesis for G02. Continue via Soroban to Meridian and claim M01. The founder reaches level 2 and contributes two levels to the guild.
 
-The five non-DApp quests offer 300 XP. With G04 and Blend enabled, Testnet has twelve active quests totaling 750 XP, including 650 XP available without borrowing. Never seed fake Lumonaut achievements into a public deployment. Recheck reachability after map or quest edits, including a no-creation-fee route to level 2.
+The five core quests (G02, G03, G07, M01 and M02) offer 300 XP. The [full Testnet catalog](../README.md) offers **1,500 XP across 17 quests**, enough for level 6 from a new account. Skipping borrowing leaves 15 quests worth 1,100 XP, enough for level 5. B06 requires a loan and G06 requires B06. G06 also needs S01, so a player without that award cannot finish G06 while the verifier is disabled. Never seed fake achievements on a public deployment. Recheck reachability after map or quest edits, including a route to level 2 without a guild creation fee.
 
 ### Meridian and mentorship
 
@@ -224,7 +226,7 @@ Warn before signing that requests, decisions and removals are permanently public
 
 ### Blend v2.1 quests
 
-All six use home planet 2. B04 and B05 advance to version 2 in the release 3 upgrade. Their permanent IDs and one-time rewards stay unchanged. The UI follows the individual quest versions in the contract’s atlas. Release 2 still requires zero pool debt for B04 and accepts one collateral asset for B05. Other quests remain at version 1. The mission log links to Blend. Only active quests in the connected contract's atlas offer XP. Other objectives appear as previews with unsigned position checks. Genesis and Blend share the **Hide completed** preference. The unconfigured visitor site and Mainnet map do not query Blend.
+All six use home planet 2. B04 and B05 have used version 2 since release 3. Their permanent IDs and one-time rewards stay unchanged. The UI follows the individual quest versions in the contract’s atlas. Other quests remain at version 1. The mission log links to Blend. Only active quests in the connected contract's atlas offer XP. Other objectives appear as previews with unsigned position checks. The mission log and planet panels share the **Hide completed** preference. The unconfigured visitor site and Mainnet map do not query Blend.
 
 | Quest | Permanent ID | Difficulty | Min level | XP | Energy | Current Testnet v2.1 position |
 |---|---|---|---|---|---|---|
@@ -235,7 +237,7 @@ All six use home planet 2. B04 and B05 advance to version 2 in the release 3 upg
 | B05 · Collateral ready | 12 | Easy | 1 | 50 | 5 | Hold positive collateral in at least two distinct reviewed reserves at once. Ordinary supply and debt do not count. |
 | B06 · First loan | 13 | Medium | 2 | 100 | 10 | Hold debt in a reviewed reserve. Claim before repayment. |
 
-Use the connected account on [Blend Testnet](https://testnet.blend.capital/) in **Testnet v2.1**. Opening Blend, returning to the tab and pressing **Refresh from Testnet** each trigger a position check. Use **Check position** or **Recheck loan** on B06 after borrowing. The position summary shows remaining debt by asset. Where rate data is available, round the estimate up to the smallest token unit so tiny balances remain visible. The browser only reads public state. Players manage test assets on Blend and can use existing positions. Only B06 requires a loan. Warn players that withdrawing collateral while a loan is open can lead to liquidation. Show which claimed assets remain supplied. Under version 1, explain why a player with a loan must wait for an upgrade to claim without clearing the debt. If one matching supply is already closed, confirm the asset by name and make clear that no further withdrawal is needed. Never treat a small loan as zero. All borrowing objectives are Testnet only.
+Use the connected account on [Blend Testnet](https://testnet.blend.capital/) in **Testnet v2.1**. Opening Blend, returning to the tab and pressing **Refresh from Testnet** each trigger a position check. Use **Check position** or **Recheck loan** on B06 after borrowing. The position summary shows remaining debt by asset. Where rate data is available, round the estimate up to the smallest token unit so tiny balances remain visible. The browser only reads public state. Players manage test assets on Blend and can use existing positions. Among Blend quests, only B06 requires a loan. Warn players that withdrawing collateral while a loan is open can lead to liquidation. Show which claimed assets remain supplied. For legacy B04 version 1, explain the zero-debt requirement. If one matching supply is already closed, confirm the asset by name and make clear that no further withdrawal is needed. Never treat a small loan as zero. All borrowing objectives are Testnet only.
 
 Claim on the active Blend planet. The contract checks the player's position and issues each one-time award atomically in an authorized `claim_xp`. For B01–B03, each pinned reserve with positive supply or collateral shares counts once. For B05, only collateral shares count. The same position can contribute to multiple objectives. B04 uses a previous XLM or USDC claim, including a B01 claim from release 1. A zero balance alone never qualifies. B04 verifies a change in position and cannot identify the transaction that caused it. There is no holding period or size bonus. After confirmation the reward is permanent. The claim records the Blend planet bit as evidence. Eligibility never depends on indexer availability.
 
@@ -243,41 +245,41 @@ Claim on the active Blend planet. The contract checks the player's position and 
 
 ### Soroban technical quests
 
-Release 6 introduced three optional Testnet quests on Soroban (planet 6). They are hidden until an administrator activates a dedicated verification key. Existing games continue to work without the pilot.
+S01–S03 are active on Soroban (planet 6) in the shared game. Release 6 introduced the pilot. Fresh deployments omit these quests until the administrator activates a dedicated verification key. The API needs the corresponding signer to issue receipts.
 
-| Quest | Permanent ID | Level | XP | Energy | Successful action |
-|---|---:|---:|---:|---:|---|
-| S01 · First Deployment | 16 | 2 | 100 | 10 | Deploy Wasm with a direct `CreateContractV2` from your wallet and salt. Uploads and factory deployments do not qualify. |
-| S02 · Contract Explorer | 17 | 1 | 50 | 5 | Call `submit` directly on the reviewed Blend v2.1 Testnet pool. A positive supply, collateral supply, withdrawal, collateral withdrawal, borrow or repayment event must identify your wallet. Supplying test XLM is sufficient. |
-| S03 · Contract Architect | 18 | 3 | 150 | 15 | Claim S01. Submit an upgrade of that same address from the same wallet, on a later ledger than deployment. The executable must change to different Wasm. |
+| Quest | Permanent ID | Difficulty | Min level | XP | Energy | Successful action |
+|---|---:|---|---:|---:|---:|---|
+| S01 · First Deployment | 16 | Medium | 2 | 100 | 10 | Deploy Wasm with a direct `CreateContractV2` from your wallet and salt. Uploads and factory deployments do not qualify. |
+| S02 · Contract Explorer | 17 | Easy | 1 | 50 | 5 | Call `submit` directly on the reviewed Blend v2.1 Testnet pool. A positive supply, collateral supply, withdrawal, collateral withdrawal, borrow or repayment event must identify your wallet. Supplying test XLM is sufficient. |
+| S03 · Contract Architect | 18 | Hard | 3 | 150 | 15 | Claim S01. Submit an upgrade of that same address from the same wallet, on a later ledger than deployment. The executable must change to different Wasm. |
 
 Use the registered wallet to perform the external action after registration and activation. Land on Soroban, paste the recent transaction hash and choose **Verify transaction**. Only a successful verification enables the claim. Review the action, target address, ledger, XP, energy and network fee and approve the game transaction in Varial. The claim makes the association with the original transaction public. No private key, seed, signed envelope, manual contract address or custom RPC endpoint belongs in this form.
 
 The pilot accepts one direct, source-authorized operation per transaction. It excludes fee bumps, source overrides, nested actions and Lumonautica calls. S02 covers a historical action. B01–B06 still check current Blend positions independently. Only a Blend quest claim unlocks G04. Each Soroban quest awards XP once per wallet. Each transaction can support at most one Soroban reward across the game.
 
-The API looks up the transaction by hash in recent Stellar Testnet RPC history. Unavailable, expired or ambiguous evidence cannot be verified. No global historical scan or additional indexer is needed. See [verifier trust](SECURITY.md#soroban-receipt-verifier) and [activation](OPERATIONS.md#soroban-quest-activation).
+The API looks up the transaction by hash in recent Stellar Testnet RPC history. The receipt expires 120 ledgers after issuance. A player can verify again while the transaction remains available and meets the current rules. Unavailable or ambiguous evidence cannot be verified. No global historical scan or additional indexer is needed. See [verifier trust](SECURITY.md#soroban-receipt-verifier) and [activation](OPERATIONS.md#soroban-quest-activation).
 
 ### Manual Claim XP
 
 1. Show inactive, locked (with reason), available, in progress, claimable and claimed states. A previously earned unclaimed entitlement takes priority over later edits or deactivation.
-2. On each relevant successful game action evaluate the small, bounded set of affected objectives. If the level and active requirements were met at qualification, record an entitlement keyed by Lumonaut and permanent quest ID with earned version, XP, energy cost, home planet, difficulty and evidence reference. For this launch, Genesis milestones are global and can be earned while away from Genesis. First visits and membership state changes are checked by the game itself.
-3. For cumulative game milestones use recorded counts and evaluate on level-up too. Evaluate against the current active rule when all conditions first hold. G04 v2 credits prior verified Blend claims. G05 and G06 v2 also include earlier claims, excluding retired B07. The evidence records a planet mask for G05 and a Medium quest count for G06. For expansion beyond Genesis, specify versioned counters or baselines for newly enabled objectives. Repeated visits to an already counted location never add another distinct visit.
+2. Record eligible game milestones such as first visits, guild admission and accepted mentorship by wallet and permanent quest ID. Save the earned version, XP, energy, home, difficulty and evidence. Players can earn milestones away from their home planet. Blend eligibility depends on the position at claim time. Soroban claims require a valid, unexpired receipt.
+3. Derive G04 v2 from permanent Blend claims. When reading status or claiming G05 or G06, check lifetime counters and the player’s current level. G05 and G06 v2 also include earlier claims, excluding retired B07. The evidence records a planet mask for G05 and a Medium quest count for G06. For expansion beyond Genesis, specify versioned counters or baselines for newly enabled objectives. Repeated visits to an already counted location never add another distinct visit.
 4. The Lumonaut explicitly clicks **Claim XP** and authorizes one transaction per quest. Read the stored or derived entitlement, verify the Lumonaut and one-time status, refresh energy and check affordability. Derive all XP and cost values from contract state. Atomically consume energy, mark claimed, update totals and counters, credit XP, apply the current guild level delta, evaluate any newly earned milestones and emit events. No automatic XP or recursive payment of dependent awards.
-5. The entitlement survives travel, guild changes, quest edits and deactivation. A changed reward applies only to future earnings. Every claim requires the stored location to match the quest’s home planet. A preview or an intermediate hop cannot satisfy this check. Show eligibility and the required destination in the log while away. Failed or duplicate claims cannot spend game energy or grant additional XP. Version edits never create a second claim on the same ID.
-6. Show the estimated ready time if energy is insufficient. Preserve pending claims without an arbitrary deadline. After an ambiguous submission, reconcile on-chain state before offering retry. A second tab or indexer replay must not produce another award.
+5. A stored game entitlement survives travel, guild changes, quest edits and deactivation. A changed reward applies only to future earnings. Every claim requires the stored location to match the quest’s home planet. A preview or an intermediate hop cannot satisfy this check. Show eligibility and the required destination in the log while away. Failed or duplicate claims cannot spend game energy or grant additional XP. Version edits never create a second claim on the same ID.
+6. Show the estimated ready time if energy is insufficient. Stored game entitlements have no claim deadline. A position preview or an expired receipt cannot guarantee a reward. After an ambiguous submission, reconcile on-chain state before offering retry. A second tab or indexer replay must not produce another award.
 
 Quest state is distinct from travel. A Lumonaut can visit and leave an inactive planet. An inactive destination cannot issue new local quest entitlements. Genesis travel awards concern the active Genesis objective, including visits to preview planets. Keep Genesis active for onboarding.
 
 ## 8. Implementation architecture
 
-Use Rust and Soroban with one deployable game contract per network and four domain modules. Use the approved stack in section 1 and SDF public Testnet RPC for the first approved deployment. Only the optional S01–S03 pilot uses an off-chain verification key. No separate token, custody or post-quantum component for this release.
+Use Rust and Soroban with one deployable game contract per network and four domain areas. Use the approved stack in section 1 and SDF public Testnet RPC for the shared game. Only the optional S01–S03 pilot uses an off-chain verification key. No separate token, custody or post-quantum component for this release.
 
 | Module | Owns | Representative interface |
 |---|---|---|
-| players | Registration, name reservation, total XP, derived level and energy clock | register, player, available_energy, internal spend_energy and credit_xp |
-| guilds | Public identity, roles, membership, applications, fees, cached guild level, archival | create_guild, join, apply, approve, reject, withdraw_request, change_role, remove, offer_leadership, accept_leadership, leave |
-| galaxy | Planet records, graph, Lumonaut location, unique destination visits | planet, location, travel, configure_planet, edit_edges |
-| quests | Versioned definitions, milestone evaluation, entitlements, claims, counters | quest, claim_status, claim_xp, configure_quest, proof_context, set_verifier, claim_soroban |
+| Players and mentorship | Registration, name reservation, total XP, level, energy clock and mentor links | `register`, `player`, `status`, `memberships`, `mentors`, `request_mentor`, `answer_mentor`, `cancel_mentor`, `end_mentorship` |
+| Guilds | Public identity, roles, membership, applications, fees, cached guild level, archival | `guild`, `create_guild`, `join`, `apply`, `approve`, `reject`, `withdraw_request`, `recruitment`, `change_role`, `remove`, `offer_leadership`, `accept_leadership`, `leave` |
+| Galaxy | Planets, graph, location and destination visits | `atlas`, `status`, `travel`, `configure_planet`, `edit_edges` |
+| Quests | Definitions, eligibility, claims, counters and receipt verification | `atlas`, `status`, `claim_xp`, `configure_quest`, `proof_context`, `set_verifier`, `claim_soroban` |
 
 Keep entry points and orchestration in a thin contract facade. Shared authorization, admin configuration, errors, storage keys and event types can be separate files. Each domain owns its writes. The facade coordinates internal calls in one atomic invocation. No public raw setter for XP, energy, membership totals or claims. Design explicit error codes and human-readable UI mappings.
 
@@ -289,7 +291,7 @@ The shared Testnet website uses one same-origin Vercel Function and a private Ne
 - Separate game-level guild archival from Soroban storage archival. Maintain TTL for instance, code and durable data. Estimate costs, define renewal thresholds, monitor and test restoration. An archived key must never be treated as an unused username, new wallet or unclaimed quest. Do not use temporary storage for permanent progress.
 - Publish versioned events for registration, membership/role changes, leadership transfer, guild creation/archival, fee/configuration changes, travel, first visits, entitlement, claims and level changes. Include stable IDs, relevant deltas and versions. Do not emit private handles or secrets.
 - Start indexing at deployment. Persist ordered events and checkpoints transactionally. Deduplicate by network, deployment, transaction hash and event index. Replaying a range is safe. Monitor lag and gaps, retain durable history and back up the index. RPC event history is bounded. Document a backfill source or backup procedure before production. Mark incomplete timelines and stale rankings visibly.
-- Derive public profiles, guild timelines and standings off-chain. Read current contract state for authorization and pending transaction reconciliation. Periodically compare indexed totals with on-chain values. Test a rebuild from saved events.
+- Read current profiles and claims from contract `status`. Derive guild history, rosters, mentorship lists, visitor counts and standings from the indexed event journal. Read current contract state for authorization and pending transaction reconciliation. Periodically compare indexed totals with on-chain values. Test a rebuild from saved events.
 - Off-chain services also handle authentication and private contacts. Document API request/response shapes, pagination, data retention and deletion. Keep private contacts out of public indexes.
 
 ### Administration
@@ -324,13 +326,13 @@ Apply these controls during development, CI and release. A passing checklist is 
 6. Scan direct and transitive dependencies and secrets on changes and on a schedule. Block unresolved exploitable high/critical findings. Review updates in separate changes, including transitive diffs, and patch promptly. Pinning does not replace maintenance.
 7. Produce a dependency inventory, build provenance and release hashes. Rebuild in a clean environment, verify the Wasm hash and record the network, contract ID, configuration version and source revision. Verify deployed artifacts against the approved release. Serve reviewed assets locally where feasible.
 
-## 10. Delivery sequence and acceptance
+## 10. Release and acceptance
 
-1. Resolve implementation questions. Approve design, web stack, wallet, operational costs and initial configuration. Confirm the preview-only free path and exact creation fee recipient per network.
-2. Implement the contract and deterministic tests. Prove the two onboarding paths, role rules, fee atomicity and one-time XP before polishing the UI.
-3. Deploy to Testnet with owner approval. Verify the authored map, four active Genesis quests including G04 v2, both Meridian quests and the approved Blend catalog. Integrate the wallet, transaction states and map. Record actual Testnet transaction references.
-4. Add indexing, guild history, rankings and restricted contacts. Verify privacy after membership changes and recover from indexer interruptions.
-5. Run the acceptance suite below. Deliver reproducible setup and a clickable testnet walkthrough. Keep mainnet gated pending separate authorization and security review.
+1. Review changes to the design, stack, wallet, operating costs and configuration. Confirm that level 2 is reachable through travel alone and verify the exact guild creation fee and recipient.
+2. Run deterministic contract tests for the two onboarding paths, role rules, fee atomicity and one-time XP.
+3. For each approved Testnet release, verify the on-chain atlas against the intended map and catalog. The release 7 baseline has nine planets and G02–G07, M01–M02, B01–B06 and S01–S03 active. Check wallet prompts, confirmation states and map updates. Record confirmed Testnet transaction references.
+4. Verify indexed guild history, rankings and restricted contacts. Test privacy after membership changes and recovery from indexer interruptions.
+5. Run the acceptance suite below. Keep the setup reproducible and the [Testnet walkthrough](../README.md#judge-walkthrough) current. Mainnet requires separate authorization and security review.
 
 ### Minimum acceptance tests
 
@@ -342,19 +344,19 @@ Apply these controls during development, CI and release. A passing checklist is 
 | Routes | Two adjacent hops cost 10 in one transaction. Only the final destination increments distinct visits. Deactivating a node still permits entry, transit and exit. Disconnected edits fail. |
 | Progression | Both walkthroughs produce the stated XP and guild levels. Test every threshold immediately below, at and above. Test multi-level awards and overflow rejection. |
 | Claims | Unauthorized, duplicate and concurrent claims cannot double-credit. Earn then travel, change guild, edit reward or deactivate. Original entitlement remains claimable once. Energy shortfall allows retry. |
-| Content | Previews never claim external use. G04 accepts earlier and new verified Blend claims once per wallet. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. G07 pays 100 XP once for a complete map, including verified pre-upgrade completions. Disabled and impossible quests do not block level 2. |
+| Content | Previews never claim external use. G04 accepts earlier and new verified Blend claims once per wallet. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. S01–S03 reject reused, expired or mismatched proofs. S02 alone cannot unlock G04. G07 pays 100 XP once for a complete map, including verified pre-upgrade completions. Disabled and impossible quests do not block level 2. |
 | Fees | Level 1 can create but cannot join. Payment goes directly to displayed recipient. Stale fee, wrong recipient, insufficient funds or duplicate name rolls back all game changes and creation payment. |
 | Guilds | Capacity race admits only one 50th Lumonaut. No dual membership. Kicks, voluntary exits, transfers and rejoining maintain exact totals. Last exit archives once. Archived identity survives name reuse. |
 | Permissions | Unprivileged changes, cross-guild moderation and invalid promotions fail. Former members lose access to contacts. Unauthenticated reads and stale sessions fail closed. |
-| Indexing | Duplicate events, restart, lag, missing ranges and restoration do not invent completions or overwrite authoritative state. Verify leaderboard ties and history reconstruction. |
-| UX | Keyboard and touch navigation, reduced motion, narrow mobile and desktop, rejected wallet prompts, timeout, retry, network switch and empty states all work. No fake live data or dead controls. |
+| Indexing | Duplicate events, restart, lag, missing ranges and restoration do not invent completions or overwrite authoritative state. Verify player levels and XP, guild totals and member counts, rank ties, pagination and history reconstruction. |
+| UX | Keyboard and touch navigation, reduced motion, narrow mobile and desktop, rejected wallet prompts, timeout, retry, network switch and empty states all work. Check ready rewards, per-planet completion and the final celebration. A refresh must not replay a reward. No fake live data or dead controls. |
 | Release | Clean locked builds, formatting, lint, type checks, contract and integration tests, dependency review, artifact checks and documented remaining risks. |
 
 Use property tests for arbitrary legal membership sequences and energy updates. Assert the cached guild sum matches an independent recomputation, every active guild has one leader, no Lumonaut receives the same quest twice, and personal XP never decreases. Exercise genuine authorization in integration tests. Mocked authorization alone is insufficient.
 
 ### Deliverables
 
-Include source, tests, lockfiles, seed configuration, deployment scripts, sample environment without secrets and documentation for local setup, network selection, configuration, fee changes, admin transfer, indexing, backups, privacy, adding planets and quests, and extending verification. Provide a short judge walkthrough requiring no video. Clearly disclose the preview-only scope, limited launch levels, any unavailable network and untested behavior. Do not report unrun checks as passed.
+Include source, tests, lockfiles, seed configuration, deployment scripts, sample environment without secrets and documentation for local setup, network selection, configuration, fee changes, admin transfer, indexing, backups, privacy, adding planets and quests, and extending verification. Provide a short judge walkthrough requiring no video. Clearly disclose the Testnet scope, preview worlds, level limits, disabled Mainnet actions and untested behavior. Do not report unrun checks as passed.
 
 ### Primary implementation references
 
