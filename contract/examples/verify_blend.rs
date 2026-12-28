@@ -139,6 +139,10 @@ fn main() {
         &e,
         0xfa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a
     );
+    let release6 = bytesn!(
+        &e,
+        0xc91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151
+    );
     let previous = std::env::args().nth(1).map(|path| {
         let bytes = std::fs::read(path).unwrap();
         let digest = e.crypto().sha256(&Bytes::from_slice(&e, &bytes)).to_array();
@@ -147,16 +151,17 @@ fn main() {
                 b01.to_array(),
                 release2.to_array(),
                 release4.to_array(),
-                release5.to_array()
+                release5.to_array(),
+                release6.to_array(),
             ]
             .contains(&digest)
         );
         (bytes, digest)
     });
     if let Some((old, digest)) = &previous
-        && *digest == release5.to_array()
+        && (*digest == release5.to_array() || *digest == release6.to_array())
     {
-        return soroban::check(&e, old, &wasm);
+        return soroban::check(&e, old, &wasm, *digest == release6.to_array());
     }
     let from_release2 = previous
         .as_ref()

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { verifyTestnetReport } from "../tools/testnet-rustsec.ts";
 
 const lock = "2085b4c04c4832f6d800be3a73508f6966d57138ec5ab064c045a40c54780e26";
-const wasm = "c91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151";
+const wasm = "0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871";
 const guest = "lumonautica v0.1.0 (/fixture/contract)\nsoroban-sdk v30.1.0\n";
 
 function finding(id: string, name: string, version: string) {

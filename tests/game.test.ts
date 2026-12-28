@@ -18,6 +18,7 @@ import {
 import { blendProgress, missions } from "../web/src/blendMissions.ts";
 import {
 	type Status,
+	milestoneProgress,
 	isBlendQuest,
 	questCode,
 	RETIRED_B07,
@@ -42,6 +43,28 @@ test("B07 remains a historical code only, with six playable Blend missions", () 
 	);
 	assert.equal(isBlendQuest(RETIRED_B07), false);
 	assert.equal(questCode(RETIRED_B07), "B07");
+});
+
+test("Genesis milestones use award homes and difficulties and omit retired B07", () => {
+	const award = (id: number, home: number, difficulty: number) => ({
+		rule: { ...local.quests[0], id, home, difficulty },
+		at: 1,
+		evidence: 0,
+	});
+	const claims = [award(10, 2, 2), award(13, 2, 2), award(14, 2, 2)];
+	assert.equal(
+		milestoneProgress(5, claims),
+		"Genesis needed · 1 / 2 other planets",
+	);
+	claims.push(award(1, 0, 1), award(16, 6, 2), award(18, 6, 3));
+	assert.equal(
+		milestoneProgress(5, claims),
+		"Genesis complete · 2 / 2 other planets",
+	);
+	assert.equal(
+		milestoneProgress(6, claims),
+		"3 / 5 Medium quests claimed · B03 · B06 · S01",
+	);
 });
 
 test("Blend debt estimates preserve tiny remainders without floating-point rounding", () => {

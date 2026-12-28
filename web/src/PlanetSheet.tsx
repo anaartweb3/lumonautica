@@ -10,6 +10,7 @@ import {
 	MERIDIAN,
 	origins,
 	numberOfVisits,
+	milestoneProgress,
 	explorationProgress,
 	claimState,
 	BLEND_PLANET,
@@ -448,6 +449,11 @@ function MissionLog({
 						{q.id === 7 && progress && !claimed && !earned && (
 							<PlanetProgress {...progress} />
 						)}
+						{(q.id === 5 || q.id === 6) &&
+							q.active &&
+							status &&
+							!claimed &&
+							!earned && <p>{milestoneProgress(q.id, status.claimed)}</p>}
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>
@@ -501,12 +507,14 @@ function MissionLog({
 								{new Date(Number(claimed.at) * 1000).toLocaleDateString()} ·{" "}
 								{q.id === 1
 									? `Guild #${claimed.evidence}`
-									: isSorobanQuest(q.id)
-										? `Testnet ledger ${claimed.evidence}`
-										: atlas.planets
-												.filter((world) => (1 << world.id) & claimed.evidence)
-												.map((world) => world.name)
-												.join(", ")}
+									: q.id === 6
+										? `${claimed.evidence} Medium quests claimed`
+										: isSorobanQuest(q.id)
+											? `Testnet ledger ${claimed.evidence}`
+											: atlas.planets
+													.filter((world) => (1 << world.id) & claimed.evidence)
+													.map((world) => world.name)
+													.join(", ")}
 							</p>
 						)}
 						{earned &&

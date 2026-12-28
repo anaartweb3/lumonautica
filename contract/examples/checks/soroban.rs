@@ -1,12 +1,13 @@
-//! Test a release 5 upgrade with real Wasm, a pinned pool and public signatures.
+//! Test upgrades with real Wasm, a pinned pool and public signatures.
+use super::{DataKey, Positions};
 use lumonautica::{GameClient, Proof};
 use soroban_sdk::{
-    Address, BytesN, Env, String,
+    Address, BytesN, Env, Map, String,
     testutils::{Address as _, Ledger},
     vec,
 };
 
-pub(super) fn check(e: &Env, old: &[u8], new: &[u8]) {
+pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from_six: bool) {
     let lines = include_str!("../../../tests/fixtures/soroban-vectors.txt");
     let address = |i| Address::from_str(e, lines.lines().nth(i).unwrap());
     let game = address(0);
@@ -47,7 +48,9 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8]) {
     c.travel(&player, &vec![e, 0, 6]);
     let initial = c.status(&player).unwrap();
     let new_code = e.deployer().upload_contract_wasm(new);
-    c.upgrade(&5, &new_code);
+    // Public receipt vectors bind to release 6. For the release 7 rehearsal
+    // collect the Soroban rewards on the actual release 6 code first.
+    c.upgrade(&5, if from_six { &old_code } else { &new_code });
     let settings = c.settings();
     assert_eq!((settings.release, settings.schema), (6, 2));
     assert_eq!(settings.admin, admin);
@@ -94,6 +97,9 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8]) {
                 .is_err()
         );
     }
+    if from_six {
+        return milestones(e, &c, &player, &new_code);
+    }
     c.set_verifier(&1, &None);
     assert_eq!(c.atlas().quests.len(), 14);
     let final_state = c.status(&player).unwrap();
@@ -102,5 +108,77 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8]) {
     assert_eq!(final_state.claimed.len(), initial.claimed.len() + 3);
     println!(
         "Release 5 to 6 verified locally. Existing visits and awards preserved, S01-S03 credited once, old signatures rejected, verifier disabled."
+    );
+}
+
+fn milestones(e: &Env, c: &GameClient, player: &Address, new_code: &BytesN<32>) {
+    let pool = Address::from_str(
+        e,
+        "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q",
+    );
+    e.as_contract(&pool, || {
+        e.storage().persistent().set(
+            &DataKey::Positions(player.clone()),
+            &Positions {
+                collateral: Map::from_array(e, [(0, 100000000)]),
+                liabilities: Map::from_array(e, [(2, 1)]),
+                supply: Map::from_array(e, [(1, 1), (3, 1)]),
+            },
+        );
+    });
+    e.ledger().set_timestamp(40000);
+    c.travel(player, &vec![e, 6, 0, 1, 2]);
+    for id in [8, 9, 10, 13] {
+        c.claim_xp(player, &id);
+    }
+    let before = c.status(player).unwrap();
+    assert_eq!((before.player.xp, before.claimed.len()), (800, 10));
+    assert!(!before.earned.iter().any(|a| a.rule.id == 5));
+    let verifier = c.proof_context(player).verifier;
+    c.upgrade(&6, new_code);
+    assert!(c.try_upgrade(&6, new_code).is_err());
+    let atlas = c.atlas();
+    assert_eq!((atlas.settings.release, atlas.settings.schema), (7, 2));
+    assert_eq!(atlas.quests.len(), 17);
+    assert!(atlas.quests.iter().all(|q| q.active));
+    let ctx = c.proof_context(player);
+    assert!(ctx.active);
+    assert_eq!(ctx.verifier.key, verifier.key);
+    assert_eq!(ctx.verifier.epoch, verifier.epoch);
+    let after = c.status(player).unwrap();
+    assert_eq!(after.claimed.len(), before.claimed.len());
+    assert_eq!(after.player.xp, before.player.xp);
+    assert_eq!(after.location.visited, before.location.visited);
+    let worlds = after.earned.iter().find(|a| a.rule.id == 5).unwrap();
+    assert_eq!(worlds.evidence, 1 | (1 << 2) | (1 << 6));
+    assert!(c.try_claim_xp(player, &5).is_err()); // Still on Blend.
+    c.travel(player, &vec![e, 2, 1, 0]);
+    let energy = c.status(player).unwrap().player.energy;
+    c.claim_xp(player, &5);
+    assert!(c.try_claim_xp(player, &5).is_err());
+    let five = c.status(player).unwrap();
+    assert_eq!((five.player.xp, five.level), (950, 4));
+    assert!(!five.earned.iter().any(|a| a.rule.id == 6));
+    assert!(c.try_claim_xp(player, &6).is_err());
+    c.claim_xp(player, &4); // Reach level 5 after the fifth Medium claim.
+    let ready = c.status(player).unwrap();
+    assert_eq!(
+        ready
+            .earned
+            .iter()
+            .find(|a| a.rule.id == 6)
+            .unwrap()
+            .evidence,
+        5
+    );
+    c.claim_xp(player, &6);
+    assert!(c.try_claim_xp(player, &6).is_err());
+    let end = c.status(player).unwrap();
+    assert_eq!(
+        (end.player.xp, end.player.energy, end.claimed.len()),
+        (1300, energy, 13)
+    );
+    println!(
+        "Release 6 to 7 preserved the verifier and claims, credited G05 and G06 once on Genesis and enforced level 5."
     );
 }

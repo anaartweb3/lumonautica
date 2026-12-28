@@ -25,12 +25,12 @@ Restrict access to the project and database. Do not expose the tables through a 
 
 In **Settings → Environment Variables** check the existing `DATABASE_URL` name without revealing it. Set the following values for this release. The website environment is Production and the Stellar network stays Testnet. Leave the system variables enabled so the function can check `VERCEL_ENV`.
 
-| Name | Release 6 value |
+| Name | Release 7 value |
 |---|---|
 | APP_ORIGIN | `https://lumonautica.vercel.app` |
 | GAME_NETWORK | `testnet` |
 | TESTNET_CONTRACT | `CCQHA2X7WSQVNLMWJD7V3P5U3K5UNV24RBIVJ5E7KQQPVPTUQDCDXIPD` |
-| TESTNET_WASM_HASH | `c91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151` |
+| TESTNET_WASM_HASH | `0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871` |
 | TESTNET_FIRST_LEDGER | `6474287` |
 
 Use the original deployment ledger even after an in-place upgrade. The exact origin has no trailing slash. Check these values against the approved deployment record on each release. An empty deployment configuration returns visitor mode. A partial configuration fails closed.

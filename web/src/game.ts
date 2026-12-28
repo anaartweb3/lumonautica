@@ -291,6 +291,19 @@ export function blendPrerequisite(id: number, status: Status | null) {
 }
 export const numberOfVisits = (s: Status) =>
 	s.location.visited.toString(2).split("1").length - 2;
+// This is progress only. The contract supplies all claimable rewards.
+export function milestoneProgress(id: number, claimed: Award[]) {
+	const claims = claimed.filter(({ rule }) => rule.id !== RETIRED_B07);
+	if (id === 5) {
+		const homes = new Set(claims.map(({ rule }) => rule.home));
+		const genesis = homes.delete(0);
+		return `Genesis ${genesis ? "complete" : "needed"} · ${Math.min(2, homes.size)} / 2 other planets`;
+	}
+	const medium = claims
+		.filter(({ rule }) => rule.difficulty === 2)
+		.map(({ rule }) => questCode(rule.id, rule.home));
+	return [`${medium.length} / 5 Medium quests claimed`, ...medium].join(" · ");
+}
 export function claimState(q: Quest, s: Status | null) {
 	const claimed = s?.claimed.find((x) => x.rule.id === q.id);
 	const earned = s?.earned.find((x) => x.rule.id === q.id);

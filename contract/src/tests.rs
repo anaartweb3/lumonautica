@@ -495,7 +495,7 @@ fn fee_atomicity_and_admin() {
     );
 }
 #[test]
-fn future_counts_and_overflow() {
+fn milestone_counts_and_overflow() {
     let (e, id, _, r) = setup();
     let c = free(&e, &id, &r);
     let a = user(&c, "Orbit");
@@ -505,6 +505,10 @@ fn future_counts_and_overflow() {
         medium: 4,
     };
     let catalog = c.atlas().quests;
+    for id in [5, 6] {
+        assert!(!catalog.get(id - 1).unwrap().active);
+        assert!(c.try_configure_quest(&id, &1, &true, &1, &0).is_err());
+    }
     assert!(!quests::progress(&counts, &catalog.get(4).unwrap()));
     assert!(!quests::progress(&counts, &catalog.get(5).unwrap()));
     counts.homes |= 1;
@@ -520,6 +524,95 @@ fn future_counts_and_overflow() {
     });
     assert!(c.try_claim_xp(&a, &2).is_err());
     assert_eq!(c.status(&a).unwrap().earned.len(), 1);
+}
+
+#[test]
+fn testnet_milestones_require_distinct_claims_and_exclude_retired_b07() {
+    let e = Env::default();
+    e.ledger().set_network_id(
+        e.crypto()
+            .sha256(&Bytes::from_slice(&e, b"Test SDF Network ; September 2015"))
+            .to_array(),
+    );
+    let admin = Address::generate(&e);
+    let id = e.register(Game, (&admin, &admin, e.ledger().network_id()));
+    let c = free(&e, &id, &admin);
+    let a = user(&c, "Nova");
+    let b = user(&c, "Comet");
+    for (quest, level, difficulty, xp) in [(5, 3, 2, 150), (6, 5, 3, 300)] {
+        let q = c.atlas().quests.get(quest - 1).unwrap();
+        assert!(q.active);
+        assert_eq!(
+            (q.version, q.home, q.min_level, q.difficulty, q.xp, q.energy),
+            (2, 0, level, difficulty, xp, 0)
+        );
+        assert!(c.try_configure_quest(&quest, &2, &false, &1, &0).is_err());
+    }
+    let seed = |xp, homes, medium| {
+        e.as_contract(&id, || {
+            let mut player = players::read(&e, &a);
+            player.xp = xp;
+            put(&e, &Key::Player(a.clone()), &player);
+            put(
+                &e,
+                &Key::Counts(a.clone()),
+                &quests::Counts {
+                    visits: 510,
+                    homes,
+                    medium,
+                },
+            );
+        })
+    };
+    let three = 1 | (1 << 2) | (1 << 7);
+    for (xp, homes) in [
+        (299, three),
+        (300, 1 | (1 << 2)),
+        (300, three - 1 + (1 << 6)),
+    ] {
+        seed(xp, homes, 0);
+        assert!(c.status(&a).unwrap().earned.is_empty());
+        assert_eq!(c.try_claim_xp(&a, &5), Err(Ok(Error::Unavailable.into())));
+    }
+    seed(1000, three, 4);
+    e.as_contract(&id, || {
+        let mut old = quests::blend::rule(&e, 13, true);
+        old.id = quests::blend::RETIRED_DEBT_FREE;
+        old.objective = quests::Objective::BlendDebtFree;
+        put(
+            &e,
+            &Key::Claim(a.clone(), old.id),
+            &Award {
+                rule: old,
+                evidence: 4,
+                at: 1,
+            },
+        );
+    });
+    assert!(c.mock_auths(&[]).try_claim_xp(&a, &5).is_err());
+    c.claim_xp(&a, &5);
+    assert_eq!(c.try_claim_xp(&a, &5), Err(Ok(Error::Claimed.into())));
+    assert_eq!(c.try_claim_xp(&a, &6), Err(Ok(Error::Unavailable.into())));
+    assert!(c.status(&a).unwrap().earned.is_empty());
+    seed(1250, three, 6);
+    assert!(c.status(&b).unwrap().earned.is_empty());
+    c.travel(&a, &vec![&e, 0, 1]);
+    assert_eq!(c.try_claim_xp(&a, &6), Err(Ok(Error::ClaimPlanet.into())));
+    c.travel(&a, &vec![&e, 1, 0]);
+    c.claim_xp(&a, &6);
+    let status = c.status(&a).unwrap();
+    assert_eq!(status.player.xp, 1550);
+    assert_eq!(
+        status
+            .claimed
+            .iter()
+            .find(|x| x.rule.id == 6)
+            .unwrap()
+            .evidence,
+        5
+    );
+    assert!(status.claimed.iter().any(|x| x.rule.id == 14));
+    assert_eq!(c.try_claim_xp(&a, &6), Err(Ok(Error::Claimed.into())));
 }
 
 #[test]

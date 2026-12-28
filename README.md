@@ -59,7 +59,7 @@ To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.m
 
 Every XP claim requires a landing on the quest’s planet. The mission log shows where to collect eligible rewards. On Meridian, M01 preserves the original G01 guild reward and M02 rewards the learner’s first accepted mentor. Open another player’s profile to request mentorship. Check **Profile** for incoming requests and accepted links. Testnet records requests and decisions publicly, including declines and cancellations.
 
-G03 accepts any five distinct arrivals beyond Genesis. G04 v2 requires a verified Blend claim on a supported Testnet game. G05 and G06 are inactive. External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
+G03 accepts any five distinct arrivals beyond Genesis. G04 v2 requires a verified Blend claim on a supported Testnet game. Release 7 activates G05 and G06 on Testnet. Earlier claims count. Claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims (G05, G07, B03, B06 and S01). External links earn nothing. Varial desktop is the signing target. WalletConnect is deferred. Public Testnet requires separate approval and configuration. Mainnet is disabled. Local fixtures are never published.
 
 ## Curve
 
@@ -96,7 +96,7 @@ stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bc
 cargo run --locked --offline --example verify_blend
 ```
 
-To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward. The release 5 rehearsal preserves exploration progress, activates S01–S03 locally, rejects old receipts, credits each reward once and confirms deactivation preserves earned XP.
+To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward. The release 5 rehearsal preserves exploration progress, activates S01–S03 locally, rejects old receipts, credits each reward once and confirms deactivation preserves earned XP. The release 6 rehearsal upgrades a player with ten claims, verifies all 17 quests are active, then checks the level gates and one-time rewards for G05 and G06.
 
 ```bash
 mkdir -p target/quest-check
@@ -108,6 +108,8 @@ stellar contract fetch --network testnet --wasm-hash f2e2038e836ea0681365d7b6525
 cargo run --locked --offline --example verify_blend -- target/quest-check/release4.wasm
 stellar contract fetch --network testnet --wasm-hash fa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a --out-file target/quest-check/release5.wasm
 cargo run --locked --offline --example verify_blend -- target/quest-check/release5.wasm
+stellar contract fetch --network testnet --wasm-hash c91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151 --out-file target/quest-check/release6.wasm
+cargo run --locked --offline --example verify_blend -- target/quest-check/release6.wasm
 ```
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)
