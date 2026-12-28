@@ -125,7 +125,7 @@ export async function rankings(
 ) {
 	const source =
 		group === "players"
-			? "SELECT id,name,score,0 AS count FROM current_players WHERE scope=$1"
+			? "SELECT id,name,score,level,0 AS count FROM current_players WHERE scope=$1"
 			: "SELECT id,name,score,count FROM current_guilds WHERE scope=$1 AND NOT archived";
 	const order = group === "players" ? "id" : "id::bigint";
 	const key = scope(n);

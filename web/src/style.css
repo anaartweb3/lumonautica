@@ -1445,6 +1445,11 @@ dialog:has(.welcome, .reward)::backdrop {
 	font-size: 13px;
 	font-variant-numeric: tabular-nums;
 }
+.line > .rank-number,
+.line > .member-level {
+	flex: none;
+	margin-right: 0;
+}
 .member-role time {
 	line-height: 1.4;
 }

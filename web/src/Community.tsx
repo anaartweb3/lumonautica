@@ -39,6 +39,7 @@ type Row = {
 	id: string;
 	name: string;
 	score: string;
+	level?: number | null;
 	rank: string;
 	count: number;
 };
@@ -119,6 +120,14 @@ const applicationTime = new Intl.DateTimeFormat(undefined, {
 	timeStyle: "short",
 });
 
+function PlayerLevel({ level }: { level?: number | null }) {
+	return (
+		<span className="member-level">
+			{level == null ? "Level pending" : `Lv. ${level}`}
+		</span>
+	);
+}
+
 function MemberProfile({
 	member,
 	viewProfile,
@@ -140,9 +149,7 @@ function MemberProfile({
 				{name || short(wallet)}
 				<span className="member-role">{children}</span>
 			</span>
-			<span className="member-level">
-				{level == null ? "Level pending" : `Lv. ${level}`}
-			</span>
+			<PlayerLevel level={level} />
 		</button>
 	);
 }
@@ -960,6 +967,7 @@ export function Community({
 							key={key}
 							aria-pressed={group === key}
 							onClick={() => {
+								if (group !== key) load(null);
 								setGroup(key);
 								paginate(0);
 							}}
@@ -1021,7 +1029,7 @@ export function Community({
 									: choose(Number(r.id))
 							}
 						>
-							#{r.rank}{" "}
+							<span className="rank-number">#{r.rank}</span>
 							<span>
 								{r.name}
 								<small>
@@ -1029,6 +1037,7 @@ export function Community({
 									{group === "players" ? "XP" : `level · ${r.count} members`}
 								</small>
 							</span>
+							{group === "players" && <PlayerLevel level={r.level} />}
 							<Icon name="chevron" />
 						</button>
 					))}

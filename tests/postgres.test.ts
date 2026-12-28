@@ -104,9 +104,17 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		await assert.rejects(persist(pool, n, 125, 126, []));
 		const board = await rankings(pool, n, "players", 0, "", wallet);
 		assert.equal(board.own.rank, 1);
+		assert.equal(board.own.level, 2);
 		assert.deepEqual(
-			board.rows.map((r: { rank: number }) => r.rank),
-			[1, 1],
+			board.rows.map((r: { rank: number; level: number; score: number }) => [
+				r.rank,
+				r.level,
+				r.score,
+			]),
+			[
+				[1, 2, 100],
+				[1, 2, 100],
+			],
 		);
 		assert.equal(
 			(await rankings(pool, n, "guilds", 0, "team", "1")).rows[0].count,

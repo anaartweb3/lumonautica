@@ -877,6 +877,52 @@ try {
 	await page.route(`${url}/api/rank/guilds?*`, (route) =>
 		route.fulfill({ json: { rows: [], ledger: 1, stale: false } }),
 	);
+	await page.route(`${url}/api/rank/players?*`, (route) =>
+		route.fulfill({
+			json: {
+				rows: [
+					{ id: "a", name: "Lummy", rank: 1, score: 1500, level: 6 },
+					{ id: "b", name: "FirstLumonaut", rank: 2, score: 500, level: 3 },
+					{ id: "c", name: "W".repeat(30), rank: 3, score: 0, level: 1 },
+				],
+				ledger: 123,
+				stale: false,
+			},
+		}),
+	);
+	await click("Leaderboard");
+	const leaderboard = page.getByRole("dialog", { name: "Leaderboard" });
+	await leaderboard
+		.getByRole("button", { name: /Lummy 1500 XP Lv\. 6/ })
+		.waitFor();
+	await leaderboard
+		.getByRole("button", { name: /FirstLumonaut 500 XP Lv\. 3/ })
+		.waitFor();
+	for (const [width, height] of [
+		[1440, 900],
+		[320, 640],
+	]) {
+		await page.setViewportSize({ width, height });
+		assert.ok(
+			await leaderboard.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		// The long name can wrap, but its rank must stay as compact as the others.
+		assert.ok(
+			await leaderboard
+				.locator(".rank-number")
+				.evaluateAll(
+					(ranks) => new Set(ranks.map((rank) => rank.clientHeight)).size === 1,
+				),
+		);
+		await leaderboard.screenshot({
+			path: `test-results/leaderboard-${width}.png`,
+		});
+	}
+	await click("Guilds");
+	await leaderboard.getByText("No entries yet.").waitFor();
+	assert.equal(await leaderboard.locator(".member-level").count(), 0);
+	await page.keyboard.press("Escape");
+	console.log("Passed player levels alongside XP on desktop and mobile");
 	await click("Guild");
 	await click("Create guild");
 	const form = page.getByRole("dialog", { name: "Create guild" });
