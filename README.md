@@ -47,11 +47,11 @@ Open [the local game](http://127.0.0.1:3100). For hot reload, run `npm run dev` 
 
 ### Switching networks and connecting Varial
 
-Select the network button in the header to choose **Testnet** or **Mainnet**. The checkmark shows the active map. The status underneath reports the network detected in Varial. When they differ, open the extension and choose **Settings → Network** as described in the [Varial release notes](https://varialwallet.com/changelog). Lumonautica checks for the change automatically while the prompt is open. The extension SDK has no native network-switch prompt.
+Select the network button in the header to choose **Testnet** or **Mainnet**. The checkmark shows the active map. Visitors can switch maps immediately without a wallet check. When a wallet is connected, the selector also shows Varial’s network. Changing maps ends the game session.
 
-You can also view the other map without connecting. Changing maps clears the current game session. Mainnet is a local read-only preview with no live data, account access, signing or transactions. A reload starts on Testnet.
+Mainnet is a local read-only preview with no live data, account access, signing or transactions. A reload starts on Testnet.
 
-To connect on Testnet, choose a separate test account in Varial, select **Connect wallet → Connect Varial** and approve access to the site. Connecting checks the public address and the Stellar Testnet network. It requires no funding or transaction signature.
+To play, select **Connect wallet → Connect Varial**. If Varial is on Mainnet or another network, follow the prompt to choose **Settings → Network → Testnet** in [Varial](https://varialwallet.com/changelog). Lumonautica detects the change automatically while the prompt is open. Choose a separate test account, select **Connect Varial** again and approve access. Connecting checks the public address and the Stellar Testnet network. It requires no funding or transaction signature.
 
 Without a configured contract the local preview can confirm a wallet connection and show five active core quests. To register and play, use the hosted Testnet game or follow the [operator guide](docs/OPERATIONS.md) to connect a local instance. WalletConnect is deferred.
 

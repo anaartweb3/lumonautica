@@ -267,7 +267,12 @@ test("Mainnet is identified before asking for access and the network name is nev
 			requestAccess,
 			getNetwork: async () => ({ ...mainnet, network: "TESTNET" }),
 		}),
-		/Mainnet.*Settings → Network → Testnet/,
+		(err: unknown) => {
+			const issue = problem(err, "fallback");
+			assert.equal(issue.code, "wallet_network_mismatch");
+			assert.match(issue.detail, /Mainnet.*Settings → Network → Testnet/);
+			return true;
+		},
 	);
 	await assert.rejects(
 		connect({
@@ -290,7 +295,8 @@ test("network changes during approval and unreadable networks fail closed", asyn
 			...fixture(),
 			getNetwork: async () => (calls++ === 0 ? testnet : mainnet),
 		}),
-		/Mainnet/,
+		(err: unknown) =>
+			problem(err, "fallback").code === "wallet_network_mismatch",
 	);
 	await assert.rejects(
 		connect({

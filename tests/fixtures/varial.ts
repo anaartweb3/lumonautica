@@ -15,9 +15,11 @@ export default {
 		return {};
 	},
 	async isConnected() {
+		document.body.dataset.fixtureChecked = "yes";
 		return { isConnected: true };
 	},
 	async getNetwork() {
+		document.body.dataset.fixtureChecked = "yes";
 		const mainnet = document.body.dataset.fixtureNetwork === "Mainnet";
 		return {
 			network: mainnet ? "PUBLIC" : "TESTNET",

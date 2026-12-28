@@ -181,14 +181,9 @@ try {
 		);
 		const network = button("Switch network, Testnet");
 		await network.click();
+		assert.equal(await page.locator(".network-report").count(), 0);
+		assert.equal(await page.getByText("Wallet unavailable").count(), 0);
 		await button("Mainnet").click();
-		await page
-			.getByText("Settings → Network → Mainnet")
-			.waitFor({ timeout: 8000 });
-		await page.keyboard.press("Escape");
-		await network.click();
-		await button("Mainnet").click();
-		await button("View Mainnet without connecting").click();
 		await button("Switch network, Mainnet").waitFor();
 		assert.deepEqual(await slogan.boundingBox(), position);
 		assert.equal(await button("Connect wallet").count(), 0);
@@ -196,7 +191,6 @@ try {
 		await page.getByText(/Mainnet preview/).waitFor();
 		await button("Switch network").click();
 		await button("Testnet").click();
-		await button("View Testnet without connecting").click();
 		await network.waitFor();
 		await button("Connect wallet").waitFor();
 		assert.equal(await page.locator(".world").count(), 9);
@@ -389,18 +383,23 @@ try {
 	await page.goto(url, { waitUntil: "networkidle" });
 	const click = (name: string) =>
 		page.getByRole("button", { name, exact: true }).click();
+	const setWalletNetwork = (name: "Mainnet" | "Testnet") =>
+		page.evaluate((network) => {
+			document.body.dataset.fixtureNetwork = network;
+			window.dispatchEvent(new Event("focus"));
+		}, name);
+	const body = page.locator("body");
 	await click("Switch network, Testnet");
-	await page.getByText("Varial is on Testnet").waitFor();
-	await click("Mainnet");
-	await page.getByText("Switch to Mainnet in Varial").waitFor();
+	await setWalletNetwork("Mainnet");
+	await click("Testnet");
+	assert.equal(await page.getByText(/Varial confirmed/).count(), 0);
+	await click("Switch network, Testnet");
 	const requests: string[] = [];
 	page.on("request", (r) => {
 		if (!r.url().startsWith(url) || r.url().includes("/api/"))
 			requests.push(r.url());
 	});
-	await page.evaluate(() => {
-		document.body.dataset.fixtureNetwork = "Mainnet";
-	});
+	await click("Mainnet");
 	await page.getByRole("button", { name: "Switch network, Mainnet" }).waitFor();
 	await click("Guild");
 	await page.getByText(/Mainnet preview/).waitFor();
@@ -416,17 +415,32 @@ try {
 	assert.deepEqual(requests, []);
 	await click("Switch network, Mainnet");
 	await click("Testnet");
-	await page.getByText("Switch to Testnet in Varial").waitFor();
-	await page.evaluate(() => {
-		document.body.dataset.fixtureNetwork = "Testnet";
-		window.dispatchEvent(new Event("focus"));
-	});
 	await page.getByRole("button", { name: "Switch network, Testnet" }).waitFor();
-	assert.equal(
-		await page.locator("body").getAttribute("data-fixture-access"),
-		null,
-	);
+	assert.equal(await body.getAttribute("data-fixture-checked"), null);
+	assert.equal(await body.getAttribute("data-fixture-access"), null);
 	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.getByRole("dialog", { name: "Switch to Testnet" }).waitFor();
+	await page.getByText("Settings → Network → Testnet").waitFor();
+	await page.getByText("Varial is on Mainnet").waitFor();
+	assert.equal(await page.getByRole("alert").count(), 0);
+	await click("Check again");
+	await page.getByText("Varial is on Mainnet").waitFor();
+	assert.equal(await body.getAttribute("data-fixture-access"), null);
+	await click("Cancel");
+	await body.evaluate((element) => {
+		delete element.dataset.fixtureChecked;
+	});
+	await setWalletNetwork("Testnet");
+	await page.getByRole("button", { name: "Connect Varial" }).waitFor();
+	assert.equal(await body.getAttribute("data-fixture-checked"), null);
+	assert.equal(await page.getByText(/Varial is on Testnet/).count(), 0);
+	await setWalletNetwork("Mainnet");
+	await click("Connect Varial");
+	await page.getByText("Varial is on Mainnet").waitFor();
+	await setWalletNetwork("Testnet");
+	await page.getByText(/Varial is on Testnet. Select Connect Varial/).waitFor();
+	assert.equal(await body.getAttribute("data-fixture-access"), null);
 	await click("Connect Varial");
 	await page.getByText("Varial connected · Stellar Testnet").waitFor();
 	await page.keyboard.press("Escape");
@@ -455,6 +469,25 @@ try {
 		await profile.getByText("Varial connected · Testnet").count(),
 		0,
 	);
+	await page.keyboard.press("Escape");
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.getByText("Varial connected · Stellar Testnet").waitFor();
+	await page.keyboard.press("Escape");
+	await click("Switch network, Testnet");
+	await page.getByText("Varial is on Testnet").waitFor();
+	await click("Mainnet");
+	await page.getByText("Switch to Mainnet in Varial").waitFor();
+	await setWalletNetwork("Mainnet");
+	await page.getByRole("button", { name: "Switch network, Mainnet" }).waitFor();
+	assert.equal(
+		await page.getByRole("button", { name: "Wallet details" }).count(),
+		0,
+	);
+	await click("Switch network, Mainnet");
+	await click("Testnet");
+	await page.getByRole("button", { name: "Connect wallet" }).waitFor();
+	await setWalletNetwork("Testnet");
 	assert.deepEqual(failures, []);
 	console.log(
 		"Passed network change detection, read-only isolation and connected preview profile",

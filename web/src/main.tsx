@@ -71,6 +71,7 @@ type Page =
 	| "How to play"
 	| "Wallet"
 	| "Connecting"
+	| "Switch to Testnet"
 	| "Registration complete"
 	| "Create guild"
 	| "Planet"
@@ -417,7 +418,7 @@ function Game({
 			setMode(target);
 		} else {
 			navigate("Galaxy");
-			say(`Varial confirmed ${mode}.`);
+			if (wallet) say(`Varial confirmed ${mode}.`);
 		}
 	}
 	async function refresh(
@@ -598,6 +599,12 @@ function Game({
 			setWallet(address);
 			say("");
 			if (await refresh(address)) next = "Galaxy";
+		} catch (err) {
+			if (problem(err, "").code !== "wallet_network_mismatch") throw err;
+			if (token === session.current) {
+				say("");
+				next = "Switch to Testnet";
+			}
 		} finally {
 			// A slow profile read must not close a panel the player opened manually.
 			if (token === session.current)
@@ -909,8 +916,21 @@ function Game({
 						{page === "Switch network" && (
 							<NetworkPicker
 								active={mode}
-								connected={!!wallet}
+								mode={wallet ? "connected" : "visitor"}
 								onSelect={switchNetwork}
+							/>
+						)}
+						{page === "Switch to Testnet" && (
+							<NetworkPicker
+								active="Testnet"
+								mode="connect"
+								onCancel={() => navigate("Wallet")}
+								onSelect={() => {
+									navigate("Wallet");
+									say(
+										"Varial is on Testnet. Select Connect Varial to continue.",
+									);
+								}}
 							/>
 						)}
 						{page === "How to play" && (
@@ -1125,6 +1145,7 @@ function Game({
 							))}
 						{network &&
 							page !== "Switch network" &&
+							page !== "Switch to Testnet" &&
 							(!welcoming || !status) && (
 								<button
 									type="button"

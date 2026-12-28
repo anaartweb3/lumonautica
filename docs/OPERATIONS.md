@@ -8,7 +8,7 @@ The shared game runs **release 7, schema 2** with nine planets, 17 active quests
 
 ## Configuration and launch
 
-The header network selector changes the displayed map. Mainnet is an offline preview of the local atlas. The selector can read Varial's network, but the app cannot change the extension setting. Only Testnet can load a deployment or connect an account. Returning to Testnet requires a fresh wallet connection. A network change clears local state without revoking permissions on the newly selected account.
+The header network selector changes the displayed map and checks Varial only for connected players. Mainnet is an offline preview of the local atlas. Only Testnet can load a deployment or connect an account. If Varial is on another network during connection, the app guides the player to switch manually in the extension. Detecting Testnet returns the player to the wallet panel without requesting access automatically. Returning to Testnet requires a fresh wallet connection. A network change clears local state without revoking permissions on the newly selected account.
 
 Keep the public client, API and indexer on the same reviewed revision. The site uses the Testnet passphrase from the official SDK and the [SDF public RPC](https://developers.stellar.org/docs/networks). Switching to Mainnet requires a new review, explicit approval and an independent configuration and database. The runtime currently rejects any network except Testnet. Neither visitors nor API callers can provide an RPC endpoint or substitute a deployment. Testnet resets periodically. Use a fresh game after a reset and isolate the old history. Never reissue XP using an index snapshot.
 

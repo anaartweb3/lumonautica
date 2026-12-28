@@ -101,6 +101,8 @@ function requireTestnet(passphrase: string) {
 			: "Varial is on a different network.";
 	notice(
 		`${reason} In Varial, choose Settings → Network → Testnet, then reconnect.`,
+		"Switch to Stellar Testnet",
+		"wallet_network_mismatch",
 	);
 }
 

@@ -5,9 +5,11 @@ import { ErrorAlert } from "./Feedback.tsx";
 
 type Props = {
 	active: NetworkName;
-	connected: boolean;
 	onSelect: (target: NetworkName) => void;
-};
+} & (
+	| { mode: "visitor" | "connected" }
+	| { mode: "connect"; onCancel: () => void }
+);
 
 const messages: Record<WalletNetwork, string> = {
 	Testnet: "Varial is on Testnet",
@@ -19,13 +21,22 @@ const messages: Record<WalletNetwork, string> = {
 		"Couldn’t read Varial’s network. Unlock the extension and check again.",
 };
 
-export function NetworkPicker({ active, connected, onSelect }: Props) {
-	const [request, select] = useState<{ name: NetworkName } | null>(null);
+export function NetworkPicker(props: Props) {
+	const { active, mode, onSelect } = props;
+	const [request, select] = useState<{ name: NetworkName } | null>(
+		mode === "connect" ? { name: "Testnet" } : null,
+	);
 	const target = request?.name;
 	const [reported, report] = useState<WalletNetwork | null>(null);
-	const verified = useEffectEvent(onSelect);
+	const selectNetwork = useEffectEvent(onSelect);
 	useEffect(() => {
 		const target = request?.name;
+		if (mode === "visitor") {
+			// The session monitor can detect a switch before this dialog does.
+			// Finish the requested map change without further wallet checks.
+			if (target) selectNetwork(target);
+			return;
+		}
 		let closed = false,
 			checking = false;
 		async function check() {
@@ -41,7 +52,7 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 				]);
 				if (closed) return;
 				report(result);
-				if (target && result === target) verified(target);
+				if (target && result === target) selectNetwork(target);
 			} catch {
 				if (!closed) report("Unavailable");
 			} finally {
@@ -59,12 +70,19 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 			window.removeEventListener("focus", check);
 			document.removeEventListener("visibilitychange", check);
 		};
-	}, [request]);
+	}, [mode, request]);
 	return (
 		<>
 			{target ? (
 				<>
-					{reported && reported !== target ? (
+					{mode === "connect" ? (
+						<p>
+							To play, open Varial and choose{" "}
+							<strong>Settings → Network → Testnet</strong>. Select a separate
+							test account. We’ll detect the change and take you back to Connect
+							Varial.
+						</p>
+					) : reported && reported !== target ? (
 						<>
 							<h3>Switch to {target} in Varial</h3>
 							<p>
@@ -86,8 +104,9 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 			) : (
 				<>
 					<p>
-						Choose a Stellar network. If Varial is on another network, you’ll
-						need to switch it in the extension.
+						{mode === "visitor"
+							? "Choose a map to explore. No wallet connection is needed."
+							: "Choose a Stellar network. If Varial is on another network, you’ll need to switch it in the extension."}
 					</p>
 					{(["Testnet", "Mainnet"] as const).map((name) => (
 						<button
@@ -96,7 +115,9 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 							key={name}
 							aria-label={name}
 							aria-current={active === name ? "true" : undefined}
-							onClick={() => select({ name })}
+							onClick={() =>
+								mode === "visitor" ? onSelect(name) : select({ name })
+							}
 						>
 							<span className="network-symbol" data-network={name}>
 								<Icon name={name === "Testnet" ? "orbit" : "lock"} size={20} />
@@ -116,7 +137,7 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 							)}
 						</button>
 					))}
-					{connected && (
+					{mode === "connected" && (
 						<p>
 							Switching networks ends your Testnet session. Your progress stays
 							on Testnet.
@@ -124,21 +145,30 @@ export function NetworkPicker({ active, connected, onSelect }: Props) {
 					)}
 				</>
 			)}
-			{reported === "Missing" || reported === "Unavailable" ? (
-				<ErrorAlert
-					problem={{ title: "Wallet unavailable", detail: messages[reported] }}
-				/>
-			) : (
-				<div className="note network-report" role="status">
-					<Icon name="wallet" />
-					{reported ? messages[reported] : "Checking Varial…"}
-				</div>
-			)}
+			{mode !== "visitor" &&
+				(reported === "Missing" || reported === "Unavailable" ? (
+					<ErrorAlert
+						problem={{
+							title: "Wallet unavailable",
+							detail: messages[reported],
+						}}
+					/>
+				) : (
+					<div className="note network-report" role="status">
+						<Icon name="wallet" />
+						{reported ? messages[reported] : "Checking Varial…"}
+					</div>
+				))}
 			{target && (
 				<>
 					<div className="row">
-						<button type="button" onClick={() => select(null)}>
-							Back
+						<button
+							type="button"
+							onClick={() =>
+								mode === "connect" ? props.onCancel() : select(null)
+							}
+						>
+							{mode === "connect" ? "Cancel" : "Back"}
 						</button>
 						<button
 							type="button"
