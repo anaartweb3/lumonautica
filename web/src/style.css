@@ -2365,6 +2365,28 @@ dialog[open]::backdrop {
 	grid-template-columns: 100%;
 	gap: 14px;
 }
+.soroban-proof {
+	display: grid;
+	grid-template-columns: 100%;
+	gap: 10px;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+}
+.sheet .soroban-proof input {
+	font-family: ui-monospace, monospace;
+	font-size: 14px;
+}
+.soroban-proof button[type="submit"] {
+	color: #90e7ff;
+	border-color: #3e7392;
+}
+.sheet .proof-verified {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 600;
+	color: #7ff4d7;
+}
 .sheet .blend-mission small {
 	color: var(--accent);
 }

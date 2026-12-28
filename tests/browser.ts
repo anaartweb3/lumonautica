@@ -2159,7 +2159,12 @@ try {
 	assert.equal(await contactBox.getByRole("button").count(), 0);
 	await page.route(`${url}/api/config`, (route) =>
 		route.fulfill({
-			json: { contract: "fixture", hash: "0".repeat(64), contacts: true },
+			json: {
+				contract: "fixture",
+				hash: "0".repeat(64),
+				contacts: true,
+				soroban: true,
+			},
 		}),
 	);
 	await page.evaluate((address) => {
@@ -2242,6 +2247,105 @@ try {
 	await page.keyboard.press("Escape");
 	console.log(
 		"Passed guild-only username sharing, warnings, edit controls, deletion and automatic hiding",
+	);
+	await page.evaluate(() => {
+		document.body.dataset.pilotRules = JSON.stringify(
+			["First Deployment", "Contract Explorer", "Contract Architect"].map(
+				(name, i) => ({
+					id: 16 + i,
+					home: 6,
+					active: true,
+					version: 1,
+					difficulty: [2, 1, 3][i],
+					min_level: [2, 1, 3][i],
+					xp: [100, 50, 150][i],
+					energy: [10, 5, 15][i],
+					name,
+					description: [
+						"Deploy a Wasm contract directly from your Testnet wallet. Uploading code alone does not count.",
+						"Make a direct Blend v2.1 Testnet transaction, such as supplying test XLM.",
+						"Claim S01 and upgrade that same contract to different Wasm using the same wallet.",
+					][i],
+				}),
+			),
+		);
+		document.body.dataset.confirmClaim = "yes";
+	});
+	let checks = 0;
+	await page.route(`${url}/api/soroban/verify`, (route) => {
+		const data = route.request().postDataJSON();
+		assert.deepEqual(data, { wallet: self, id: 17, tx: "ab".repeat(32) });
+		checks++;
+		if (checks === 1)
+			return route.fulfill({
+				status: 422,
+				json: { error: "Testnet transaction not found." },
+			});
+		return route.fulfill({
+			json: {
+				signature: "cd".repeat(64),
+				proof: {
+					tx: data.tx,
+					issued: 20,
+					expires: 140,
+					ledger: 17,
+					at: 117,
+					salt: "00".repeat(32),
+					target: "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q",
+				},
+			},
+		});
+	});
+	await click("Profile");
+	await land(0);
+	await page.keyboard.press("Escape");
+	await click("Genesis, current location, quests");
+	await click("View Soroban quest · S02");
+	const technical = page.getByRole("dialog", { name: "Soroban" });
+	const explorer = technical
+		.locator("article")
+		.filter({ hasText: "Contract Explorer" });
+	await explorer.getByText(/Land on Soroban/).waitFor();
+	assert.equal(await technical.getByRole("textbox").count(), 0);
+	await land(6);
+	const hashField = explorer.getByLabel("S02 · Testnet transaction hash");
+	const checkTx = explorer.getByRole("button", { name: "Verify transaction" });
+	await hashField.fill("invalid");
+	await checkTx.click();
+	await explorer.getByText(/64 hexadecimal/).waitFor();
+	assert.equal(checks, 0);
+	await hashField.fill("AB".repeat(32));
+	await checkTx.click();
+	await explorer.getByText("Testnet transaction not found.").waitFor();
+	await checkTx.click();
+	await explorer.getByText(/Verified · Ledger 17/).waitFor();
+	await hashField.fill("ab".repeat(32));
+	assert.equal(
+		await explorer.getByRole("button", { name: "Claim XP" }).count(),
+		0,
+	);
+	await checkTx.click();
+	await explorer.getByText(/Verified · Ledger 17/).waitFor();
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await explorer.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		assert.ok(
+			await technical.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		);
+		await page.screenshot({ path: `test-results/soroban-${width}.png` });
+	}
+	await explorer.getByRole("button", { name: "Claim XP" }).click();
+	const reviewProof = page.getByRole("dialog", { name: "Review transaction" });
+	await reviewProof.getByText(/Contract Explorer · Reward · 50 XP/).waitFor();
+	assert.ok((await reviewProof.innerText()).includes("ab".repeat(32)));
+	assert.ok(!(await reviewProof.innerText()).includes("cd".repeat(64)));
+	await click("Confirm in Varial");
+	await reward.getByText(/S02/).waitFor();
+	await click("Continue");
+	await technical.getByText("1 of 3 completed").waitFor();
+	await page.keyboard.press("Escape");
+	console.log(
+		"Passed Soroban verification, on-planet review, stale receipt clearing and XP feedback",
 	);
 	await click("Wallet details");
 	await click("Disconnect");

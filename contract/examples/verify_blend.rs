@@ -1,5 +1,7 @@
 //! Offline interoperability test with the reviewed Blend bytecode. No RPC, keys or payments.
 use lumonautica::GameClient;
+#[path = "checks/soroban.rs"]
+mod soroban;
 use soroban_sdk::{
     Address, Bytes, Env, Map, String, Symbol, bytesn, contract, contractimpl, contracttype,
     testutils::{Address as _, Ledger},
@@ -133,12 +135,29 @@ fn main() {
         &e,
         0xf2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f
     );
+    let release5 = bytesn!(
+        &e,
+        0xfa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a
+    );
     let previous = std::env::args().nth(1).map(|path| {
         let bytes = std::fs::read(path).unwrap();
         let digest = e.crypto().sha256(&Bytes::from_slice(&e, &bytes)).to_array();
-        assert!([b01.to_array(), release2.to_array(), release4.to_array()].contains(&digest));
+        assert!(
+            [
+                b01.to_array(),
+                release2.to_array(),
+                release4.to_array(),
+                release5.to_array()
+            ]
+            .contains(&digest)
+        );
         (bytes, digest)
     });
+    if let Some((old, digest)) = &previous
+        && *digest == release5.to_array()
+    {
+        return soroban::check(&e, old, &wasm);
+    }
     let from_release2 = previous
         .as_ref()
         .is_some_and(|(_, hash)| *hash == release2.to_array());

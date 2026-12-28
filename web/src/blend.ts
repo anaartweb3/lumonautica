@@ -2,7 +2,7 @@ import { Asset, Contract, scValToNative, StrKey } from "@stellar/stellar-sdk";
 import { addr, pass, server, simulateRead } from "./chain.ts";
 
 // Testnet v2 and v2.1 use the same pool code. Bind the entire deployment.
-const pool = "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q";
+export const pool = "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q";
 const factory = "CBZXXYZKUENGUY3BZMA57Z4IZSV2DFT32NDXIHCGCG76677HPWSJ73PS";
 const backstop = "CBGSFY6NR5TSCQJH5EGVMCFTHLZBCAO7YPIW426WSD46V3TESPA3U6DI";
 const pins = [
@@ -14,9 +14,13 @@ const pins = [
 	],
 ] as const;
 
-async function checkDeployment() {
+export async function checkDeployment() {
 	const keys = pins.map(([address]) => new Contract(address).getFootprint());
-	const { entries } = await server.getLedgerEntries(...keys);
+	const [{ entries }, registered] = await Promise.all([
+		server.getLedgerEntries(...keys),
+		simulateRead(factory, "is_pool", [addr(pool)]),
+	]);
+	if (registered !== true) throw Error("Unexpected Blend pool");
 	for (const [i, [address, hash]] of pins.entries()) {
 		const data = entries.find((entry) => entry.key.equals(keys[i]))?.val;
 		if (
@@ -170,12 +174,10 @@ export async function estimateBlendDebt(loans: BlendPosition["borrowed"]) {
 export async function checkBlend(wallet: string) {
 	if (!StrKey.isValidEd25519PublicKey(wallet))
 		throw Error("Expected a Stellar account");
-	const [registered, reserves, positions] = await Promise.all([
-		simulateRead(factory, "is_pool", [addr(pool)]),
+	const [reserves, positions] = await Promise.all([
 		simulateRead(pool, "get_reserve_list", []),
 		simulateRead(pool, "get_positions", [addr(wallet)]),
 		checkDeployment(),
 	]);
-	if (registered !== true) throw Error("Unexpected Blend pool");
 	return blendPosition(reserves, positions);
 }

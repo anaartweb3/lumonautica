@@ -31,6 +31,8 @@ pub enum Error {
     ClaimPlanet = 22,
     MentorLimit = 23,
     MentorPair = 24,
+    Receipt = 25,
+    EvidenceUsed = 26,
 }
 
 #[contracttype]
@@ -54,6 +56,9 @@ pub enum Key {
     Request(u32, Address),
     AtlasAtMigration,
     Mentors(Address),
+    Verifier,
+    Deployment(Address),
+    Evidence(BytesN<32>),
 }
 #[contracttype]
 #[derive(Clone)]

@@ -2,6 +2,7 @@ use crate::{galaxy, players, state::*};
 use soroban_sdk::{Address, Env, String, assert_with_error, contracttype};
 
 pub mod blend;
+pub mod soroban;
 
 const EXTERNAL: u32 = 4;
 pub const ALL_PLANETS: u32 = 7;
@@ -25,6 +26,9 @@ pub enum Objective {
     BlendBorrow,
     BlendDebtFree, // Retained to decode B07 awards from release 2.
     Mentorship,
+    Deployment,
+    Invocation,
+    Upgrade,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -335,7 +339,6 @@ pub fn visit(e: &Env, a: &Address, id: u32) {
     }
 }
 pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
-    let key = Key::Earned(a.clone(), id);
     let claim = Key::Claim(a.clone(), id);
     assert_with_error!(e, !e.storage().persistent().has(&claim), Error::Claimed);
     let award = if blend::IDS.contains(&id) {
@@ -344,6 +347,12 @@ pub fn consume(e: &Env, a: &Address, id: u32) -> Award {
         assert_with_error!(e, id <= ALL_PLANETS || id == MENTOR, Error::Unavailable);
         pending(e, a, id).unwrap_or_else(|| soroban_sdk::panic_with_error!(e, Error::Unavailable))
     };
+    record(e, a, award)
+}
+pub fn record(e: &Env, a: &Address, award: Award) -> Award {
+    let key = Key::Earned(a.clone(), award.rule.id);
+    let claim = Key::Claim(a.clone(), award.rule.id);
+    assert_with_error!(e, !e.storage().persistent().has(&claim), Error::Claimed);
     assert_with_error!(
         e,
         galaxy::location(e, a).planet == award.rule.home,

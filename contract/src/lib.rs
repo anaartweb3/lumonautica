@@ -8,6 +8,8 @@ use galaxy::{Location, Planet};
 use guilds::Guild;
 use players::Player;
 use players::mentorship::{self, Change};
+pub use quests::soroban::Proof;
+use quests::soroban::{self, ProofContext};
 use quests::{Award, Quest};
 use soroban_sdk::{
     Address, BytesN, Env, String, Vec, assert_with_error, contract, contractimpl, contracttype,
@@ -111,6 +113,7 @@ impl Game {
             for id in quests::blend::IDS
                 .into_iter()
                 .chain([quests::blend::RETIRED_DEBT_FREE])
+                .chain(soroban::IDS)
             {
                 if let Some(q) = get(&e, &Key::Claim(a.clone(), id)) {
                     claimed.push_back(q);
@@ -145,6 +148,11 @@ impl Game {
         }
         if let Some(meridian) = planets.get(quests::MERIDIAN) {
             quests.push_back(quests::mentor_rule(&e, meridian.active));
+        }
+        if soroban::enabled(&e) {
+            for id in soroban::IDS {
+                quests.push_back(soroban::rule(&e, id));
+            }
         }
         Atlas {
             settings: settings(&e),
@@ -194,11 +202,20 @@ impl Game {
     pub fn claim_xp(e: Env, a: Address, id: u32) {
         guard(&e, &a);
         let award = quests::consume(&e, &a, id);
-        let (guild, before, after) = players::spend(&e, &a, award.rule.energy, award.rule.xp);
-        guilds::credit(&e, guild, &a, after - before);
-        if after > before {
-            quests::cumulative(&e, &a)
-        }
+        credit(&e, &a, award);
+    }
+    pub fn set_verifier(e: Env, expected: u32, key: Option<Address>) {
+        let s = admin(&e);
+        soroban::configure(&e, &s, expected, key);
+        save(&e, s);
+    }
+    pub fn proof_context(e: Env, a: Address) -> ProofContext {
+        soroban::context(&e, &a)
+    }
+    pub fn claim_soroban(e: Env, a: Address, id: u32, proof: Proof, signature: BytesN<64>) {
+        guard(&e, &a);
+        let award = soroban::verify(&e, &a, id, proof, signature);
+        credit(&e, &a, quests::record(&e, &a, award));
     }
     pub fn create_guild(
         e: Env,
@@ -335,6 +352,13 @@ impl Game {
         s.schema = SCHEMA;
         event(&e, "migrate", (from, SCHEMA, s.release));
         save(&e, s)
+    }
+}
+fn credit(e: &Env, a: &Address, award: Award) {
+    let (guild, before, after) = players::spend(e, a, award.rule.energy, award.rule.xp);
+    guilds::credit(e, guild, a, after - before);
+    if after > before {
+        quests::cumulative(e, a)
     }
 }
 #[cfg(test)]

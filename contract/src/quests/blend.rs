@@ -27,7 +27,14 @@ pub const IDS: [u32; 6] = [
     BORROW,
 ];
 pub const HOME: u32 = 2;
-const POOL: &str = "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q";
+pub(super) const POOL: &str = "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q";
+pub(super) fn pinned_pool(e: &Env, pool: &Address) -> bool {
+    pool.executable()
+        == Some(Executable::Wasm(bytesn!(
+            e,
+            0xa41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e
+        )))
+}
 const FACTORY: &str = "CBZXXYZKUENGUY3BZMA57Z4IZSV2DFT32NDXIHCGCG76677HPWSJ73PS";
 const XLM: &str = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const WETH: &str = "CAZAQB3D7KSLSNOSQKYD2V4JP5V2Y3B4RDJZRLBFCCIXDCTE3WHSY3UE";
@@ -174,11 +181,7 @@ pub fn award(e: &Env, a: &Address, id: u32) -> Award {
     // v2 and v2.1 share pool code. Require the exact v2.1 deployment and factory.
     assert_with_error!(
         e,
-        pool.executable()
-            == Some(Executable::Wasm(bytesn!(
-                e,
-                0xa41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e
-            )))
+        pinned_pool(e, &pool)
             && factory.executable()
                 == Some(Executable::Wasm(bytesn!(
                     e,

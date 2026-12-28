@@ -1,3 +1,4 @@
+import type { Proof } from "./soroban.ts";
 export type Planet = {
 	id: number;
 	name: string;
@@ -22,6 +23,12 @@ export type Quest = {
 export type Award = { rule: Quest; at: number; evidence: number };
 export const BLEND_PLANET = 2;
 export const MERIDIAN = 7;
+export const SOROBAN = 6;
+export const S01 = 16,
+	S02 = 17,
+	S03 = 18;
+export const isSorobanQuest = (id: unknown): id is 16 | 17 | 18 =>
+	id === S01 || id === S02 || id === S03;
 export const MENTOR_QUEST = 15;
 export const BLEND_XLM = 8;
 export const BLEND_USDC = 9;
@@ -37,13 +44,15 @@ export const isBlendQuest = (id: unknown) =>
 	id >= BLEND_XLM &&
 	id <= BLEND_BORROW;
 export const questCode = (id: number, home?: number) =>
-	id === MENTOR_QUEST
-		? "M02"
-		: id === 1 && home === MERIDIAN
-			? "M01"
-			: isBlendQuest(id) || id === RETIRED_B07
-				? `B0${id - BLEND_XLM + 1}`
-				: `G${String(id).padStart(2, "0")}`;
+	isSorobanQuest(id)
+		? `S0${id - 15}`
+		: id === MENTOR_QUEST
+			? "M02"
+			: id === 1 && home === MERIDIAN
+				? "M01"
+				: isBlendQuest(id) || id === RETIRED_B07
+					? `B0${id - BLEND_XLM + 1}`
+					: `G${String(id).padStart(2, "0")}`;
 export type Player = {
 	name: string;
 	xp: string;
@@ -84,7 +93,12 @@ export type Atlas = {
 		revision: number;
 	};
 };
-export type Network = { contract: string; hash: string; contacts?: boolean };
+export type Network = {
+	contract: string;
+	hash: string;
+	contacts?: boolean;
+	soroban?: boolean;
+};
 export const CURVE_PLANET = 8;
 export const origins = [
 	"",
@@ -310,7 +324,10 @@ export function claimState(q: Quest, s: Status | null) {
 		};
 	}
 	const count = s ? numberOfVisits(s) : 0;
-	const prerequisite = blendPrerequisite(q.id, s);
+	const prerequisite =
+		q.id === S03 && !s?.claimed.some((c) => c.rule.id === S01)
+			? "S01"
+			: blendPrerequisite(q.id, s);
 	const stage = claimed
 		? "Claimed"
 		: earned
@@ -339,6 +356,7 @@ export const actions = {
 	register: ["s"],
 	travel: ["path"],
 	claim_xp: ["u"],
+	claim_soroban: ["u", "proof", "signature"],
 	create_guild: ["s", "s", "b", "i", "a"],
 	join: ["u"],
 	apply: ["u"],
@@ -353,7 +371,7 @@ export const actions = {
 	accept_leadership: ["u"],
 } as const;
 export type Action = keyof typeof actions;
-export type Arg = string | number | boolean | number[] | null;
+export type Arg = string | number | boolean | number[] | Proof | null;
 export type Act = (method: Action, ...args: Arg[]) => void;
 export const errors = [
 	"",
@@ -381,6 +399,8 @@ export const errors = [
 	"Travel to the quest’s home planet before claiming XP.",
 	"Your three mentor slots are full. Cancel a request or end a link first.",
 	"Choose a different Lumonaut. You can only have one link or request between two players.",
+	"Receipt expired or no longer valid. Verify the transaction again on Soroban.",
+	"This transaction has already earned Soroban XP.",
 ];
 export type Problem = { title: string; detail: string; code?: string };
 export type Feedback = string | Problem;

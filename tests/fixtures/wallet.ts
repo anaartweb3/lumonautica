@@ -178,6 +178,7 @@ export async function read(_: Network, method: string, key?: string | number) {
 								: q,
 					),
 				...blendRules(),
+				...JSON.parse(document.body.dataset.pilotRules ?? "[]"),
 			],
 			settings: {
 				fee: document.body.dataset.guildFee ?? "500000000",
@@ -217,6 +218,7 @@ export async function prepare(
 		method !== "register" &&
 		!method.includes("mentor") &&
 		method !== "claim_xp" &&
+		method !== "claim_soroban" &&
 		method !== "create_guild"
 	)
 		throw Error("Unexpected action");
@@ -224,6 +226,7 @@ export async function prepare(
 		document.body.dataset.registration = String(args[0]);
 	if (
 		method === "claim_xp" ||
+		method === "claim_soroban" ||
 		method.includes("mentor") ||
 		method === "create_guild" ||
 		args[0] === "FirstLumonaut" ||
@@ -270,20 +273,31 @@ export async function submit(
 		document.body.dataset.holdRead = address;
 		return;
 	}
-	if (quote.method === "claim_xp" && document.body.dataset.confirmClaim) {
+	if (
+		(quote.method === "claim_xp" || quote.method === "claim_soroban") &&
+		document.body.dataset.confirmClaim
+	) {
 		const saved = sessionStorage.getItem(playerKey);
 		if (!saved) throw Error("Missing test player");
 		const status: Status = JSON.parse(saved);
 		const rule = blendRules().find((q) => q.id === quote.args[0]);
 		const position = rule ? await checkBlend() : null;
 		const award =
-			rule &&
-			status.location.planet === rule.home &&
-			status.level >= rule.min_level &&
-			!status.claimed.some((c) => c.rule.id === rule.id) &&
-			blendProgress(rule.id, position, status, rule.version).ready
-				? { rule, at: status.time, evidence: 1 << rule.home }
-				: status.earned.find((c) => c.rule.id === quote.args[0]);
+			quote.method === "claim_soroban"
+				? {
+						rule: JSON.parse(document.body.dataset.pilotRules ?? "[]").find(
+							(q: { id: number }) => q.id === quote.args[0],
+						),
+						at: status.time,
+						evidence: 17,
+					}
+				: rule &&
+						status.location.planet === rule.home &&
+						status.level >= rule.min_level &&
+						!status.claimed.some((c) => c.rule.id === rule.id) &&
+						blendProgress(rule.id, position, status, rule.version).ready
+					? { rule, at: status.time, evidence: 1 << rule.home }
+					: status.earned.find((c) => c.rule.id === quote.args[0]);
 		if (!award) throw Error("Missing test reward");
 		if (award.rule.home !== status.location.planet) throw Error("Wrong planet");
 		status.player.energy -= award.rule.energy;

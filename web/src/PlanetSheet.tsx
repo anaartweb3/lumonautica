@@ -14,8 +14,11 @@ import {
 	claimState,
 	BLEND_PLANET,
 	isBlendQuest,
+	SOROBAN,
+	isSorobanQuest,
 	questCode,
 } from "./game.ts";
+import { SorobanQuest } from "./SorobanQuest.tsx";
 import { BlendQuest } from "./BlendQuest.tsx";
 import { QuestClaim, useQuestFilter } from "./QuestClaim.tsx";
 import { Icon } from "./Art.tsx";
@@ -124,6 +127,13 @@ export function PlanetSheet({
 	);
 	const sky = useSky();
 	const blend = !readOnly && network && p.id === BLEND_PLANET && p.active;
+	const soroban =
+		!readOnly &&
+		p.id === SOROBAN &&
+		p.active &&
+		atlas.quests.some(
+			(q) => isSorobanQuest(q.id) && q.active && q.home === SOROBAN,
+		);
 	const meridian =
 		p.id === MERIDIAN && atlas.quests.some((q) => q.home === MERIDIAN);
 	const quests = atlas.quests.filter(
@@ -145,7 +155,8 @@ export function PlanetSheet({
 				: "Lending · Testnet preview";
 		if (p.id === 0) return "Home port · Genesis quests";
 		if (meridian) return "Diplomatic · Meridian missions";
-		if (p.id === 6) return "Technical · Preview";
+		if (p.id === SOROBAN)
+			return soroban ? "Technical · Soroban missions" : "Technical · Preview";
 		if (p.id === 7) return "Diplomatic · Preview";
 		if (p.id === CURVE_PLANET)
 			return previewOnly
@@ -254,9 +265,12 @@ export function PlanetSheet({
 					{...{ wallet, status, quests, playable, syncingClaim, act }}
 				/>
 			)}
-			{(p.id === 0 || meridian) && (
+			{(p.id === 0 || meridian || soroban) && (
 				<MissionLog
 					progress={progress}
+					soroban={soroban}
+					wallet={wallet}
+					network={network}
 					{...{
 						atlas,
 						status,
@@ -305,6 +319,9 @@ function PlanetProgress({
 }
 
 function MissionLog({
+	soroban,
+	wallet,
+	network,
 	atlas,
 	meridian,
 	navigate,
@@ -318,6 +335,8 @@ function MissionLog({
 }: Pick<
 	Props,
 	| "atlas"
+	| "network"
+	| "wallet"
 	| "status"
 	| "readOnly"
 	| "act"
@@ -327,12 +346,15 @@ function MissionLog({
 	| "navigate"
 > & {
 	meridian: boolean;
+	soroban: boolean;
 	progress: ReturnType<typeof explorationProgress> | null;
 }) {
 	const { hideCompleted, filter } = useQuestFilter();
-	const quests = meridian
-		? atlas.quests.filter((q) => q.home === MERIDIAN)
-		: atlas.quests;
+	const quests = soroban
+		? atlas.quests.filter((q) => q.home === SOROBAN && isSorobanQuest(q.id))
+		: meridian
+			? atlas.quests.filter((q) => q.home === MERIDIAN)
+			: atlas.quests;
 	const active = quests.filter((q) => q.active);
 	const completed = active.filter((q) =>
 		status?.claimed.some((c) => c.rule.id === q.id),
@@ -346,7 +368,13 @@ function MissionLog({
 		<>
 			<div className="mission-heading">
 				<div>
-					<h3>{meridian ? "Meridian quests" : "Mission log"}</h3>
+					<h3>
+						{soroban
+							? "Soroban quests"
+							: meridian
+								? "Meridian quests"
+								: "Mission log"}
+					</h3>
 					<div className="mission-progress">
 						{status
 							? `${completed} of ${active.length} completed`
@@ -355,11 +383,20 @@ function MissionLog({
 				</div>
 				{filter}
 			</div>
+			{soroban && completed < active.length && (
+				<p className="meta">
+					Use a recent transaction from this wallet after registration and quest
+					activation. Copy its hash from your wallet history. Claims make the
+					link public. Never paste a secret key.
+				</p>
+			)}
 			{active.length > 0 && completed === active.length && (
 				<p>
 					{meridian
 						? "You’ve claimed both Meridian rewards."
-						: "Exploration complete. You’ve claimed all active quests."}
+						: soroban
+							? "You’ve claimed all Soroban rewards."
+							: "Exploration complete. You’ve claimed all active quests."}
 				</p>
 			)}
 			{quests
@@ -407,6 +444,25 @@ function MissionLog({
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>
+						{isSorobanQuest(q.id) &&
+							q.active &&
+							!claimed &&
+							!readOnly &&
+							(!soroban ? (
+								<button type="button" onClick={() => select(SOROBAN)}>
+									View Soroban quest · {questCode(q.id)} <Icon name="arrow" />
+								</button>
+							) : (
+								status &&
+								stage === "Available" && (
+									<SorobanQuest
+										key={`${wallet}:${network?.contract}:${q.id}`}
+										quest={q}
+										enabled={!!network?.soroban}
+										{...{ wallet, status, playable, act, syncingClaim }}
+									/>
+								)
+							))}
 						{needsBlend && !readOnly && (
 							<button type="button" onClick={() => select(BLEND_PLANET)}>
 								View Blend quests <Icon name="arrow" />
@@ -438,10 +494,12 @@ function MissionLog({
 								{new Date(Number(claimed.at) * 1000).toLocaleDateString()} ·{" "}
 								{q.id === 1
 									? `Guild #${claimed.evidence}`
-									: atlas.planets
-											.filter((world) => (1 << world.id) & claimed.evidence)
-											.map((world) => world.name)
-											.join(", ")}
+									: isSorobanQuest(q.id)
+										? `Testnet ledger ${claimed.evidence}`
+										: atlas.planets
+												.filter((world) => (1 << world.id) & claimed.evidence)
+												.map((world) => world.name)
+												.join(", ")}
 							</p>
 						)}
 						{earned && status && status.location.planet !== q.home && (

@@ -71,6 +71,10 @@ stellar contract fetch --network testnet --wasm-hash 6721c2ecbf67570b0968fbc0a1c
 TEST_RELEASE3=1 bash tools/ledger-test.sh
 ```
 
+## Soroban Testnet pilot
+
+The [optional technical quests](docs/MVP.md#soroban-technical-quests) require an approved game upgrade and [dedicated verification service](docs/OPERATIONS.md#soroban-quest-activation). When active, land on Soroban and verify a recent public transaction hash from your registered wallet. S01 covers a direct Wasm deployment, S02 a direct Blend Testnet v2.1 action and S03 an upgrade of your S01 contract. Check the target and reward before approving the separate XP claim. Never enter secret keys in the game.
+
 ## Blend v2.1 Testnet pilot
 
 On an upgraded game, claim XP for any one B01–B06 quest. Return to **Genesis → Mission log** to claim G04 for another 50 XP at zero energy cost. Earlier Blend claims on this game count automatically. No new Blend transaction is needed. Release 4 still shows G04 as inactive.
@@ -90,7 +94,7 @@ stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bc
 cargo run --locked --offline --example verify_blend
 ```
 
-To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward.
+To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward. The release 5 rehearsal preserves exploration progress, activates S01–S03 locally, rejects old receipts, credits each reward once and confirms deactivation preserves earned XP.
 
 ```bash
 mkdir -p target/quest-check
@@ -100,6 +104,8 @@ stellar contract fetch --network testnet --wasm-hash de0b9e7fc021244c3c9c77ae7c7
 cargo run --locked --offline --example verify_blend -- target/quest-check/b01.wasm
 stellar contract fetch --network testnet --wasm-hash f2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f --out-file target/quest-check/release4.wasm
 cargo run --locked --offline --example verify_blend -- target/quest-check/release4.wasm
+stellar contract fetch --network testnet --wasm-hash fa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a --out-file target/quest-check/release5.wasm
+cargo run --locked --offline --example verify_blend -- target/quest-check/release5.wasm
 ```
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)

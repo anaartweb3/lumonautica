@@ -10,9 +10,10 @@ import {
 } from "./store.ts";
 import { assets } from "./static.ts";
 import { privateRoutes, type Privacy } from "./privacy.ts";
+import { verificationRoute, type Attest } from "./soroban.ts";
 export function application(
 	origin: string,
-	live?: { pool: Pool; n: Deployment; auth?: Privacy },
+	live?: { pool: Pool; n: Deployment; auth?: Privacy; attest?: Attest },
 ) {
 	const url = new URL(origin);
 	if (
@@ -56,10 +57,17 @@ export function application(
 		reply.code(code).send({ error: code === 403 ? "Denied" : "Unavailable" });
 	});
 	app.get("/api/config", async () =>
-		live ? { ...live.n, contacts: !!live.auth } : null,
+		live
+			? {
+					...live.n,
+					contacts: !!live.auth,
+					...(live.attest && { soroban: true }),
+				}
+			: null,
 	);
 	if (live) {
 		const { pool, n, auth } = live;
+		if (live.attest) verificationRoute(app, live.attest);
 		if (auth) privateRoutes(app, pool, n, auth, origin);
 		app.get<{
 			Params: { id: string };

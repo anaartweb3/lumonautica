@@ -11,6 +11,7 @@ import {
 } from "@stellar/stellar-sdk";
 import varial from "@stellar/varial-sdk";
 import { addr, builder, hex, pass, server, u32, verify } from "./chain.ts";
+import { bytes, proofValue, type Proof } from "./soroban.ts";
 import {
 	type Action,
 	actions,
@@ -29,6 +30,7 @@ export const fields: Record<Action, string[]> = {
 	register: ["Name"],
 	travel: ["Route"],
 	claim_xp: ["Quest ID"],
+	claim_soroban: ["Quest ID", "Transaction", "Receipt"],
 	create_guild: [
 		"Guild name",
 		"Description",
@@ -151,6 +153,10 @@ export function encode(method: Action, a: string, args: Arg[]) {
 		...actions[method].map((t, i) => {
 			const v = args[i];
 			switch (t) {
+				case "proof":
+					return proofValue(v as Proof);
+				case "signature":
+					return bytes(String(v), 64);
 				case "u":
 					return u32(Number(v));
 				case "a":

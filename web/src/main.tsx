@@ -23,6 +23,8 @@ import {
 	type Network,
 	type Quest,
 	isBlendQuest,
+	isSorobanQuest,
+	questCode,
 	MENTOR_QUEST,
 	RETIRED_B07,
 	type Status,
@@ -129,6 +131,24 @@ function Sheet({
 }
 function reviewValue(quote: Quote, index: number, atlas: Atlas) {
 	const value = quote.args[index];
+	if (quote.method === "claim_soroban") {
+		if (index === 0 && typeof value === "number") return questCode(value);
+		if (
+			index === 1 &&
+			value &&
+			typeof value === "object" &&
+			!Array.isArray(value)
+		)
+			return (
+				<>
+					{value.tx}
+					<br />
+					Target · {value.target}
+					<br />
+					Ledger {value.ledger} · Verify again at ledger {value.expires}
+				</>
+			);
+	}
 	if (quote.method === "answer_mentor" && index === 2)
 		return value ? "Accept mentorship" : "Decline request";
 	if (Array.isArray(value))
@@ -265,9 +285,9 @@ function Game({
 		[quote, setQuote] = useState<Quote | null>(null);
 	// Blend qualifies during the claim. Genesis awards keep their original earned terms.
 	const quotedRule =
-		quote?.method === "claim_xp"
+		quote?.method === "claim_xp" || quote?.method === "claim_soroban"
 			? (status?.earned.find((item) => item.rule.id === quote.args[0])?.rule ??
-				(isBlendQuest(quote.args[0])
+				(isBlendQuest(quote.args[0]) || isSorobanQuest(quote.args[0])
 					? atlas.quests.find((q) => q.id === quote.args[0] && q.active)
 					: undefined))
 			: undefined;
@@ -1120,11 +1140,13 @@ function Game({
 						{quote.method.includes("mentor") && (
 							<p className="mentorship-warning">{mentorshipWarning}</p>
 						)}
-						{quote.args.map((_, i) => (
-							<p key={String(i)}>
-								{quote.labels[i]} · {reviewValue(quote, i, atlas)}
-							</p>
-						))}
+						{quote.args.map((_, i) =>
+							quote.method === "claim_soroban" && i === 2 ? null : (
+								<p key={String(i)}>
+									{quote.labels[i]} · {reviewValue(quote, i, atlas)}
+								</p>
+							),
+						)}
 						{quotedRule && (
 							<p>
 								{quotedRule.name} · Reward · {quotedRule.xp} XP ·{" "}

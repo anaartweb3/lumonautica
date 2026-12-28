@@ -1,3 +1,4 @@
+import type { Receipt } from "./soroban.ts";
 import { useState } from "react";
 import type { Act, Quest, Status } from "./game.ts";
 
@@ -40,12 +41,14 @@ export function QuestClaim({
 	playable,
 	act,
 	syncingClaim,
+	receipt,
 }: {
 	quest: Quest;
 	status: Status;
 	playable: boolean;
 	act: Act;
 	syncingClaim?: number;
+	receipt?: Receipt;
 }) {
 	if (status.location.planet !== quest.home) return null;
 	if (syncingClaim === quest.id)
@@ -66,7 +69,11 @@ export function QuestClaim({
 			type="button"
 			className="primary"
 			disabled={!playable}
-			onClick={() => act("claim_xp", quest.id)}
+			onClick={() =>
+				receipt
+					? act("claim_soroban", quest.id, receipt.proof, receipt.signature)
+					: act("claim_xp", quest.id)
+			}
 		>
 			Claim XP
 		</button>

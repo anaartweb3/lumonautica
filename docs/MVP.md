@@ -14,7 +14,7 @@ Read both files before coding. The owner approved the proposed defaults below wi
 
 - Use Celestial Atlas with original textured planets, atmospheric lighting, restrained depth and parallax, smooth spacecraft travel, minimal controls and elegant typography. Prefer SVG and CSS. Discuss additional rendering dependencies before adding them.
 - Use React, TypeScript, Vite, Fastify, PostgreSQL, a dedicated Stellar RPC indexer and SEP-10. Prioritize Varial desktop (formerly Freighter) with the official @stellar/varial-sdk. WalletConnect mobile is optional. Serve development tools only on localhost, restrict filesystem access, keep secrets out of client environment variables and serve production builds independently of Vite. Review Vite advisories including GHSA-p4f5-76q4-ffq7 before installing and before deployment.
-- Launch with the nine-node graph and G02, G03, G07, M01 and M02 enabled. The Testnet catalog adds G04 on Genesis and B01–B06 on Blend where supported by the deployed contract. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
+- Launch with the nine-node graph and G02, G03, G07, M01 and M02 enabled. The Testnet catalog adds G04 on Genesis and B01–B06 on Blend where supported by the deployed contract. S01–S03 are conditional on separate verifier activation. Use local fixtures for development. Default to Testnet with Mainnet disabled. Require separate explicit approval for each deployment, public administrator and recipient addresses, and any paid service. Start at $0. No fabricated public activity or real spending.
 - Keep CI and the general release gate strict. A manual Testnet deployment may use the [reviewed native RustSec exception](SECURITY.md#testnet-only-exception) for the exact locked build. This does not authorize deployment.
 - Allow the administrator to upgrade contract code. Require versioned storage, guarded migrations, upgrade events and two-step ownership transfer. The guild creation fee starts at 50 XLM and may range from 0 to 100 XLM inclusive. Send it directly to the configured administration address.
 
@@ -240,6 +240,22 @@ Claim on the active Blend planet. The contract checks the player's position and 
 
 **Retired reward.** B07 (Debt free, ID 14) is excluded from all mission lists, previews, progress and available XP, even when release 2 still advertises it. A repayment can leave a small debt that the player lacks the test asset to clear. The release 3 upgrade rejects new claims. Keep the ID reserved and preserve prior awards, XP and profile history.
 
+### Soroban technical quests
+
+The local release 6 candidate adds three optional Testnet quests on Soroban (planet 6). They are hidden until an administrator activates a dedicated verification key. Existing games continue to work without the pilot.
+
+| Quest | Permanent ID | Level | XP | Energy | Successful action |
+|---|---:|---:|---:|---:|---|
+| S01 · First Deployment | 16 | 2 | 100 | 10 | Deploy Wasm with a direct `CreateContractV2` from your wallet and salt. Uploads and factory deployments do not qualify. |
+| S02 · Contract Explorer | 17 | 1 | 50 | 5 | Call `submit` directly on the reviewed Blend v2.1 Testnet pool. A positive supply, collateral supply, withdrawal, collateral withdrawal, borrow or repayment event must identify your wallet. Supplying test XLM is sufficient. |
+| S03 · Contract Architect | 18 | 3 | 150 | 15 | Claim S01. Submit an upgrade of that same address from the same wallet, on a later ledger than deployment. The executable must change to different Wasm. |
+
+Use the registered wallet to perform the external action after registration and activation. Land on Soroban, paste the recent transaction hash and choose **Verify transaction**. Only a successful verification enables the claim. Review the action, target address, ledger, XP, energy and network fee and approve the game transaction in Varial. The claim makes the association with the original transaction public. No private key, seed, signed envelope, manual contract address or custom RPC endpoint belongs in this form.
+
+The pilot accepts one direct, source-authorized operation per transaction. It excludes fee bumps, source overrides, nested actions and Lumonautica calls. S02 covers a historical action. B01–B06 still check current Blend positions independently. Only a Blend quest claim unlocks G04. Each Soroban quest awards XP once per wallet. Each transaction can support at most one Soroban reward across the game.
+
+The API looks up the transaction by hash in recent Stellar Testnet RPC history. Unavailable, expired or ambiguous evidence cannot be verified. No global historical scan or additional indexer is needed. See [verifier trust](SECURITY.md#soroban-receipt-verifier) and [activation](OPERATIONS.md#soroban-quest-activation).
+
 ### Manual Claim XP
 
 1. Show inactive, locked (with reason), available, in progress, claimable and claimed states. A previously earned unclaimed entitlement takes priority over later edits or deactivation.
@@ -253,14 +269,14 @@ Quest state is distinct from travel. A Lumonaut can visit and leave an inactive 
 
 ## 8. Implementation architecture
 
-Use Rust and Soroban with one deployable game contract per network and four domain modules. Use the approved stack in section 1 and SDF public Testnet RPC for the first approved deployment. No separate token, custody, verifier key or post-quantum component for this release.
+Use Rust and Soroban with one deployable game contract per network and four domain modules. Use the approved stack in section 1 and SDF public Testnet RPC for the first approved deployment. Only the optional S01–S03 pilot uses an off-chain verification key. No separate token, custody or post-quantum component for this release.
 
 | Module | Owns | Representative interface |
 |---|---|---|
 | players | Registration, name reservation, total XP, derived level and energy clock | register, player, available_energy, internal spend_energy and credit_xp |
 | guilds | Public identity, roles, membership, applications, fees, cached guild level, archival | create_guild, join, apply, approve, reject, withdraw_request, change_role, remove, offer_leadership, accept_leadership, leave |
 | galaxy | Planet records, graph, Lumonaut location, unique destination visits | planet, location, travel, configure_planet, edit_edges |
-| quests | Versioned definitions, milestone evaluation, entitlements, claims, counters | quest, claim_status, claim_xp, configure_quest |
+| quests | Versioned definitions, milestone evaluation, entitlements, claims, counters | quest, claim_status, claim_xp, configure_quest, proof_context, set_verifier, claim_soroban |
 
 Keep entry points and orchestration in a thin contract facade. Shared authorization, admin configuration, errors, storage keys and event types can be separate files. Each domain owns its writes. The facade coordinates internal calls in one atomic invocation. No public raw setter for XP, energy, membership totals or claims. Design explicit error codes and human-readable UI mappings.
 

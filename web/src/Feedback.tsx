@@ -22,6 +22,7 @@ export const confirmations = {
 	register: "Registration confirmed",
 	travel: "Flight complete",
 	claim_xp: "XP claimed",
+	claim_soroban: "XP claimed",
 	create_guild: "Guild created",
 	join: "Guild joined",
 	apply: "Guild application sent",

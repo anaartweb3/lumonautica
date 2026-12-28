@@ -8,7 +8,8 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-soroban-sdk = "=30.1.0"
+# Decode the dedicated receipt verification public key. Players still require_auth.
+soroban-sdk = { version = "=30.1.0", features = ["hazmat-address"] }
 
 [dev-dependencies]
 soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
