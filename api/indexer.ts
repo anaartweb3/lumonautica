@@ -32,22 +32,38 @@ export function decode(n: Deployment, item: rpc.Api.EventResponse): Entry {
 	};
 }
 // A saturated range is split at whole ledger boundaries so a checkpoint never skips a partial ledger.
-export async function sync(pool: Pool, n: Deployment, source = server) {
+export async function sync(
+	pool: Pool,
+	n: Deployment,
+	source = server,
+	window: 200 | 4000 = 200,
+) {
 	const key = scope(n);
 	const last = (
 		await pool.query("SELECT ledger FROM checkpoints WHERE scope=$1", [key])
 	).rows[0];
 	const start = last ? Number(last.ledger) + 1 : n.first;
 	const health = await source.getHealth();
-	if (start < health.oldestLedger || start > health.latestLedger + 1)
+	if (
+		!Number.isSafeInteger(health.oldestLedger) ||
+		!Number.isSafeInteger(health.latestLedger) ||
+		start < health.oldestLedger ||
+		start > health.latestLedger + 1
+	)
 		throw Error("Restore event backup before resuming");
+	if (
+		health.status !== "healthy" ||
+		health.latestLedger < n.first ||
+		health.oldestLedger > health.latestLedger
+	)
+		throw Error("Testnet unavailable");
 	if (start === health.latestLedger + 1) {
 		await pool.query("UPDATE checkpoints SET touched=now() WHERE scope=$1", [
 			key,
 		]);
 		return false;
 	}
-	let end = Math.min(start + 199, health.latestLedger);
+	let end = Math.min(start + window - 1, health.latestLedger);
 	for (;;) {
 		const result = await source.getEvents({
 			startLedger: start,
@@ -55,7 +71,12 @@ export async function sync(pool: Pool, n: Deployment, source = server) {
 			filters: [{ type: "contract", contractIds: [n.contract] }],
 			limit: 1000,
 		});
-		if (result.oldestLedger > start || result.latestLedger < end)
+		if (
+			!Number.isSafeInteger(result.oldestLedger) ||
+			!Number.isSafeInteger(result.latestLedger) ||
+			result.oldestLedger > start ||
+			result.latestLedger < end
+		)
 			throw Error("RPC history changed");
 		if (result.events.length < 1000) {
 			await persist(
@@ -64,6 +85,7 @@ export async function sync(pool: Pool, n: Deployment, source = server) {
 				start,
 				end,
 				result.events.map((ev) => decode(n, ev)),
+				end === health.latestLedger,
 			);
 			return end < health.latestLedger;
 		}

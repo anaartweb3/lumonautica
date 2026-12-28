@@ -13,7 +13,13 @@ import { privateRoutes, type Privacy } from "./privacy.ts";
 import { verificationRoute, type Attest } from "./soroban.ts";
 export function application(
 	origin: string,
-	live?: { pool: Pool; n: Deployment; auth?: Privacy; attest?: Attest },
+	live?: {
+		pool: Pool;
+		n: Deployment;
+		auth?: Privacy;
+		attest?: Attest;
+		refresh?: () => Promise<boolean>;
+	},
 ) {
 	const url = new URL(origin);
 	if (
@@ -28,7 +34,7 @@ export function application(
 		requestTimeout: 10000,
 		ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
 	});
-	assets(app);
+	if (!live?.refresh) assets(app);
 	const rate = new Map<string, { at: number; count: number }>();
 	app.addHook("onRequest", async (req, reply) => {
 		if (!req.url.startsWith("/api/")) return;
@@ -67,6 +73,25 @@ export function application(
 	);
 	if (live) {
 		const { pool, n, auth } = live;
+		const refresh = live.refresh;
+		if (refresh)
+			app.addHook("preHandler", async (req) => {
+				// Only the registered journal reads need an up-to-date checkpoint.
+				if (
+					req.method === "GET" &&
+					req.routeOptions.url &&
+					req.routeOptions.url !== "/api/config"
+				) {
+					try {
+						await refresh();
+					} catch {
+						// The journal retains the last complete range and marks it stale.
+						console.error(
+							"Testnet index delayed. Check RPC history, Wasm and PostgreSQL.",
+						);
+					}
+				}
+			});
 		if (live.attest) verificationRoute(app, live.attest);
 		if (auth) privateRoutes(app, pool, n, auth, origin);
 		app.get<{

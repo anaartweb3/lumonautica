@@ -1,6 +1,8 @@
 # Review and release status
 
-**The general release gate is blocked.** The Vercel visitor site is separate from contract deployment. Mainnet is disabled. See the [Testnet-only exception](#testnet-only-exception) for the manual operator procedure.
+**The general release gate is blocked.** Publishing the [Vercel Testnet site](VERCEL.md) is separate from contract deployment. Mainnet is disabled. See the [Testnet-only exception](#testnet-only-exception) for the manual operator procedure.
+
+The hosted service trusts Vercel's request forwarding, production environment isolation and build pipeline, Neon, PostgreSQL access controls and the fixed Stellar Testnet RPC. Review every change on the production branch before pushing. The versioned install and build commands start their subprocesses with only HOME, PATH and CI. The platform and runtime still have access to production credentials. Use dedicated credentials and never add deployer material. The per-IP and receipt concurrency limits apply per warm instance. The database lease coordinates indexers across instances. A hard timeout can delay the next attempt by up to 195 seconds. Free quotas, cold starts, missed schedules and RPC retention gaps can interrupt service. Check the real production hostname, TLS, routing, wallet flow, schema permissions and schedule after publication.
 
 ## Threats and trust boundaries
 

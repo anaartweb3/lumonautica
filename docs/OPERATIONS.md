@@ -4,7 +4,7 @@
 
 The [MVP](MVP.md) defines the game. The [README](../README.md) covers the visitor preview and local judge walkthrough. A local instance can use an approved Testnet deployment independently of the visitor site. The API binds to loopback.
 
-The [Vercel configuration](../web/vercel.json) serves a static visitor site with a null response at `/api/config`. Visitors can explore the map and connect Varial. Live Testnet gameplay needs a configured API and browser access to the approved Testnet RPC. For a shared instance, serve the built site and its API under one HTTPS origin, with the appropriate connection policy for Testnet RPC. Keep PostgreSQL and the indexer private. Each tester needs only the site and their own Testnet wallet. Publishing the shared instance requires separate approval.
+The [Vercel configuration](../web/vercel.json) serves the built site and routes API calls to a shared function. See [Vercel and Neon setup](VERCEL.md) for the operator steps. Without deployment coordinates, `/api/config` returns null for visitor mode. A live site uses one HTTPS origin and allows the approved Testnet RPC. Keep PostgreSQL and the indexer private. Each tester needs only the site and their own Testnet wallet. Publishing the shared instance requires separate approval.
 
 ## Configuration and launch
 
@@ -25,7 +25,7 @@ Use [.env.example](../.env.example) as an inventory of server variables. Supply 
 | AUTH_SECRET | Dedicated Testnet SEP-10 signing identity from the service secret store. It has no administrative authority. |
 | CONTACT_KEY | Independent 32 random bytes encoded as base64, kept separately from backups |
 
-Start the API with `npm run api` and the worker with `npm run indexer`. Both check the reviewed Wasm hash. Omitting both authentication secrets disables private contacts. Using only one fails startup. Contact login needs HTTPS. Automated tests generate throwaway identities in memory. Configure a separate database role for schema setup, run the idempotent initialization and restrict runtime table access before public use. The current bootstrap runs schema initialization at startup, so the role needs ownership of its own schema. Use a single API process for the in-memory session store. No credentials belong in CI or static files.
+For local development start the API with `npm run api` and the worker with `npm run indexer`. Both check the reviewed Wasm hash and initialize the schema at startup. Run them sequentially on first use. On Vercel the operator applies [schema.sql](../api/schema.sql) first. Use a dedicated schema owner and restrict runtime table access. Omitting both authentication secrets disables private contacts. Using only one fails startup. Contact login needs HTTPS. Automated tests generate throwaway identities in memory. No credentials belong in CI or static files.
 
 ### Testnet release procedure
 
@@ -117,8 +117,9 @@ Schema 1 code cannot read schema 2 settings safely. After migration, keep writes
 | POST /api/contacts/read | JSON wallet address. Owner access or fresh mutual membership and opt-in required. |
 | POST /api/contacts/save | JSON wallet, guild, generation, telegram, discord and share fields. The wallet must match the session. Sharing requires the reviewed guild ID and membership generation to still match. Two empty handles delete the row. |
 | POST /api/logout | Revokes the session and expires the cookie. |
+| GET /api/maintenance | Hosted only. Requires the scheduler bearer secret. Runs bounded indexing, expired session cleanup and a sample comparison. Returns 204 on completion, 403 on denied access, 503 on contention, backlog or failure. |
 
-Send the exact configured Origin and X-Game header with value 1 for writes. Challenges last 90 seconds and can be used once. Sessions last five minutes and end on restart. Only classic G accounts capable of signing with their own master key are supported for contacts. The service verifies the challenge hash, domain, account, network and signatures before issuing a session. The membership read must be at least as recent as the sampled RPC head and within 20 seconds of server time. Sharing binds to the current membership generation. Leaving and rejoining invalidates old consent even in the same guild. An authorized viewer could retain an earlier disclosure. Contact records stay encrypted until the owner deletes them. Define an approved expiry period for encrypted backups before collecting real contacts.
+Send the exact configured Origin and X-Game header with value 1 for writes. Challenges last 90 seconds and can be used once. Sessions last five minutes and survive function restarts. PostgreSQL holds token digests scoped to the deployment, Wasm, origin and signer. Logout revokes across instances. Discard session rows when restoring a database. Only classic G accounts capable of signing with their own master key are supported for contacts. The service verifies the challenge hash, domain, account, network and signatures before issuing a session. The membership read must be at least as recent as the sampled RPC head and within 20 seconds of server time. Sharing binds to the current membership generation. Leaving and rejoining invalidates old consent even in the same guild. An authorized viewer could retain an earlier disclosure. Contact records stay encrypted until the owner deletes them. Define an approved expiry period for encrypted backups before collecting real contacts.
 
 ## Monitoring, backups and restoration
 

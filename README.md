@@ -4,6 +4,8 @@
 
 Lumonautica is a multiplayer exploration game built around the Stellar ecosystem. Lumonauts travel between planets representing Stellar DApps, complete quests, and level up their guilds together.
 
+For the shared website, follow the [Vercel Hobby and Neon Free setup](docs/VERCEL.md). It uses the same Testnet contract, Fastify API and event journal as the local game. The map remains available without sign-in. Publication is a separate operator action.
+
 ## Explore locally
 
 The Celestial Atlas opens in visitor mode. Select Genesis for the mission log or open Meridian and choose **Preview flight** to fly via Aquarius. Preview flights cost nothing and record no visits. Drag a globe in its detail view to rotate it, or focus the rotation control and use the arrow keys. The pause button stops motion. The map also respects the system reduced-motion setting.

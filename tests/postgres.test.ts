@@ -31,7 +31,7 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		wallet = x.publicKey(),
 		viewer = y.publicKey();
 	let membership: Memberships = [1, 1, 1];
-	const app = application(origin, {
+	const service = {
 		pool,
 		n,
 		auth: {
@@ -40,7 +40,9 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			authorize: async () => true,
 			membership: async () => membership,
 		},
-	});
+	};
+	const app = application(origin, service);
+	const second = application(origin, service);
 	try {
 		await initialize(pool);
 		const item = (kind: string, data: unknown, i: number): Entry => ({
@@ -154,8 +156,14 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			sync(pool, n, source as Parameters<typeof sync>[2]),
 			/Restore/,
 		);
-		const post = (path: string, body: object, cookie = "", site = origin) =>
-			app.inject({
+		const post = (
+			path: string,
+			body: object,
+			cookie = "",
+			site = origin,
+			instance = app,
+		) =>
+			instance.inject({
 				method: "POST",
 				url: `/api/${path}`,
 				headers: { origin: site, "x-game": "1", cookie },
@@ -168,10 +176,29 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			const tx = new Transaction(res.json().challenge, pass);
 			tx.sign(pair);
 			const data = { signed: tx.toXdr() };
-			const auth = await post("session", data, one);
-			assert.equal(auth.statusCode, 200);
+			const attempts = await Promise.all([
+				post("session", data, one, origin, second),
+				post("session", data, one),
+			]);
+			assert.deepEqual(attempts.map((r) => r.statusCode).sort(), [200, 403]);
+			const auth = attempts.find((r) => r.statusCode === 200);
+			assert.ok(auth);
 			assert.equal((await post("session", data, one)).statusCode, 403);
-			return auth.headers["set-cookie"]?.toString().split(";")[0];
+			const session = auth.headers["set-cookie"]?.toString().split(";")[0];
+			assert.ok(session && session !== one);
+			assert.equal(
+				(
+					await post(
+						"contacts/read",
+						{ wallet: pair.publicKey() },
+						session,
+						origin,
+						second,
+					)
+				).statusCode,
+				200,
+			);
+			return session;
 		};
 		const owner = await login(x),
 			friend = await login(y);
@@ -241,7 +268,7 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 			(await pool.query("SELECT count(*) FROM contacts")).rows[0].count,
 			"0",
 		);
-		await post("logout", {}, owner);
+		await post("logout", {}, owner, origin, second);
 		assert.equal((await read(owner)).statusCode, 403);
 		// Closed requests disappear. A fresh request uses its own ledger time,
 		// even when the applicant levels up after applying.
@@ -347,6 +374,7 @@ test("isolated PostgreSQL event journal, SEP-10 and encrypted contacts", {
 		await checkOffer(null, guildEvent("leader", 1, "Test team", wallet, third));
 	} finally {
 		await app.close();
+		await second.close();
 		await pool.end();
 	}
 });

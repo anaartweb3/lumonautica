@@ -11,9 +11,10 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run check && vite build",
+    "build:api": "tsc -p tsconfig.hosted.json && node --test tests/hosted-entry.test.mjs",
     "check": "tsc --noEmit",
-    "lint": "biome lint web/src api tests",
-    "format": "biome format --write web/src api tests",
+    "lint": "biome lint web/src web/api api tests",
+    "format": "biome format --write web/src web/api api tests",
     "test": "node --test tests/*.test.ts",
     "api": "node api/start.ts",
     "indexer": "node api/indexer.ts",

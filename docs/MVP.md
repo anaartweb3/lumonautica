@@ -282,6 +282,8 @@ Keep entry points and orchestration in a thin contract facade. Shared authorizat
 
 ### State and indexing
 
+The shared Testnet website uses one same-origin Vercel Function and a private Neon PostgreSQL database. The dedicated RPC indexer runs in bounded batches on indexed reads and on an authenticated daily schedule. During catch-up, incomplete results stay marked stale. An empty index replays public events from the original deployment ledger. Session revocation and one-time SEP-10 challenges work across instances. Keep the continuous local worker for development. See the [hosting procedure](VERCEL.md).
+
 - Store persistent records per Lumonaut, normalized name, guild, active guild name, member, request, location, planet, visit, quest, entitlement and completion. Use a single authoritative current guild pointer per Lumonaut. Enforce consistency with the roster. Bound collections, key lengths and per-call operations. Avoid reading every Lumonaut or every quest to process one action.
 - Separate game-level guild archival from Soroban storage archival. Maintain TTL for instance, code and durable data. Estimate costs, define renewal thresholds, monitor and test restoration. An archived key must never be treated as an unused username, new wallet or unclaimed quest. Do not use temporary storage for permanent progress.
 - Publish versioned events for registration, membership/role changes, leadership transfer, guild creation/archival, fee/configuration changes, travel, first visits, entitlement, claims and level changes. Include stable IDs, relevant deltas and versions. Do not emit private handles or secrets.

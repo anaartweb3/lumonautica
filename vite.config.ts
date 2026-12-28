@@ -40,7 +40,13 @@ export default defineConfig({
 		fs: {
 			strict: true,
 			allow: [resolve("web"), resolve("node_modules")],
-			deny: ["**/.env*", "**/*.{crt,pem,key}", "**/.git/**", "**/.local/**"],
+			deny: [
+				"**/.env*",
+				"**/*.{crt,pem,key}",
+				"**/.git/**",
+				"**/.local/**",
+				"**/web/api/**",
+			],
 		},
 	},
 	preview: local,

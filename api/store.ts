@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { asJson } from "../web/src/chain.ts";
 import type { Network } from "../web/src/game.ts";
@@ -14,39 +15,54 @@ export type Deployment = Network & { first: number };
 export function scope(n: Deployment) {
 	return `testnet:${n.contract}:${n.first}`;
 }
-export function database(url: string) {
+export function database(url: string, hosted = false) {
 	const where = new URL(url);
+	const local = ["localhost", "127.0.0.1", "[::1]"].includes(where.hostname);
+	const modes = where.searchParams.getAll("sslmode");
+	const neon = where.hostname.endsWith(".neon.tech");
 	if (
-		!["localhost", "127.0.0.1", "[::1]"].includes(where.hostname) &&
-		where.searchParams.get("sslmode") !== "verify-full"
+		!["postgres:", "postgresql:"].includes(where.protocol) ||
+		!where.hostname ||
+		!where.pathname.slice(1) ||
+		(hosted && (local || !where.username || !where.password)) ||
+		[...where.searchParams.keys()].some(
+			(k) => !["sslmode", "channel_binding"].includes(k),
+		) ||
+		(local &&
+			(modes.length > 1 ||
+				![undefined, "disable", "require", "verify-full"].includes(
+					modes[0],
+				))) ||
+		(!local &&
+			(modes.length !== 1 ||
+				(modes[0] !== "verify-full" && !(neon && modes[0] === "require"))))
 	)
 		throw Error("PostgreSQL requires verified TLS outside localhost");
-	return new pg.Pool({
-		connectionString: url,
-		max: 5,
-		statement_timeout: 5000,
+	// Neon supplies sslmode=require. Set TLS explicitly and exclude libpq
+	// parameters so the connection string cannot override certificate checks.
+	const binding = where.searchParams.get("channel_binding") === "require";
+	where.search = "";
+	const pool = new pg.Pool({
+		connectionString: where.href,
+		ssl:
+			!local || modes[0] === "verify-full" || modes[0] === "require"
+				? { rejectUnauthorized: true }
+				: false,
+		enableChannelBinding: binding,
+		max: hosted ? 3 : 5,
+		idleTimeoutMillis: 5000,
+		allowExitOnIdle: true,
+		// Transaction poolers may reject session-level startup parameters.
+		...(hosted || neon ? { query_timeout: 6000 } : { statement_timeout: 5000 }),
 		connectionTimeoutMillis: 5000,
 	});
+	pool.on("error", () => console.error("Idle database connection closed"));
+	return pool;
 }
 export async function initialize(pool: pg.Pool) {
-	await pool.query(`
- CREATE TABLE IF NOT EXISTS game_events(
- scope text NOT NULL,ledger bigint NOT NULL, id text NOT NULL, tx text NOT NULL, at timestamptz NOT NULL,
- kind text NOT NULL,data jsonb NOT NULL, PRIMARY KEY(scope,tx,id),UNIQUE(scope,id));
- CREATE INDEX IF NOT EXISTS by_kind ON game_events(scope,kind,(data->>0),ledger DESC,id DESC);
- CREATE INDEX IF NOT EXISTS visits_by_planet ON game_events(scope,(data->>1),(data->>0)) WHERE kind='visit';
- CREATE INDEX IF NOT EXISTS by_mentor ON game_events(scope,(data->>1),(data->>0),ledger DESC,id DESC) WHERE kind='mentor';
- CREATE TABLE IF NOT EXISTS checkpoints(scope text PRIMARY KEY, ledger bigint NOT NULL, touched timestamptz NOT NULL DEFAULT now());
- CREATE TABLE IF NOT EXISTS contacts(scope text NOT NULL,wallet text NOT NULL,box bytea NOT NULL,PRIMARY KEY(scope,wallet));
- CREATE OR REPLACE VIEW current_players AS SELECT DISTINCT ON(scope,data->>0)
- scope,data->>0 id,data->1->>'name' AS name,(data->1->>'xp')::numeric AS score,
- (data->1->>'guild')::int AS guild, (data->1->>'generation')::bigint AS generation,
- (data->>2)::int AS level
- FROM game_events WHERE kind='player' ORDER BY scope,data->>0,ledger DESC,id DESC;
- CREATE OR REPLACE VIEW current_guilds AS SELECT DISTINCT ON(scope,data->>0)
- scope,data->>0 id,data->>1 AS name,(data->>2)::numeric AS score,(data->>3)::int AS count,(data->>4)::boolean AS archived
- FROM game_events WHERE kind='guild' ORDER BY scope,data->>0,ledger DESC,id DESC;
- `);
+	await pool.query(
+		await readFile(new URL("./schema.sql", import.meta.url), "utf8"),
+	);
 }
 export async function persist(
 	pool: pg.Pool,
@@ -54,6 +70,7 @@ export async function persist(
 	start: number,
 	end: number,
 	events: Entry[],
+	caughtUp = true,
 ) {
 	const con = await pool.connect(),
 		key = scope(n);
@@ -75,22 +92,20 @@ export async function persist(
 			throw Error("Index range gap");
 		for (const item of events) {
 			if (item.ledger < start || item.ledger > end) throw Error("Out of range");
-			await con.query(
-				"INSERT INTO game_events(scope,ledger,id,tx,at,kind,data) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(scope,tx,id) DO NOTHING",
-				[
-					key,
-					item.ledger,
-					item.id,
-					item.tx,
-					item.at,
-					item.kind,
-					asJson(item.data),
-				],
-			);
 		}
+		if (events.length)
+			await con.query(
+				`INSERT INTO game_events(scope,ledger,id,tx,at,kind,data)
+			 SELECT $1,ledger,id,tx,at,kind,data FROM jsonb_to_recordset($2::jsonb)
+			 AS e(ledger bigint,id text,tx text,at timestamptz,kind text,data jsonb)
+			 ON CONFLICT(scope,tx,id) DO NOTHING`,
+				[key, asJson(events)],
+			);
 		await con.query(
-			"UPDATE checkpoints SET ledger=greatest(ledger,$2), touched=now() WHERE scope=$1",
-			[key, end],
+			`UPDATE checkpoints SET ledger=$2,
+			 touched=CASE WHEN $3 THEN now() ELSE '-infinity'::timestamptz END
+			 WHERE scope=$1 AND ledger <= $2`,
+			[key, end, caughtUp],
 		);
 		await con.query("COMMIT");
 	} catch (err) {
