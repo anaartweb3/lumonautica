@@ -1530,6 +1530,13 @@ try {
 	await bonus.getByText(/Your Blend claim is recorded/).waitFor();
 	assert.equal(await bonus.getByRole("button").count(), 0);
 	assert.doesNotMatch(await missions.innerText(), /B07|Debt free/i);
+	const usdcGuidance =
+		/Blend’s test USDC \(issuer GATA…5V56\).*Circle’s test USDC won’t count/;
+	await missions
+		.getByRole("article")
+		.filter({ hasText: "USDC supplier" })
+		.getByText(usdcGuidance)
+		.waitFor();
 	await click("View Blend quest · B02");
 	await page.evaluate(() => {
 		document.body.dataset.blendActive = "all";
@@ -1538,6 +1545,7 @@ try {
 	await pilot.getByText("1 of 6 completed").waitFor();
 	assert.equal(await pilot.locator(".blend-preview").count(), 0);
 	const usdc = pilot.getByRole("article", { name: "USDC supplier" });
+	await usdc.getByText(usdcGuidance).waitFor();
 	const diversity = pilot.getByRole("article", {
 		name: "Diversified supplier",
 	});

@@ -7,12 +7,13 @@ import {
 	BLEND_COLLATERAL,
 	BLEND_BORROW,
 	blendPrerequisite,
+	blendUsdcGoal,
 	type Status,
 } from "./game.ts";
 
 export const missions = [
 	{ id: BLEND_XLM, name: "Blend supplier", goal: "Supply test XLM." },
-	{ id: BLEND_USDC, name: "USDC supplier", goal: "Supply test USDC." },
+	{ id: BLEND_USDC, name: "USDC supplier", goal: blendUsdcGoal },
 	{
 		id: BLEND_DIVERSITY,
 		name: "Diversified supplier",

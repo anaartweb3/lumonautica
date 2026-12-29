@@ -115,14 +115,32 @@ Land on Soroban, enter the recent public transaction hash and choose **Verify tr
 
 Claim XP for any one B01–B06 quest, then return to **Genesis → Mission log** to claim G04 for another 50 XP at zero energy cost. Earlier Blend awards on this game count. Meridian quests and S02 alone do not unlock G04.
 
-Use the same wallet on [Blend Testnet](https://testnet.blend.capital/) and select the **Testnet v2.1** pool. B01 uses test XLM. B02 requires the pool’s specific test USDC. Return to Blend in Lumonautica and choose **Check position** or B06’s **Recheck loan**. Opening the planet or selecting **Refresh from Testnet** also reloads your position. The game contract checks the [Blend requirements](docs/MVP.md#blend-v21-quests) again at claim time.
+Use the same wallet on [Blend Testnet](https://testnet.blend.capital/) and select the **Testnet v2.1** pool. Return to Blend in Lumonautica and choose **Check position** or B06’s **Recheck loan**. Opening the planet or selecting **Refresh from Testnet** also reloads your position.
 
+- **B01** · Supply test XLM and keep it supplied until you claim on Blend.
+- **B02** · Supply Blend’s test USDC (issuer `GATA…5V56`) and keep it supplied until you claim on Blend. [Circle’s Testnet USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) has a different issuer and won’t count. Check the full issuer below before adding a trustline.
 - **B03** · Supply three distinct assets from XLM, USDC, wETH and wBTC. Collateral counts toward supply.
 - **B04** · Claim B01 (XLM) or B02 (USDC). On a later ledger the matching supply and collateral must both be closed. Other loans can remain open. Withdrawing collateral can put a loan [at risk of liquidation](https://docs.blend.capital/users/lending-borrowing/liquidations). Check your borrow limit on Blend before withdrawing.
 - **B05** · Use two different assets as collateral at once. No loan is required.
 - **B06** · Reach level 2 and claim while a qualifying test loan is open. Borrowing can lead to liquidation. You can skip B06 and its dependent milestone G06 and still reach level 5.
 
 B07 is retired. It no longer counts toward progress. Existing achievements and XP stay in the profile.
+
+### Blend v2.1 verification
+
+The [game contract](contract/src/quests/blend.rs) verifies all six Blend quests **on-chain when the player claims XP**. It checks the fixed pool and factory addresses and their Wasm hashes, calls the factory’s `is_pool`, then reads `get_reserve_list` and `get_positions` for the claiming wallet. For B02, reserve 3 must match the USDC contract below and the wallet must have positive supply or collateral shares there. The game only reads Blend state. Players manage their positions on Blend.
+
+| Stellar Testnet | Address |
+|---|---|
+| Pool | [`CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q`](https://stellar.expert/explorer/testnet/contract/CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q) |
+| Factory | [`CBZXXYZKUENGUY3BZMA57Z4IZSV2DFT32NDXIHCGCG76677HPWSJ73PS`](https://stellar.expert/explorer/testnet/contract/CBZXXYZKUENGUY3BZMA57Z4IZSV2DFT32NDXIHCGCG76677HPWSJ73PS) |
+| Backstop | [`CBGSFY6NR5TSCQJH5EGVMCFTHLZBCAO7YPIW426WSD46V3TESPA3U6DI`](https://stellar.expert/explorer/testnet/contract/CBGSFY6NR5TSCQJH5EGVMCFTHLZBCAO7YPIW426WSD46V3TESPA3U6DI) |
+| USDC issuer | `GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56` |
+| USDC reserve contract | [`CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU`](https://stellar.expert/explorer/testnet/contract/CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU) |
+
+[Blend v2.1 reuses v2 code](https://github.com/blend-capital/blend-contracts-v2/discussions/64), so a Wasm hash alone cannot identify the deployment. The [browser position check](web/src/blend.ts) and [S02 verifier](api/soroban.ts) also check that the pool points to the [published v2.1 backstop](https://github.com/blend-capital/blend-ui/blob/eea41c0cedc734ac23e7746c691b6633d9acd166/.env.testnet) and that the backstop points to the factory above. S02 verifies a specific transaction using a signed receipt. B01–B06 use the current position directly.
+
+### Local Blend interoperability test
 
 For an optional local interoperability test, first build the game Wasm. Fetch the two pinned public Wasm files once. The example verifies their hashes before loading them and uses an isolated position in a local Soroban host. It requires no wallet, funds or deployment.
 

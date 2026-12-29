@@ -231,7 +231,7 @@ All six use home planet 2. B04 and B05 have used version 2 since release 3. Thei
 | Quest | Permanent ID | Difficulty | Min level | XP | Energy | Current Testnet v2.1 position |
 |---|---|---|---|---|---|---|
 | B01 · Blend supplier | 8 | Easy | 1 | 50 | 5 | Supply test XLM. |
-| B02 · USDC supplier | 9 | Easy | 1 | 50 | 5 | Supply test USDC. |
+| B02 · USDC supplier | 9 | Easy | 1 | 50 | 5 | Supply [Blend’s test USDC](../README.md#blend-v21-verification) (issuer `GATA…5V56`) until claim. Circle’s test USDC won’t count. |
 | B03 · Diversified supplier | 10 | Medium | 2 | 100 | 10 | Supply at least three different assets at once from XLM, USDC, wETH and wBTC. |
 | B04 · First withdrawal | 11 | Easy | 1 | 50 | 5 | Claim B01 (XLM) or B02 (USDC). On a later ledger hold neither supply nor collateral in at least one matching asset. Pool debt does not affect version 2. |
 | B05 · Collateral ready | 12 | Easy | 1 | 50 | 5 | Hold positive collateral in at least two distinct reviewed reserves at once. Ordinary supply and debt do not count. |

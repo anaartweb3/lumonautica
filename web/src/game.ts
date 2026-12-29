@@ -282,6 +282,8 @@ export function guildDescriptionError(description: string) {
 	return "";
 }
 export const roles = ["Unaffiliated", "Member", "Moderator", "Leader"];
+export const blendUsdcGoal =
+	"Supply Blend’s test USDC (issuer GATA…5V56) in the v2.1 pool and keep it there until you claim on Blend. Circle’s test USDC won’t count.";
 export function blendPrerequisite(id: number, status: Status | null) {
 	const claimed = (quest: number) =>
 		status?.claimed.some((c) => c.rule.id === quest);
@@ -373,7 +375,12 @@ export function claimState(q: Quest, s: Status | null) {
 							: q.id === 3 && count > 0
 								? `${Math.min(5, count)} / 5 visited`
 								: "Available";
-	return { stage, rule, claimed, earned };
+	// The deployed B02 description omits the issuer. Preserve historical awards.
+	const guidance =
+		rule.id === BLEND_USDC && rule.version === 1 && !claimed
+			? blendUsdcGoal
+			: undefined;
+	return { stage, rule, claimed, earned, guidance };
 }
 export const xlm = (fee: string) =>
 	`${(BigInt(fee) / 10000000n).toString()}.${(BigInt(fee) % 10000000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(1, "0")}`;
