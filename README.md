@@ -193,7 +193,7 @@ stellar contract fetch --network testnet --wasm-hash 31328050548831f63d2b72e37bc
 cargo run --locked --offline --example verify_blend
 ```
 
-To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward. The release 5 rehearsal preserves exploration progress, activates S01–S03 locally, rejects old receipts, credits each reward once and confirms deactivation preserves earned XP. The release 6 rehearsal upgrades a player with ten claims, verifies all 17 quests are active, then checks the level gates and one-time rewards for G05 and G06.
+To verify in-place upgrades, run the example with each reviewed game Wasm. It checks the digest and tests that earlier B01, B04, B05 and B07 awards survive without allowing duplicate rewards or new B07 claims. The release 4 rehearsal claims all six Blend rewards before upgrading and checks G04 afterward. The release 5 rehearsal preserves exploration progress, activates S01–S03 locally, rejects old receipts, credits each reward once and confirms deactivation preserves earned XP. The release 6 rehearsal checks the level gates and one-time rewards for G05 and G06. The release 7 rehearsal verifies that the new catalog has 21 active quests and preserves 13 previous claims, the map and the verifier.
 
 ```bash
 mkdir -p target/quest-check
@@ -207,6 +207,8 @@ stellar contract fetch --network testnet --wasm-hash fa095764a37b4d72080c02d20a9
 cargo run --locked --offline --example verify_blend -- target/quest-check/release5.wasm
 stellar contract fetch --network testnet --wasm-hash c91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151 --out-file target/quest-check/release6.wasm
 cargo run --locked --offline --example verify_blend -- target/quest-check/release6.wasm
+stellar contract fetch --network testnet --wasm-hash 0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871 --out-file target/quest-check/release7.wasm
+cargo run --locked --offline --example verify_blend -- target/quest-check/release7.wasm
 ```
 
 [MVP acceptance contract](docs/MVP.md) · [Operations and API](docs/OPERATIONS.md) · [Security and release status](docs/SECURITY.md) · [Later ideas](docs/POST_MVP.md)

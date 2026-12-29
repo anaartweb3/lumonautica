@@ -7,7 +7,7 @@ use soroban_sdk::{
     vec,
 };
 
-pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from_six: bool) {
+pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from: u32) {
     let lines = include_str!("../../../tests/fixtures/soroban-vectors.txt");
     let address = |i| Address::from_str(e, lines.lines().nth(i).unwrap());
     let game = address(0);
@@ -48,9 +48,9 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from_six: bool) {
     c.travel(&player, &vec![e, 0, 6]);
     let initial = c.status(&player).unwrap();
     let new_code = e.deployer().upload_contract_wasm(new);
-    // Public receipt vectors bind to release 6. For the release 7 rehearsal
-    // collect the Soroban rewards on the actual release 6 code first.
-    c.upgrade(&5, if from_six { &old_code } else { &new_code });
+    // Public receipt vectors bind to counter 6. Collect those claims on
+    // the pinned prior code before advancing the counter for later upgrades.
+    c.upgrade(&5, if from >= 6 { &old_code } else { &new_code });
     let settings = c.settings();
     assert_eq!((settings.release, settings.schema), (6, 2));
     assert_eq!(settings.admin, admin);
@@ -60,7 +60,7 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from_six: bool) {
     assert_eq!(after.location.visited, initial.location.visited);
     assert_eq!(after.claimed.len(), initial.claimed.len());
     c.set_verifier(&0, &Some(verifier));
-    assert_eq!(c.atlas().quests.len(), 17);
+    assert_eq!(c.atlas().quests.len(), if from == 5 { 21 } else { 17 });
     e.ledger().set_sequence_number(20);
     e.ledger().set_timestamp(120);
     for id in [17, 16, 18] {
@@ -97,8 +97,44 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from_six: bool) {
                 .is_err()
         );
     }
-    if from_six {
-        return milestones(e, &c, &player, &new_code);
+    if from >= 6 {
+        milestones(
+            e,
+            &c,
+            &player,
+            if from == 7 { &old_code } else { &new_code },
+            from,
+        );
+        if from == 7 {
+            let before = c.status(&player).unwrap();
+            let key = c.proof_context(&player).verifier;
+            let paths = c.atlas().paths;
+            c.upgrade(&7, &new_code);
+            assert!(c.try_upgrade(&7, &new_code).is_err());
+            let atlas = c.atlas();
+            assert_eq!((atlas.settings.release, atlas.settings.schema), (8, 2));
+            assert_eq!(atlas.paths, paths);
+            assert_eq!(atlas.quests.len(), 21);
+            assert!(atlas.quests.iter().all(|q| q.active));
+            assert_eq!(atlas.quests.iter().map(|q| q.xp).sum::<u32>(), 1800);
+            assert_eq!(atlas.quests.get(3).unwrap().version, 3);
+            let after = c.status(&player).unwrap();
+            assert_eq!(after.player.xp, before.player.xp);
+            assert_eq!(after.location.visited, before.location.visited);
+            assert_eq!(after.claimed.len(), 13);
+            let g04 = after.claimed.iter().find(|q| q.rule.id == 4).unwrap();
+            assert_eq!(g04.rule.version, 2);
+            assert!(c.try_claim_xp(&player, &4).is_err());
+            let current = c.proof_context(&player).verifier;
+            assert_eq!(
+                (current.key, current.epoch, current.since),
+                (key.key, key.epoch, key.since)
+            );
+            println!(
+                "Release 7 to 8 retained 13 claims, G04 v2, visits, the map and verifier with all 21 quests active."
+            );
+        }
+        return;
     }
     c.set_verifier(&1, &None);
     assert_eq!(c.atlas().quests.len(), 14);
@@ -111,7 +147,7 @@ pub(super) fn check(e: &Env, old: &[u8], new: &[u8], from_six: bool) {
     );
 }
 
-fn milestones(e: &Env, c: &GameClient, player: &Address, new_code: &BytesN<32>) {
+fn milestones(e: &Env, c: &GameClient, player: &Address, new_code: &BytesN<32>, from: u32) {
     let pool = Address::from_str(
         e,
         "CB3447A446DY3USGWPIDXTNQHF5EX24XDQA2EN6TAZP62JTPBTNOA52Q",
@@ -133,13 +169,13 @@ fn milestones(e: &Env, c: &GameClient, player: &Address, new_code: &BytesN<32>) 
     }
     let before = c.status(player).unwrap();
     assert_eq!((before.player.xp, before.claimed.len()), (800, 10));
-    assert!(!before.earned.iter().any(|a| a.rule.id == 5));
+    assert_eq!(before.earned.iter().any(|a| a.rule.id == 5), from == 7);
     let verifier = c.proof_context(player).verifier;
     c.upgrade(&6, new_code);
     assert!(c.try_upgrade(&6, new_code).is_err());
     let atlas = c.atlas();
     assert_eq!((atlas.settings.release, atlas.settings.schema), (7, 2));
-    assert_eq!(atlas.quests.len(), 17);
+    assert_eq!(atlas.quests.len(), if from == 7 { 17 } else { 21 });
     assert!(atlas.quests.iter().all(|q| q.active));
     let ctx = c.proof_context(player);
     assert!(ctx.active);
