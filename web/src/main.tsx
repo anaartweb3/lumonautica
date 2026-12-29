@@ -1083,6 +1083,16 @@ function Game({
 				preview={preview}
 				endPreview={() => setPreview(null)}
 				moving={moving}
+				showFren={
+					page === "Galaxy" &&
+					online &&
+					!busy &&
+					!stage &&
+					!quote &&
+					!msg &&
+					!syncIssue &&
+					(!reward || reward.dismissed === true)
+				}
 				toggleMotion={reduced ? undefined : () => pause(!paused)}
 				atlas={chart}
 				progress={progress}

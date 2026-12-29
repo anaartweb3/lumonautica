@@ -14,6 +14,7 @@ import {
 import { Globe, theme } from "./Globe.tsx";
 import { useSky } from "./artwork.ts";
 import { Spacecraft } from "./Spacecraft.tsx";
+import { Fren } from "./Fren.tsx";
 import { CompletedLabel, Control, Icon } from "./Art.tsx";
 const desktop = [
 	[33, 44, 153],
@@ -55,6 +56,7 @@ type Props = {
 	preview: number | null;
 	endPreview: () => void;
 	moving: boolean;
+	showFren: boolean;
 	toggleMotion?: () => void;
 	atlas: Atlas;
 	progress: ReturnType<typeof questProgress>;
@@ -70,6 +72,7 @@ export function Galaxy({
 	preview,
 	endPreview,
 	moving,
+	showFren,
 	toggleMotion,
 	atlas,
 	progress,
@@ -448,6 +451,12 @@ export function Galaxy({
 					Select a planet
 				</div>
 			)}
+			<Fren
+				active={
+					showFren && moving && !startupMessage && preview === null && !drag
+				}
+				view={view}
+			/>
 			<div className="float tools">
 				<Control
 					title="Zoom out"

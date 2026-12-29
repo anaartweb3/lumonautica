@@ -139,7 +139,71 @@ async function missingPreloads() {
 	}
 }
 
+async function frenVisits() {
+	const page = await browser.newPage({
+		viewport: { width: 1440, height: 900 },
+	});
+	page.setDefaultTimeout(5000);
+	await page.clock.install();
+	const fren = page.locator(".fren");
+	try {
+		await page.goto(url, { waitUntil: "networkidle" });
+		await page.clock.fastForward(4300);
+		await fren.getByText("Hey, fren!").waitFor();
+		await fren.locator(".fren-arm").waitFor();
+		assert.equal(await fren.getAttribute("aria-hidden"), "true");
+		assert.equal(
+			await fren.evaluate((el) => getComputedStyle(el).pointerEvents),
+			"none",
+		);
+		await page.clock.fastForward(5300);
+		await fren.waitFor({ state: "detached" });
+		await page.clock.fastForward(40_000);
+		assert.equal(await fren.count(), 0);
+		await page.clock.fastForward(46_000);
+		await fren.locator(".fren-peek").waitFor();
+		assert.equal(await fren.locator(".fren-bubble").count(), 0);
+		await page.getByRole("button", { name: "Pause motion" }).click();
+		await fren.waitFor({ state: "detached" });
+		await page.clock.fastForward(95_000);
+		assert.equal(await fren.count(), 0);
+		await page.getByRole("button", { name: "Resume motion" }).click();
+		await page.setViewportSize({ width: 375, height: 667 });
+		await page.reload({ waitUntil: "networkidle" });
+		await page.clock.fastForward(4300);
+		await page.locator(".fren-side").waitFor();
+		assert.ok(
+			await fren.evaluate((el) => {
+				const r = el.getBoundingClientRect();
+				return Array.from(
+					document.querySelectorAll(".world, .label, .float"),
+				).every((n) => {
+					const s = n.getBoundingClientRect();
+					return (
+						r.left >= s.right ||
+						r.right <= s.left ||
+						r.top >= s.bottom ||
+						r.bottom <= s.top
+					);
+				});
+			}),
+		);
+		await page.getByRole("button", { name: "Planet list" }).click();
+		await fren.waitFor({ state: "detached" });
+		await page.clock.fastForward(95_000);
+		assert.equal(await fren.count(), 0);
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.keyboard.press("Escape");
+		await page.clock.fastForward(10_000);
+		assert.equal(await fren.count(), 0);
+		console.log("Passed Fren visits, compact placement and motion preferences");
+	} finally {
+		await page.close();
+	}
+}
+
 try {
+	await frenVisits();
 	await coldStart(1440, 900);
 	await coldStart(390, 844);
 	await missingPreloads();
