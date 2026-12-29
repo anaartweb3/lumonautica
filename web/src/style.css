@@ -844,6 +844,12 @@ label,
 	margin: -6px -8px -6px auto;
 	flex: none;
 }
+.sync-delay .retry-startup {
+	margin-left: auto;
+	flex: none;
+	border: 1px solid #ffc98155;
+	color: #ffce8b;
+}
 dialog:has(.welcome, .reward) {
 	inset: 0;
 	margin: auto;

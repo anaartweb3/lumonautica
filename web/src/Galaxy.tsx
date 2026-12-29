@@ -54,6 +54,7 @@ type Props = {
 	toggleMotion?: () => void;
 	atlas: Atlas;
 	progress: ReturnType<typeof questProgress>;
+	startupMessage: string | null;
 	status: Status | null;
 	selected: number | null;
 	select: (id: number) => void;
@@ -68,6 +69,7 @@ export function Galaxy({
 	toggleMotion,
 	atlas,
 	progress,
+	startupMessage,
 	status,
 	selected,
 	select,
@@ -193,7 +195,8 @@ export function Galaxy({
 			x: w / 2 + (x / 100 - 0.5) * w * view.z + view.x,
 			y: h / 2 + (y / 100 - 0.5) * h * view.z + view.y,
 			d: d * scale * view.z,
-			quests: p.active ? progress.planets.get(p.id) : undefined,
+			quests:
+				p.active && !startupMessage ? progress.planets.get(p.id) : undefined,
 			p,
 		};
 	});
@@ -311,7 +314,9 @@ export function Galaxy({
 								? ", quests completed"
 								: !p.id || quests
 									? ", quests"
-									: ", preview")
+									: startupMessage
+										? ""
+										: ", preview")
 						}
 						style={{ ...theme(p.art), left: x, top: y, width: d, height: d }}
 						onClick={(e) => {
@@ -343,7 +348,7 @@ export function Galaxy({
 										{path.length - 1} {path.length === 2 ? "hop" : "hops"} ·{" "}
 										{(path.length - 1) * 5} energy
 									</>
-								) : quests === "completed" ? (
+								) : startupMessage ? null : quests === "completed" ? (
 									<CompletedLabel />
 								) : p.id ? (
 									quests ? (
@@ -373,8 +378,10 @@ export function Galaxy({
 			<div className="map-title">
 				<h1>Stellar Galaxy</h1>
 				<p>
-					{atlas.planets.length} planets <b>·</b> {progress.active} active
-					quests
+					{atlas.planets.length} planets <b>·</b>{" "}
+					{startupMessage
+						? "Quests pending"
+						: `${progress.active} active quests`}
 				</p>
 			</div>
 			{toggleMotion && (
@@ -410,18 +417,19 @@ export function Galaxy({
 			) : (
 				<button type="button" className="float log" onClick={() => select(0)}>
 					<span className="log-icon">
-						<Icon name="flag" size={23} />
+						<Icon name={startupMessage ? "refresh" : "flag"} size={23} />
 					</span>
 					<span>
 						<small>Mission log</small>
-						<strong>
-							{progress.complete
-								? "Exploration complete"
-								: status?.earned.length
-									? "Rewards ready"
-									: status
-										? "Genesis quests"
-										: "Begin at Genesis"}
+						<strong aria-live="polite">
+							{startupMessage ??
+								(progress.complete
+									? "Exploration complete"
+									: status?.earned.length
+										? "Rewards ready"
+										: status
+											? "Genesis quests"
+											: "Begin at Genesis")}
 						</strong>
 					</span>
 					<Icon name="chevron" />

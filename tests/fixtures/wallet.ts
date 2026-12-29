@@ -160,7 +160,11 @@ export async function read(_: Network, method: string, key?: string | number) {
 	}
 	if (method === "guild" && document.body.dataset.fixtureGuild)
 		return JSON.parse(document.body.dataset.fixtureGuild);
-	if (method === "atlas")
+	if (method === "atlas") {
+		if (document.body.dataset.failAtlas) {
+			delete document.body.dataset.failAtlas;
+			throw new TypeError("Simulated atlas interruption");
+		}
 		return {
 			...local,
 			...(document.body.dataset.eightWorlds && {
@@ -187,6 +191,7 @@ export async function read(_: Network, method: string, key?: string | number) {
 				revision: 1,
 			},
 		};
+	}
 	if (method === "status") {
 		const fixture = document.body.dataset;
 		fixture.statusReads = String(Number(fixture.statusReads ?? 0) + 1);

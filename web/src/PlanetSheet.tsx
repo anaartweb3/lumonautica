@@ -89,6 +89,7 @@ function VisitorCount({ p, network }: { p: Planet; network: Network | null }) {
 
 type Props = {
 	manualRefresh: number;
+	loadingTestnet: boolean;
 	readOnly: boolean;
 	moving: boolean;
 	preview: () => void;
@@ -108,6 +109,7 @@ type Props = {
 };
 export function PlanetSheet({
 	manualRefresh,
+	loadingTestnet,
 	readOnly,
 	moving,
 	preview,
@@ -155,6 +157,7 @@ export function PlanetSheet({
 		energy = status?.player.energy ?? 100;
 	function subtitle() {
 		if (readOnly) return "Mainnet · Map preview only";
+		if (loadingTestnet) return "Testnet · Flight preview";
 		if (blend)
 			return quests.length
 				? "Lending · Blend missions"
@@ -271,7 +274,7 @@ export function PlanetSheet({
 					{...{ wallet, status, quests, playable, syncingClaim, act }}
 				/>
 			)}
-			{(p.id === 0 || meridian || soroban) && (
+			{!loadingTestnet && (p.id === 0 || meridian || soroban) && (
 				<MissionLog
 					progress={progress}
 					soroban={soroban}

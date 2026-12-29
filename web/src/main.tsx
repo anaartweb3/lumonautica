@@ -59,11 +59,27 @@ const offline = {
 	title: "You’re offline",
 	detail: "Reconnect to resume Testnet transactions.",
 };
-async function readConfig(): Promise<Network | null> {
-	const res = await fetch("/api/config", { cache: "no-store" });
-	if (!res.ok || !res.headers.get("content-type")?.includes("application/json"))
-		throw res;
-	return res.json();
+const startupDelays = [1500, 5000, 15000, 30000, 60000];
+async function readConfig(signal: AbortSignal): Promise<Network | null> {
+	const timeout = new AbortController();
+	const timer = setTimeout(() => timeout.abort(), 15000);
+	try {
+		const res = await fetch("/api/config", {
+			cache: "no-store",
+			signal: AbortSignal.any([signal, timeout.signal]),
+		});
+		if (
+			!res.ok ||
+			!res.headers.get("content-type")?.includes("application/json")
+		)
+			throw res;
+		const config = await res.json();
+		if (config !== null && (!config?.contract || !config?.hash))
+			throw Error("Invalid Testnet configuration");
+		return config;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 type Page =
 	| (typeof pages)[number]
@@ -254,8 +270,14 @@ function Game({
 		media.addEventListener("change", change);
 		return () => media.removeEventListener("change", change);
 	}, []);
+	// Only an explicit null config selects the local Testnet preview. Until the
+	// live catalog is ready, keep the map usable without reporting preview XP.
 	const [atlas, setAtlas] = useState<Atlas>(local),
-		[network, setNetwork] = useState<Network | null>(null);
+		[deployment, setDeployment] = useState<Network | null>(),
+		[retryStep, setRetryStep] = useState(0),
+		[refreshing, setRefreshing] = useState(false);
+	const network = deployment ?? null;
+	const loadingTestnet = !readOnly && deployment === undefined;
 	const [manualRefresh, setManualRefresh] = useState(0);
 	const [page, setPage] = useState<Page>("Galaxy"),
 		[planet, pick] = useState(0),
@@ -312,10 +334,9 @@ function Game({
 			: undefined;
 	const nextVisit = useRef(1);
 	const [visits, setVisits] = useState<ProfileVisit[]>([]),
-		[viaList, setList] = useState(false),
-		[connected, ready] = useState(false);
+		[viaList, setList] = useState(false);
 	const session = useRef(0),
-		latest = useRef(0);
+		activeRead = useRef<AbortController | null>(null);
 	const current = status?.location.planet ?? 0;
 	const hasMentorship = atlas.quests.some((q) => q.id === MENTOR_QUEST);
 	const mentoring = useMentorship(
@@ -363,6 +384,7 @@ function Game({
 	const chart = useMemo(() => previewMap(atlas), [atlas]);
 	const p = chart.planets[planet] ?? chart.planets[0];
 	function destinationInfo(id: number) {
+		if (loadingTestnet) return "Preview flight";
 		const world = atlas.planets[id];
 		if (!world) return "Flight preview only";
 		if (!world.active) return "Inactive";
@@ -392,7 +414,9 @@ function Game({
 		setPreview(null);
 		setSyncIssue("");
 		session.current++;
-		latest.current++;
+		activeRead.current?.abort();
+		activeRead.current = null;
+		setRefreshing(false);
 		setWallet("");
 		setRegisteredName("");
 		setReward(null);
@@ -425,9 +449,14 @@ function Game({
 		address: string,
 		trigger: "initial" | "background" | "manual" = "manual",
 	) {
-		if (readOnly) return;
-		const version = ++latest.current,
-			token = session.current;
+		// Online and visibility events can fire together before React renders.
+		// Only a manual lookup (e.g. connecting a wallet) may supersede a read.
+		if (readOnly || (activeRead.current && trigger !== "manual")) return;
+		activeRead.current?.abort();
+		const request = new AbortController();
+		activeRead.current = request;
+		const token = session.current;
+		if (loadingTestnet) setRefreshing(true);
 		let source = "Game server";
 		// Retry independent reads only. Never replay reconciliation or a wallet action.
 		async function load<T>(read: () => Promise<T>) {
@@ -436,20 +465,24 @@ function Game({
 			} catch (error) {
 				if (
 					trigger !== "background" ||
-					version !== latest.current ||
+					request !== activeRead.current ||
 					(error instanceof Response && error.status < 500) ||
 					(error instanceof Error && error.name === "Notice")
 				)
 					throw error;
 				await new Promise((resolve) => setTimeout(resolve, 1500));
-				if (version !== latest.current || !navigator.onLine || document.hidden)
+				if (
+					request !== activeRead.current ||
+					!navigator.onLine ||
+					document.hidden
+				)
 					throw error;
 				return read();
 			}
 		}
 		try {
-			const config = await load(readConfig);
-			if (version !== latest.current) return;
+			const config = await load(() => readConfig(request.signal));
+			if (request !== activeRead.current) return;
 			if (
 				trigger !== "initial" &&
 				network &&
@@ -461,21 +494,22 @@ function Game({
 			}
 			if (config) {
 				const sdk = await import("./wallet.ts");
+				if (request !== activeRead.current) return;
 				source = "Testnet";
 				const reconciled =
 					address &&
 					(await sdk.reconcile(config, address).catch((err) => {
-						if (version === latest.current && session.current === token)
+						if (request === activeRead.current && session.current === token)
 							say(problem(err, "Couldn’t confirm the transaction"));
 					}));
-				if (version !== latest.current) return;
+				if (request !== activeRead.current) return;
 				const [data, player] = await Promise.all([
 					load(() => sdk.read<Atlas>(config, "atlas")),
 					address
 						? load(() => sdk.read<Status | null>(config, "status", address))
 						: null,
 				]);
-				if (version !== latest.current) return;
+				if (request !== activeRead.current) return;
 				setSyncIssue("");
 				// Filter the catalog once, leaving the player's claim history intact.
 				const quests = data.quests.filter((q) => q.id !== RETIRED_B07);
@@ -494,14 +528,29 @@ function Game({
 						showReward(claimed.rule, status, quests);
 					} else say("Previous transaction confirmed on Testnet.");
 				}
-				setNetwork(config);
+				setDeployment(config);
 				setAtlas({ ...data, quests });
 				setProfile(address ? (player ?? null) : undefined);
 				return player;
 			}
+			setDeployment(null);
 			setSyncIssue("");
-		} catch {
-			if (version !== latest.current || trigger === "initial") return;
+		} catch (error) {
+			if (request !== activeRead.current) return;
+			if (loadingTestnet) {
+				// Don't hammer a rate-limited endpoint or a deployment under review.
+				const slow =
+					(error instanceof Response &&
+						error.status < 500 &&
+						error.status !== 408) ||
+					(error instanceof Error && error.name === "Notice");
+				setRetryStep((previous) =>
+					slow
+						? startupDelays.length
+						: Math.min(previous + 1, startupDelays.length),
+				);
+				return;
+			}
 			if (trigger === "background") {
 				setSyncIssue(`${source} sync delayed`);
 			} else {
@@ -514,10 +563,31 @@ function Game({
 				});
 			}
 		} finally {
-			if (version === latest.current) ready(true);
+			if (request === activeRead.current) {
+				activeRead.current = null;
+				if (loadingTestnet) setRefreshing(false);
+			}
 		}
 	}
-	const initialLoad = useEffectEvent(() => refresh("", "initial"));
+	const initialLoad = useEffectEvent(() => {
+		if (
+			loadingTestnet &&
+			!refreshing &&
+			!busy &&
+			navigator.onLine &&
+			!document.hidden
+		)
+			void refresh(wallet, "initial");
+	});
+	useEffect(() => {
+		if (!loadingTestnet || refreshing || busy) return;
+		if (!retryStep) {
+			initialLoad();
+			return;
+		}
+		const timer = setTimeout(initialLoad, startupDelays[retryStep - 1]);
+		return () => clearTimeout(timer);
+	}, [loadingTestnet, refreshing, busy, retryStep]);
 	const changed = useEffectEvent((reason: unknown) => {
 		// Varial's disconnect() acts on the newly selected account/network.
 		// Invalidate the old local session without revoking a different grant.
@@ -527,15 +597,17 @@ function Game({
 		say({ title: "Wallet disconnected", detail: friendly(reason) });
 	});
 	useEffect(() => {
-		void initialLoad();
 		const update = () => {
 			setOnline(navigator.onLine);
 			document.body.classList.toggle("paused", document.hidden);
+			initialLoad();
 		};
 		window.addEventListener("offline", update);
 		window.addEventListener("online", update);
 		document.addEventListener("visibilitychange", update);
 		return () => {
+			activeRead.current?.abort();
+			activeRead.current = null;
 			window.removeEventListener("offline", update);
 			window.removeEventListener("online", update);
 			document.removeEventListener("visibilitychange", update);
@@ -716,6 +788,38 @@ function Game({
 			<Icon name="arrow" />
 		</button>
 	);
+	const startupMessage = !loadingTestnet
+		? null
+		: !online
+			? "Testnet offline"
+			: retryStep
+				? "Retrying Testnet…"
+				: "Loading Testnet…";
+	const startupNotice =
+		loadingTestnet &&
+		online &&
+		page !== "Switch network" &&
+		page !== "Switch to Testnet" &&
+		(retryStep ? (
+			<div role="status" className="sync-delay">
+				<span>
+					<strong>Testnet sync delayed</strong>
+					{refreshing ? "Checking again…" : "Retrying automatically."}
+				</span>
+				<button
+					type="button"
+					className="retry-startup"
+					disabled={busy || refreshing}
+					onClick={() => void refresh(wallet)}
+				>
+					Retry now
+				</button>
+			</div>
+		) : (
+			<div className="note" role="status">
+				{startupMessage}
+			</div>
+		));
 	const delayed = online && typeof syncIssue === "string" && syncIssue && (
 		<div
 			role="status"
@@ -755,15 +859,13 @@ function Game({
 				dismiss={online ? () => (msg ? say("") : setSyncIssue("")) : undefined}
 			/>
 		);
-	const pending = (
+	const pending = !loadingTestnet && (
 		<div className="note">
 			{readOnly
 				? "Mainnet preview · Explore the map and preview flights. Accounts, progress and transactions are disabled."
-				: !connected
-					? "Checking Testnet…"
-					: !network
-						? "Testnet preview · Explore the map and quests. Registration opens when the contract is connected."
-						: null}
+				: !network
+					? "Testnet preview · Explore the map and quests. Registration opens when the contract is connected."
+					: null}
 		</div>
 	);
 	return (
@@ -886,6 +988,7 @@ function Game({
 				toggleMotion={reduced ? undefined : () => pause(!paused)}
 				atlas={chart}
 				progress={progress}
+				startupMessage={startupMessage}
 				status={status}
 				selected={page === "Planet" ? planet : null}
 				select={select}
@@ -910,7 +1013,7 @@ function Game({
 								: undefined
 					}
 				>
-					{delayed}
+					{startupNotice || delayed}
 					<section>
 						{welcoming && (
 							<Welcome
@@ -958,13 +1061,18 @@ function Game({
 									or XP. Network fees can apply.
 								</p>
 								<p>
-									Active quests offer{" "}
-									{atlas.quests.reduce(
-										(total, q) => total + (q.active ? q.xp : 0),
-										0,
-									)}{" "}
-									XP in total. See all missions in the Genesis mission log. Land
-									on each quest’s home planet to claim its XP.
+									{!loadingTestnet && (
+										<>
+											Active quests offer{" "}
+											{atlas.quests.reduce(
+												(total, q) => total + (q.active ? q.xp : 0),
+												0,
+											)}{" "}
+											XP in total.{" "}
+										</>
+									)}
+									See all missions in the Genesis mission log. Land on each
+									quest’s home planet to claim its XP.
 								</p>
 								<p>
 									Pan with arrow keys, zoom with + or −, and press Home to
@@ -1084,6 +1192,7 @@ function Game({
 							<PlanetSheet
 								navigate={navigate}
 								manualRefresh={manualRefresh}
+								loadingTestnet={loadingTestnet}
 								readOnly={readOnly}
 								syncingClaim={syncingClaim}
 								moving={moving}
@@ -1129,6 +1238,7 @@ function Game({
 										mode={depth === visits.length ? "visible" : "hidden"}
 									>
 										<Community
+											loadingTestnet={loadingTestnet}
 											mentoring={mentoring}
 											findMentor={() => navigate("Leaderboard")}
 											page={visit ? "Profile" : page}

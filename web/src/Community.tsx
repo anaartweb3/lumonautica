@@ -27,6 +27,7 @@ type Props = {
 	status: Status | null;
 	wallet: string;
 	network: Network | null;
+	loadingTestnet: boolean;
 	ownRoster: ReturnType<typeof useRoster>;
 	mentoring: ReturnType<typeof useMentorship>;
 	findMentor: () => void;
@@ -518,6 +519,7 @@ export function Community({
 	status,
 	wallet,
 	network,
+	loadingTestnet,
 	ownRoster,
 	mentoring,
 	findMentor,
@@ -612,7 +614,7 @@ export function Community({
 		) : (
 			<p>Reading Testnet…</p>
 		);
-	const offline = (
+	const offline = !loadingTestnet && (
 		<div className="note">
 			Testnet preview ·{" "}
 			{page === "Guild"

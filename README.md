@@ -53,6 +53,8 @@ Mainnet is a local read-only preview with no live data, account access, signing 
 
 To play, select **Connect wallet → Connect Varial**. If Varial is on Mainnet or another network, follow the prompt to choose **Settings → Network → Testnet** in [Varial](https://varialwallet.com/changelog). Lumonautica detects the change automatically while the prompt is open. Choose a separate test account, select **Connect Varial** again and approve access. Connecting checks the public address and the Stellar Testnet network. It requires no funding or transaction signature.
 
+While Testnet loads, you can explore the map and preview flights. If the connection stalls, the game retries automatically. Open the mission log or leaderboard and select **Retry now** to check sooner. You can leave the panel open while it reconnects.
+
 Without a configured contract the local preview can confirm a wallet connection and show five active core quests. To register and play, use the hosted Testnet game or follow the [operator guide](docs/OPERATIONS.md) to connect a local instance. WalletConnect is deferred.
 
 ## Verify the game

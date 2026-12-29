@@ -35,7 +35,9 @@ The nine worlds have distinct palettes. Genesis has blue oceans, Soroswap violet
 
 Hover or focus a world to see the route. Select **Preview flight** to follow the ship through every hop. Keep the route visibly marked as a preview. This is a local visualization with no signing, spending, visit credit or changes to the confirmed location. Show confirmed travel only after ledger confirmation.
 
-Background refreshes run independently of flight previews. Retry a transient background read once. If data remains unavailable, keep the last confirmed state visible, indicate delayed sync and clear that notice on recovery. Show explicit errors for failed manual refreshes. Never automatically repeat a signature request or transaction submission.
+During Testnet startup, keep the map and flight previews available. Wait for the live catalog before showing quest counts and XP totals. Only an explicit `null` configuration selects the local preview. Give the configuration request 15 seconds. Retry failed startup reads with increasing delays up to one minute, pause retries in hidden tabs or offline, and recheck when the tab becomes visible or connectivity returns. Offer **Retry now** in the open panel and update it in place on recovery.
+
+After startup, background refreshes run independently of flight previews. Retry a transient background read once. If data remains unavailable, keep the last confirmed state visible, indicate delayed sync and clear that notice on recovery. Show explicit errors for failed manual refreshes. Never automatically repeat a signature request or transaction submission.
 
 Open directly on a full-screen interactive star map. Visitors can inspect public planets, routes, quest descriptions and real standings before connecting a wallet. A read-only visitor cannot submit actions. Start registered Lumonauts at Genesis. No fog of war, procedurally changing geography, planet level locks, mandatory guild membership or guild travel approvals.
 

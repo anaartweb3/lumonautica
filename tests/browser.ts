@@ -447,7 +447,7 @@ try {
 	await page.getByRole("dialog", { name: "Blend" }).waitFor();
 	assert.equal(await page.locator(".blend-quest").count(), 0);
 	await page.keyboard.press("Escape");
-	assert.deepEqual(requests, []);
+	assert.equal(requests.length, 0);
 	await click("Switch network, Mainnet");
 	await click("Testnet");
 	await page.getByRole("button", { name: "Switch network, Testnet" }).waitFor();
@@ -527,6 +527,17 @@ try {
 	console.log(
 		"Passed network change detection, read-only isolation and connected preview profile",
 	);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.clock.install();
+	// A successful null config is a deliberate local preview, even after reconnecting.
+	await page
+		.locator(".map-title")
+		.getByText(/5 active quests/)
+		.waitFor();
+	const previewRequests = requests.length;
+	await page.evaluate(() => window.dispatchEvent(new Event("online")));
+	await page.clock.fastForward(65_000);
+	assert.equal(requests.length, previewRequests);
 	await page.route(`${url}/api/config`, (route) =>
 		route.fulfill({
 			json: { contract: "fixture", hash: "0".repeat(64), contacts: false },
@@ -538,7 +549,131 @@ try {
 			json: { ledger: "123", stale: false, visitors: id === "0" ? 2 : 0 },
 		});
 	});
+	// Hold the cold start past its deadline, then lose the next server and RPC
+	// reads. The same open leaderboard must recover without a reload or wallet.
+	let attempts = 0;
+	let unblock!: () => void;
+	const stalled = new Promise<void>((done) => {
+		unblock = done;
+	});
+	await page.route(
+		`${url}/api/config`,
+		async (route) => {
+			attempts++;
+			if (attempts === 1) {
+				await stalled;
+				return route.fulfill({ contentType: "application/json", body: "null" });
+			}
+			if (attempts === 2) return route.fulfill({ status: 503 });
+			return route.fallback();
+		},
+		{ times: 4 },
+	);
+	await page.route(
+		`${url}/api/rank/players?*`,
+		(route) => route.fulfill({ json: { rows: [], ledger: 123, stale: false } }),
+		{ times: 1 },
+	);
+	await page.reload({ waitUntil: "domcontentloaded" });
+	const mapTitle = page.locator(".map-title");
+	await page
+		.locator(".log")
+		.getByText(/Loading Testnet/)
+		.waitFor();
+	assert.doesNotMatch(await mapTitle.innerText(), /active quests/);
+	await click("Genesis, starting planet, quests");
+	assert.equal(await page.locator(".mission-progress").count(), 0);
+	await page.keyboard.press("Escape");
+	await click("Leaderboard");
+	const standings = page.getByRole("dialog", { name: "Leaderboard" });
+	await standings.getByText(/Loading Testnet/).waitFor();
+	assert.doesNotMatch(await standings.innerText(), /after deployment/);
+	await page.evaluate(() => {
+		document.body.dataset.failAtlas = "yes";
+		document.body.dataset.blendActive = "all";
+	});
+	const retry = standings.getByRole("button", { name: "Retry now" });
+	await page.clock.fastForward(16_000);
+	await retry.waitFor();
+	unblock();
+	assert.equal(attempts, 1);
+	const unavailable = page.waitForResponse(
+		(r) => r.url() === `${url}/api/config` && r.status() === 503,
+	);
+	await page.clock.fastForward(1600);
+	await unavailable;
+	await standings.getByText(/Retrying automatically/).waitFor();
+	assert.equal(attempts, 2);
+	await page.clock.fastForward(5100);
+	await page.waitForFunction(() => !document.body.dataset.failAtlas);
+	await standings.getByText(/Retrying automatically/).waitFor();
+	assert.equal(attempts, 3);
+	await page.evaluate(() => {
+		Object.defineProperty(document, "hidden", {
+			configurable: true,
+			value: true,
+		});
+		document.dispatchEvent(new Event("visibilitychange"));
+	});
+	await page.clock.fastForward(65_000);
+	assert.equal(attempts, 3);
+	await page.context().setOffline(true);
+	await standings.getByText("You’re offline").waitFor();
+	await page.evaluate(() => {
+		Reflect.deleteProperty(document, "hidden");
+		document.dispatchEvent(new Event("visibilitychange"));
+	});
+	assert.equal(attempts, 3);
+	// Browsers may wake a tab at the same time as it reconnects.
+	await page.evaluate(() =>
+		window.addEventListener(
+			"online",
+			() => {
+				document.dispatchEvent(new Event("visibilitychange"));
+			},
+			{ once: true },
+		),
+	);
+	const beforeReconnect = requests.length;
+	await page.context().setOffline(false);
+	await standings.getByText(/Ledger 123/).waitFor();
+	await mapTitle.getByText(/10 active quests/).waitFor();
+	assert.equal(attempts, 4);
+	assert.equal(
+		requests.slice(beforeReconnect).filter((url) => url.endsWith("/api/config"))
+			.length,
+		1,
+	);
+	assert.equal(await retry.count(), 0);
+	assert.equal(await body.getAttribute("data-fixture-access"), null);
+	// A wallet connected during an outage must still get its own profile read.
+	// A visitor retry must never be mistaken for an unregistered player.
+	await page.route(
+		`${url}/api/config`,
+		(route) => route.fulfill({ status: 429 }),
+		{ times: 2 },
+	);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.reload({ waitUntil: "networkidle" });
+	await page
+		.locator(".log")
+		.getByText(/Retrying Testnet/)
+		.waitFor();
+	await page.screenshot({ path: "test-results/startup-mobile.png" });
+	await click("Connect wallet");
+	await click("Connect Varial");
+	await page.getByText("Varial connected · Stellar Testnet").waitFor();
+	const signup = page.getByRole("textbox", { name: "Permanent Lumonaut name" });
+	assert.equal(await signup.count(), 0);
+	await page.clock.fastForward(5000);
+	assert.equal(await signup.count(), 0);
+	await click("Retry now");
+	await signup.waitFor();
+	assert.equal(await body.getAttribute("data-status-reads"), "1");
+	await click("Disconnect");
 	await page.setViewportSize({ width: 1440, height: 900 });
+	assert.deepEqual(failures, []);
+	console.log("Passed cold Testnet recovery and deliberate preview isolation");
 	await page.reload({ waitUntil: "networkidle" });
 	// Visitor data is public, optional, and scoped to the selected destination.
 	const visitors = page.locator(".planet-visitors");
@@ -689,7 +824,6 @@ try {
 		await page.screenshot({ path: `test-results/testnet-error-${width}.png` });
 		await click("Dismiss error");
 	}
-	await page.clock.install();
 	await register.click();
 	await page.getByRole("timer").waitFor();
 	await page.clock.fastForward(91_000);
