@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Networks, StrKey } from "@stellar/stellar-sdk";
 import assert from "node:assert/strict";
 import { application } from "../api/app.ts";
 import { local, type Status } from "../web/src/game.ts";
@@ -674,6 +674,110 @@ try {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	assert.deepEqual(failures, []);
 	console.log("Passed cold Testnet recovery and deliberate preview isolation");
+	await page.reload({ waitUntil: "networkidle" });
+	// Kit discovery must not request access or wake the direct Varial adapter.
+	await page.setViewportSize({ width: 360, height: 740 });
+	await click("Connect wallet");
+	const options = await page
+		.getByRole("dialog")
+		.getByRole("button")
+		.evaluateAll((items) => items.map((item) => item.textContent?.trim()));
+	assert.ok(options.includes("Connect Varial"));
+	assert.equal(
+		options.indexOf("Stellar Wallets Kit"),
+		options.indexOf("Connect Varial") + 1,
+	);
+	await page.screenshot({ path: "test-results/connect-options.png" });
+	await click("Stellar Wallets Kit");
+	await page.getByText(/No supported wallets detected/).waitFor();
+	assert.ok(await page.getByRole("button", { name: /Noir/ }).isDisabled());
+	await page.evaluate(
+		({ address, testnet, mainnet }) => {
+			const state = document.body.dataset;
+			state.kitAddress = address;
+			state.kitNetwork = mainnet;
+			Object.assign(window, {
+				noir: {
+					stellar: {
+						isNoir: true,
+						async getNetwork() {
+							return {
+								network: state.kitNetwork === testnet ? "TESTNET" : "PUBLIC",
+								networkPassphrase: state.kitNetwork,
+							};
+						},
+						async requestAccess() {
+							state.kitAccess = String(Number(state.kitAccess ?? 0) + 1);
+							if (state.kitAccess === "1") {
+								await new Promise((resolve) =>
+									window.addEventListener("fixture-access", resolve, {
+										once: true,
+									}),
+								);
+							}
+							return { address: state.kitAddress };
+						},
+						async getAddress() {
+							return { address: state.kitAddress };
+						},
+						async signTransaction() {
+							throw Error("Unexpected signature request");
+						},
+						async disconnect() {
+							state.kitDisconnected = "yes";
+						},
+					},
+				},
+			});
+		},
+		{
+			address: StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(3)),
+			testnet: Networks.TESTNET,
+			mainnet: Networks.PUBLIC,
+		},
+	);
+	await click("Check again");
+	await page.getByRole("button", { name: "Noir", exact: true }).waitFor();
+	await page.screenshot({ path: "test-results/wallet-kit.png" });
+	await click("Noir");
+	await page.getByText("Noir is on Mainnet").waitFor();
+	assert.equal(await body.getAttribute("data-kit-access"), null);
+	await page.evaluate((network) => {
+		document.body.dataset.kitNetwork = network;
+		window.dispatchEvent(new Event("focus"));
+	}, Networks.TESTNET);
+	await page.getByText(/Noir is on Testnet. Select Noir/).waitFor();
+	await click("Noir");
+	await page.locator('body[data-kit-access="1"]').waitFor();
+	await click("Cancel");
+	await page.evaluate(() => window.dispatchEvent(new Event("fixture-access")));
+	await page.getByRole("button", { name: "Noir", exact: true }).waitFor();
+	assert.equal(await signup.count(), 0);
+	await click("Noir");
+	await signup.waitFor();
+	await page.getByText("Noir connected · Stellar Testnet").waitFor();
+	await signup.fill("FirstLumonaut");
+	await click("Register Lumonaut");
+	await page.getByRole("button", { name: "Confirm in Noir" }).waitFor();
+	await page.keyboard.press("Escape");
+	await click("Disconnect");
+	await page.locator("body[data-kit-disconnected=yes]").waitFor();
+	await click("Connect wallet");
+	await click("Stellar Wallets Kit");
+	await click("Noir");
+	await signup.waitFor();
+	await page.evaluate(() => {
+		document.body.dataset.kitAddress = "";
+		window.dispatchEvent(new Event("focus"));
+	});
+	await page.getByText("Wallet disconnected").waitFor();
+	assert.equal(await body.getAttribute("data-kit-access"), "3");
+	assert.equal(await body.getAttribute("data-fixture-checked"), null);
+	assert.deepEqual(failures, []);
+	console.log(
+		"Passed Kit discovery, network recovery, approval UI and session isolation",
+	);
+	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.reload({ waitUntil: "networkidle" });
 	// Visitor data is public, optional, and scoped to the selected destination.
 	const visitors = page.locator(".planet-visitors");

@@ -6,7 +6,9 @@ assert.equal(process.versions.node, pkg.engines.node);
 for (const scope of ["dependencies", "devDependencies"]) {
 	assert.deepEqual(lock.packages[""][scope], pkg[scope]);
 	for (const [name, version] of Object.entries(pkg[scope])) {
-		assert.match(version, /^\d+\.\d+\.\d+$/);
+		if (name === "@stellar-wallets-kit/core")
+			assert.equal(version, "3.0.0-beta.2");
+		else assert.match(version, /^\d+\.\d+\.\d+$/);
 		assert.equal(lock.packages[`node_modules/${name}`].version, version);
 	}
 }

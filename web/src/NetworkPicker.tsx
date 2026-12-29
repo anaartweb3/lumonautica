@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { NetworkName, WalletNetwork } from "./wallet.ts";
+import type { NetworkName, WalletNetwork, WalletProvider } from "./wallet.ts";
 import { Icon } from "./Art.tsx";
 import { ErrorAlert } from "./Feedback.tsx";
 
 type Props = {
+	provider?: WalletProvider;
 	active: NetworkName;
 	onSelect: (target: NetworkName) => void;
 } & (
@@ -11,18 +12,16 @@ type Props = {
 	| { mode: "connect"; onCancel: () => void }
 );
 
-const messages: Record<WalletNetwork, string> = {
-	Testnet: "Varial is on Testnet",
-	Mainnet: "Varial is on Mainnet",
-	Other: "Varial is on a different network",
-	Missing:
-		"Varial was not detected. Open this site in a desktop browser with Varial installed.",
-	Unavailable:
-		"Couldn’t read Varial’s network. Unlock the extension and check again.",
-};
-
 export function NetworkPicker(props: Props) {
-	const { active, mode, onSelect } = props;
+	const { active, mode, onSelect, provider } = props;
+	const wallet = provider?.name ?? "Varial";
+	const messages: Record<WalletNetwork, string> = {
+		Testnet: `${wallet} is on Testnet`,
+		Mainnet: `${wallet} is on Mainnet`,
+		Other: `${wallet} is on a different network`,
+		Missing: `${wallet} was not detected. Open this site in a browser with ${wallet} installed.`,
+		Unavailable: `Couldn’t read ${wallet}’s network. Unlock the wallet and check again.`,
+	};
 	const [request, select] = useState<{ name: NetworkName } | null>(
 		mode === "connect" ? { name: "Testnet" } : null,
 	);
@@ -45,7 +44,7 @@ export function NetworkPicker(props: Props) {
 			let timeout: ReturnType<typeof setTimeout> | undefined;
 			try {
 				const result = await Promise.race([
-					import("./wallet.ts").then((sdk) => sdk.walletNetwork()),
+					import("./wallet.ts").then((sdk) => sdk.walletNetwork(provider)),
 					new Promise<WalletNetwork>((resolve) => {
 						timeout = setTimeout(() => resolve("Unavailable"), 5000);
 					}),
@@ -70,12 +69,18 @@ export function NetworkPicker(props: Props) {
 			window.removeEventListener("focus", check);
 			document.removeEventListener("visibilitychange", check);
 		};
-	}, [mode, request]);
+	}, [mode, request, provider]);
 	return (
 		<>
 			{target ? (
 				<>
-					{mode === "connect" ? (
+					{mode === "connect" && provider ? (
+						<p>
+							Switch to Stellar Testnet in {wallet} and select a separate test
+							account. We’ll take you back to the wallet picker when the network
+							changes.
+						</p>
+					) : mode === "connect" ? (
 						<p>
 							To play, open Varial and choose{" "}
 							<strong>Settings → Network → Testnet</strong>. Select a separate
@@ -84,15 +89,23 @@ export function NetworkPicker(props: Props) {
 						</p>
 					) : reported && reported !== target ? (
 						<>
-							<h3>Switch to {target} in Varial</h3>
+							<h3>
+								Switch to {target} in {wallet}
+							</h3>
 							<p>
-								Open the Varial extension and choose{" "}
-								<strong>Settings → Network → {target}</strong>. This window will
-								close when Varial confirms the network.
+								{!provider && (
+									<>
+										Open the Varial extension and choose{" "}
+										<strong>Settings → Network → {target}</strong>.{" "}
+									</>
+								)}
+								This window will close when {wallet} confirms the network.
 							</p>
 						</>
 					) : (
-						<h3>Checking {target} in Varial…</h3>
+						<h3>
+							Checking {target} in {wallet}…
+						</h3>
 					)}
 					{target === "Mainnet" && (
 						<p>
@@ -106,7 +119,7 @@ export function NetworkPicker(props: Props) {
 					<p>
 						{mode === "visitor"
 							? "Choose a map to explore. No wallet connection is needed."
-							: "Choose a Stellar network. If Varial is on another network, you’ll need to switch it in the extension."}
+							: `Choose a Stellar network. If ${wallet} is on another network, you’ll need to switch it in your wallet.`}
 					</p>
 					{(["Testnet", "Mainnet"] as const).map((name) => (
 						<button
@@ -156,7 +169,7 @@ export function NetworkPicker(props: Props) {
 				) : (
 					<div className="note network-report" role="status">
 						<Icon name="wallet" />
-						{reported ? messages[reported] : "Checking Varial…"}
+						{reported ? messages[reported] : `Checking ${wallet}…`}
 					</div>
 				))}
 			{target && (

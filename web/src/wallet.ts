@@ -68,13 +68,26 @@ export type TransactionStage =
 	| "confirming"
 	| "syncing";
 export type Report = (stage: TransactionStage, hash?: string) => void;
-export async function disconnect() {
-	await varial.disconnect();
+export async function disconnect(provider?: WalletProvider) {
+	await (provider ?? varial).disconnect();
 }
 type Extension = Pick<
 	typeof varial,
 	"isConnected" | "requestAccess" | "getNetwork" | "getAddress"
->;
+> & { name?: string };
+
+export type WalletProvider = Extension & {
+	name: string;
+	disconnect(): Promise<void>;
+	signTransaction(
+		xdr: string,
+		opts: { address: string; networkPassphrase: string },
+	): Promise<{
+		signedTxXdr: string;
+		signerAddress?: string;
+		error?: unknown;
+	}>;
+};
 
 export type NetworkName = "Testnet" | "Mainnet";
 export type WalletNetwork = NetworkName | "Other" | "Unavailable" | "Missing";
@@ -93,58 +106,68 @@ export async function walletNetwork(
 	return "Other";
 }
 
-function requireTestnet(passphrase: string) {
+function requireTestnet(passphrase: string, name = "Varial") {
 	if (passphrase === pass) return;
 	const reason =
 		passphrase === Networks.PUBLIC
-			? "Varial is on Mainnet."
-			: "Varial is on a different network.";
+			? `${name} is on Mainnet.`
+			: `${name} is on a different network.`;
 	notice(
-		`${reason} In Varial, choose Settings → Network → Testnet, then reconnect.`,
+		name === "Varial"
+			? `${reason} In Varial, choose Settings → Network → Testnet, then reconnect.`
+			: `${reason} Switch to Stellar Testnet and reconnect.`,
 		"Switch to Stellar Testnet",
 		"wallet_network_mismatch",
 	);
 }
 
 async function verifyAccount(extension: Extension, expected: string) {
+	const name = extension.name ?? "Varial";
 	const network = await extension.getNetwork().catch(() => null);
 	if (network?.error || !network?.networkPassphrase)
 		notice(
-			"Couldn’t read Varial’s network. Unlock the extension, check Settings → Network and reconnect.",
+			`Couldn’t read ${name}’s network. Unlock your wallet, check the network and reconnect.`,
 		);
-	requireTestnet(network.networkPassphrase);
+	requireTestnet(network.networkPassphrase, name);
 	const id = await extension.getAddress().catch(() => null);
 	if (id?.error || !id?.address)
 		notice(
-			"Varial didn’t share an account. Unlock it and allow this site to access your test account, then reconnect.",
+			`${name} didn’t share an account. Unlock it and allow this site to access your test account, then reconnect.`,
 		);
 	if (id.address !== expected)
 		notice(
-			"The selected Varial account changed. Select the account you approved and reconnect.",
+			`The selected ${name} account changed. Select the account you approved and reconnect.`,
 		);
 	if (!StrKey.isValidEd25519PublicKey(expected))
 		notice(
-			"This account type isn’t supported. Select a Stellar account with a G address in Varial.",
+			`This account type isn’t supported. Select a Stellar account with a G address in ${name}.`,
 		);
 }
-export async function assertWallet(a: string) {
-	await verifyAccount(varial, a);
+export async function assertWallet(a: string, provider?: WalletProvider) {
+	await verifyAccount(provider ?? varial, a);
 }
-export async function connect(extension: Extension = varial) {
+export async function connect(
+	extension: Extension = varial,
+	current = () => true,
+) {
+	const name = extension.name ?? "Varial";
 	const status = await extension.isConnected().catch(() => null);
 	if (status?.error || !status?.isConnected)
 		notice(
-			"Varial was not detected. Open this site in a desktop browser with the Varial extension.",
+			`${name} was not detected. Open this site in a browser with ${name} installed.`,
 		);
 	// Avoid requesting an address on a known wrong network. Some wallets only
 	// expose their network after access, so always verify it again after approval.
 	const initial = await extension.getNetwork().catch(() => null);
 	if (!initial?.error && initial?.networkPassphrase)
-		requireTestnet(initial.networkPassphrase);
+		requireTestnet(initial.networkPassphrase, name);
+	// A user can close the picker while the extension is still waking up.
+	if (!current()) notice("Connection cancelled.");
 	const res = await extension.requestAccess().catch(() => null);
+	if (!current()) notice("Connection cancelled.");
 	if (res?.error || !res?.address)
 		notice(
-			"Connection rejected in Varial. Approve access to your test account to connect.",
+			`Connection rejected in ${name}. Approve access to your test account to connect.`,
 		);
 	await verifyAccount(extension, res.address);
 	return res.address;
@@ -261,7 +284,7 @@ function transactionFailure(
 		case "txBadAuthExtra":
 		case "opBadAuth":
 			hint =
-				"Signature check failed. Verify the account and Testnet network in Varial.";
+				"Signature check failed. Verify the account and Testnet network in your wallet.";
 			break;
 		case "txNoAccount":
 		case "opNoAccount":
@@ -388,8 +411,9 @@ export async function prepare(
 	method: Action,
 	args: Arg[],
 	report: Report,
+	provider?: WalletProvider,
 ): Promise<Quote> {
-	await assertWallet(a);
+	await assertWallet(a, provider);
 	if (await reconcile(n, a))
 		notice(
 			"Previous transaction confirmed. Refresh your state before signing again.",
@@ -437,21 +461,30 @@ export async function prepare(
 		inclusionFee,
 	};
 }
-async function sign(tx: Transaction, a: string, report?: Report) {
-	await assertWallet(a);
-	const res = await varial.signTransaction(tx.toXdr(), {
-		networkPassphrase: pass,
-		address: a,
-	});
-	if (res.error || !res.signedTxXdr) notice("Signature rejected in Varial.");
+async function sign(
+	tx: Transaction,
+	a: string,
+	provider?: WalletProvider,
+	report?: Report,
+) {
+	await assertWallet(a, provider);
+	const res = await (provider ?? varial)
+		.signTransaction(tx.toXdr(), {
+			networkPassphrase: pass,
+			address: a,
+		})
+		.catch(() => null);
+	if (res?.error || !res?.signedTxXdr)
+		notice(`Signature rejected in ${provider?.name ?? "Varial"}.`);
 	const signed = new Transaction(res.signedTxXdr, pass);
 	if (
+		signed.signatures.length <= tx.signatures.length ||
 		hex(signed.hash()) !== hex(tx.hash()) ||
 		(res.signerAddress && res.signerAddress !== a)
 	)
 		notice("The signed transaction changed. Submission blocked.");
 	report?.("verifying");
-	await assertWallet(a);
+	await assertWallet(a, provider);
 	return signed;
 }
 export async function submit(
@@ -460,19 +493,20 @@ export async function submit(
 	q: Quote,
 	current: () => boolean,
 	report: Report,
+	provider?: WalletProvider,
 ) {
 	const expires = Number(q.tx.timeBounds?.maxTime);
 	if (!Number.isSafeInteger(expires) || Date.now() >= expires * 1000)
 		notice("Nothing was sent. Request a fresh estimate.", "Quote expired");
 	report("approval");
-	const signed = await sign(q.tx, a, report);
+	const signed = await sign(q.tx, a, provider, report);
 	if (!current()) return;
 	await verify(n);
 	if (!current()) return;
 	// Wallet approval and Wasm verification can outlast the reviewed time bound.
 	if (Date.now() >= expires * 1000)
 		notice(
-			"Nothing was sent. Request a fresh estimate and approve it in Varial before it expires.",
+			"Nothing was sent. Request a fresh estimate and approve it in your wallet before it expires.",
 			"Quote expired during approval",
 		);
 	const id = hex(signed.hash());
@@ -544,6 +578,7 @@ export async function waitForConfirmation(
 export async function authenticate(
 	a: string,
 	post: (path: string, data: object) => Promise<Record<string, string>>,
+	provider?: WalletProvider,
 ) {
 	const { challenge, serverKey } = await post("challenge", { wallet: a });
 	const { tx, clientAccountID } = WebAuth.readChallengeTx(
@@ -559,6 +594,6 @@ export async function authenticate(
 		tx.operations.some((op) => op.type !== "manageData")
 	)
 		notice("Invalid sign-in challenge.");
-	const signed = await sign(tx, a);
+	const signed = await sign(tx, a, provider);
 	await post("session", { signed: signed.toXdr() });
 }

@@ -43,8 +43,15 @@ import {
 } from "./game.ts";
 import { Community, useRoster } from "./Community.tsx";
 import { GuildForm } from "./GuildForm.tsx";
-import type { NetworkName, Quote, Report, TransactionStage } from "./wallet.ts";
+import type {
+	NetworkName,
+	Quote,
+	Report,
+	TransactionStage,
+	WalletProvider,
+} from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
+import { WalletKitPicker } from "./WalletKitPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
 import {
 	confirmations,
@@ -86,6 +93,7 @@ type Page =
 	| "Planets"
 	| "How to play"
 	| "Wallet"
+	| "Stellar Wallets Kit"
 	| "Connecting"
 	| "Switch to Testnet"
 	| "Registration complete"
@@ -190,10 +198,12 @@ function secondsLeft(expires: number) {
 	return Math.max(0, expires - Math.floor(Date.now() / 1000));
 }
 function QuoteApproval({
+	walletName,
 	expires,
 	confirm,
 	renew,
 }: {
+	walletName: string;
 	expires: number;
 	confirm: () => void;
 	renew: () => void;
@@ -225,10 +235,10 @@ function QuoteApproval({
 	return (
 		<>
 			<span className="quote-time" data-urgent={seconds <= 20} role="timer">
-				Approve in Varial within {seconds}s
+				Approve in {walletName} within {seconds}s
 			</span>
 			<button type="button" className="primary" onClick={confirm}>
-				Confirm in Varial
+				Confirm in {walletName}
 			</button>
 		</>
 	);
@@ -282,10 +292,12 @@ function Game({
 	const [page, setPage] = useState<Page>("Galaxy"),
 		[planet, pick] = useState(0),
 		[wallet, setWallet] = useState(""),
+		[provider, setProvider] = useState<WalletProvider>(),
 		[registeredName, setRegisteredName] = useState(""),
 		// Only a successful lookup returning null should offer registration.
 		[profile, setProfile] = useState<Status | null>();
 	const status = profile ?? null;
+	const walletName = provider?.name ?? "Varial";
 	const progress = useMemo(
 		() => questProgress(atlas.quests, status?.claimed),
 		[atlas.quests, status?.claimed],
@@ -418,6 +430,7 @@ function Game({
 		activeRead.current = null;
 		setRefreshing(false);
 		setWallet("");
+		setProvider(undefined);
 		setRegisteredName("");
 		setReward(null);
 		setProfile(undefined);
@@ -434,7 +447,9 @@ function Game({
 	function logout() {
 		clearSession();
 		show("Galaxy");
-		void import("./wallet.ts").then((w) => w.disconnect()).catch(() => {});
+		void import("./wallet.ts")
+			.then((w) => w.disconnect(provider))
+			.catch(() => {});
 	}
 	function switchNetwork(target: NetworkName) {
 		if (target !== mode) {
@@ -442,7 +457,7 @@ function Game({
 			setMode(target);
 		} else {
 			navigate("Galaxy");
-			if (wallet) say(`Varial confirmed ${mode}.`);
+			if (wallet) say(`${walletName} confirmed ${mode}.`);
 		}
 	}
 	async function refresh(
@@ -488,7 +503,7 @@ function Game({
 				network &&
 				(network.contract !== config?.contract || network.hash !== config?.hash)
 			) {
-				logout();
+				clearSession();
 				location.reload();
 				return;
 			}
@@ -589,7 +604,7 @@ function Game({
 		return () => clearTimeout(timer);
 	}, [loadingTestnet, refreshing, busy, retryStep]);
 	const changed = useEffectEvent((reason: unknown) => {
-		// Varial's disconnect() acts on the newly selected account/network.
+		// A wallet's disconnect() can act on the newly selected account/network.
 		// Invalidate the old local session without revoking a different grant.
 		clearSession();
 		if (page === "Switch network") return;
@@ -627,7 +642,7 @@ function Game({
 		const check = async () => {
 			if (document.hidden) return;
 			try {
-				await (await import("./wallet.ts")).assertWallet(wallet);
+				await (await import("./wallet.ts")).assertWallet(wallet, provider);
 			} catch (reason) {
 				if (token === session.current) changed(reason);
 			}
@@ -638,7 +653,7 @@ function Game({
 			clearInterval(timer);
 			window.removeEventListener("focus", check);
 		};
-	}, [wallet]);
+	}, [wallet, provider]);
 	async function perform(
 		task: (token: number, report: Report) => Promise<void>,
 		failure: string,
@@ -661,18 +676,37 @@ function Game({
 			}
 		}
 	}
-	async function connect(token: number) {
+	function startConnection(choice?: WalletProvider) {
+		void perform(
+			(token) => connect(token, choice),
+			`Couldn’t connect to ${choice?.name ?? "Varial"}`,
+		);
+	}
+	function cancelConnection(target: Page) {
+		session.current++;
+		setProvider(undefined);
+		wait(false);
+		navigate(target);
+	}
+	async function connect(token: number, choice?: WalletProvider) {
+		setProvider(choice);
 		show("Connecting");
-		say("Waiting for Varial…");
-		let next: Page = "Wallet";
+		say(`Waiting for ${choice?.name ?? "Varial"}…`);
+		let next: Page = choice ? "Stellar Wallets Kit" : "Wallet";
 		try {
-			const address = await (await import("./wallet.ts")).connect();
+			const address = await (await import("./wallet.ts")).connect(
+				choice,
+				() => token === session.current,
+			);
 			if (token !== session.current) return;
 			setWallet(address);
 			say("");
-			if (await refresh(address)) next = "Galaxy";
+			next = (await refresh(address)) ? "Galaxy" : "Wallet";
 		} catch (err) {
-			if (problem(err, "").code !== "wallet_network_mismatch") throw err;
+			if (problem(err, "").code !== "wallet_network_mismatch") {
+				if (token === session.current) setProvider(undefined);
+				throw err;
+			}
 			if (token === session.current) {
 				say("");
 				next = "Switch to Testnet";
@@ -690,7 +724,14 @@ function Game({
 					return notice("Connect on Testnet to continue.");
 				report("checking");
 				const sdk = await import("./wallet.ts");
-				const result = await sdk.prepare(network, wallet, method, args, report);
+				const result = await sdk.prepare(
+					network,
+					wallet,
+					method,
+					args,
+					report,
+					provider,
+				);
 				if (token === session.current) {
 					say("");
 					setQuote(result);
@@ -712,6 +753,7 @@ function Game({
 				q,
 				() => session.current === token,
 				report,
+				provider,
 			);
 			if (session.current !== token) return;
 			setStage(null);
@@ -840,6 +882,7 @@ function Game({
 	const feedback =
 		stage && online ? (
 			<TransactionProgress
+				walletName={walletName}
 				key={stage.name}
 				stage={stage.name}
 				hash={stage.hash}
@@ -1004,7 +1047,10 @@ function Game({
 					title={
 						visits.length ? "Profile" : panel === "Planet" ? p.name : panel
 					}
-					close={() => show("Galaxy")}
+					close={() => {
+						if (page === "Connecting" && !wallet) cancelConnection("Galaxy");
+						else show("Galaxy");
+					}}
 					back={
 						visits.length
 							? backToList
@@ -1025,6 +1071,7 @@ function Game({
 						)}
 						{page === "Switch network" && (
 							<NetworkPicker
+								provider={provider}
 								active={mode}
 								mode={wallet ? "connected" : "visitor"}
 								onSelect={switchNetwork}
@@ -1032,13 +1079,18 @@ function Game({
 						)}
 						{page === "Switch to Testnet" && (
 							<NetworkPicker
+								provider={provider}
 								active="Testnet"
 								mode="connect"
-								onCancel={() => navigate("Wallet")}
+								onCancel={() =>
+									navigate(provider ? "Stellar Wallets Kit" : "Wallet")
+								}
 								onSelect={() => {
-									navigate("Wallet");
+									navigate(provider ? "Stellar Wallets Kit" : "Wallet");
 									say(
-										"Varial is on Testnet. Select Connect Varial to continue.",
+										provider
+											? `${walletName} is on Testnet. Select ${walletName} to continue.`
+											: "Varial is on Testnet. Select Connect Varial to continue.",
 									);
 								}}
 							/>
@@ -1088,20 +1140,37 @@ function Game({
 								{!network && pending}
 							</>
 						)}
+						{page === "Stellar Wallets Kit" && !readOnly && !wallet && (
+							<WalletKitPicker
+								choose={startConnection}
+								back={() => navigate("Wallet")}
+								disabled={busy || !online}
+							/>
+						)}
 						{panel === "Wallet" && !readOnly && (
 							<>
 								{!network && pending}
 								<h3>
 									{wallet
-										? "Varial connected · Stellar Testnet"
+										? `${walletName} connected · Stellar Testnet`
 										: "Connect on Stellar Testnet"}
 								</h3>
-								{!wallet ? (
+								{!wallet && page === "Connecting" ? (
+									<button
+										type="button"
+										onClick={() =>
+											cancelConnection(
+												provider ? "Stellar Wallets Kit" : "Wallet",
+											)
+										}
+									>
+										Cancel
+									</button>
+								) : !wallet ? (
 									<>
 										<p>
-											In the Varial desktop extension, open{" "}
-											<strong>Settings → Network → Testnet</strong>. Select a
-											separate test account, then approve access to this site.
+											Choose a separate test account in your wallet. In Varial,
+											open <strong>Settings → Network → Testnet</strong>.
 										</p>
 										<p>
 											Connecting only shares your public address and network. No
@@ -1112,12 +1181,18 @@ function Game({
 											type="button"
 											disabled={busy || !online}
 											className="primary"
-											onClick={() =>
-												perform(connect, "Couldn’t connect to Varial")
-											}
+											onClick={() => startConnection()}
 										>
 											<Icon name="wallet" />
 											Connect Varial
+										</button>
+										<button
+											type="button"
+											disabled={busy || !online}
+											onClick={() => navigate("Stellar Wallets Kit")}
+										>
+											<Icon name="wallet" />
+											Stellar Wallets Kit <Icon name="chevron" />
 										</button>
 										<button
 											type="button"
@@ -1238,6 +1313,7 @@ function Game({
 										mode={depth === visits.length ? "visible" : "hidden"}
 									>
 										<Community
+											provider={provider}
 											loadingTestnet={loadingTestnet}
 											mentoring={mentoring}
 											findMentor={() => navigate("Leaderboard")}
@@ -1261,6 +1337,8 @@ function Game({
 								))
 							))}
 						{network &&
+							page !== "Stellar Wallets Kit" &&
+							page !== "Connecting" &&
 							page !== "Switch network" &&
 							page !== "Switch to Testnet" &&
 							(!welcoming || !status) && (
@@ -1316,6 +1394,7 @@ function Game({
 							Includes {xlm(quote.inclusionFee)} test XLM for inclusion.
 						</p>
 						<QuoteApproval
+							walletName={walletName}
 							expires={Number(quote.tx.timeBounds?.maxTime)}
 							confirm={confirm}
 							renew={() => {

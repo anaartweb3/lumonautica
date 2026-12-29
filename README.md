@@ -18,7 +18,7 @@ The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet rel
 ## Judge walkthrough
 
 1. Open the hosted galaxy as a visitor. Inspect the map, preview a flight and open **Leaderboard → Lumonauts** to see rank, level and total XP.
-2. To save progress, connect Varial desktop on Stellar Testnet with a separate funded test account. Register a new Lumonaut or reconnect to an existing one. Review each transaction in the wallet. Use test assets only. The next steps assume a new character.
+2. To save progress, connect Varial desktop or choose a compatible wallet through Stellar Wallets Kit. Use a separate funded Stellar Testnet account. Register a new Lumonaut or reconnect to an existing one. Review each transaction in the wallet. Use test assets only. The next steps assume a new character.
 3. Take six **separate flights**. Follow Genesis → Soroswap → Blend → Curve → XOXNO → Aquarius → Genesis. Only the final destination of each flight counts. This costs 30 of your starting 100 energy.
 4. Open **Genesis → Mission log** and claim G02 and G03 for 50 XP each. You’re now level 2 without a guild creation fee or external protocol action. Stellar network fees still apply.
 5. Join an open guild or apply and wait for approval. Fly to Meridian to claim M01. For M02, request a mentor from another player’s profile and claim on Meridian once they accept. Requests and decisions are public on Testnet, including declines and cancellations.
@@ -45,13 +45,18 @@ npm run api
 
 Open [the local game](http://127.0.0.1:3100). For hot reload, run `npm run dev` in another terminal. Keep both servers on loopback. Fastify serves the built application. Vite is a development tool only.
 
-### Switching networks and connecting Varial
+### Switching networks and connecting a wallet
 
-Select the network button in the header to choose **Testnet** or **Mainnet**. The checkmark shows the active map. Visitors can switch maps immediately without a wallet check. When a wallet is connected, the selector also shows Varial’s network. Changing maps ends the game session.
+Select the network button in the header to choose **Testnet** or **Mainnet**. The checkmark shows the active map. Visitors can switch maps immediately without a wallet check. When a wallet is connected, the selector also shows its network. Changing maps ends the game session.
 
 Mainnet is a local read-only preview with no live data, account access, signing or transactions. A reload starts on Testnet.
 
-To play, select **Connect wallet → Connect Varial**. If Varial is on Mainnet or another network, follow the prompt to choose **Settings → Network → Testnet** in [Varial](https://varialwallet.com/changelog). Lumonautica detects the change automatically while the prompt is open. Choose a separate test account, select **Connect Varial** again and approve access. Connecting checks the public address and the Stellar Testnet network. It requires no funding or transaction signature.
+Open **Connect wallet** and choose one of the following options.
+
+- **Connect Varial** opens the direct desktop connection. Choose **Settings → Network → Testnet** in [Varial](https://varialwallet.com/changelog).
+- **Stellar Wallets Kit** checks this browser for Scopuly, Noir, Cactus Link and D'CENT Wallet. Enable your extension or open the game in the wallet’s built-in browser, then select **Check again**. Choose a detected wallet that supports Stellar Testnet in your installed version. If it only offers Mainnet, use a different wallet.
+
+Choose a separate test account. If prompted to change networks, switch to Stellar Testnet in the wallet and select it again in the game. Connecting shares your public address and network. No signature or funding is required to connect. The game asks for a signature separately when you register, perform a game action or access private guild contacts.
 
 While Testnet loads, you can explore the map and preview flights. If the connection stalls, the game retries automatically. Open the mission log or leaderboard and select **Retry now** to check sooner. You can leave the panel open while it reconnects.
 

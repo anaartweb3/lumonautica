@@ -46,11 +46,8 @@ const stages = {
 		"Estimating the fee",
 		"Testnet is simulating your action. Nothing submitted yet.",
 	],
-	approval: ["Waiting for Varial", "Review the transaction in your wallet."],
-	verifying: [
-		"Approved in Varial",
-		"Rechecking your account and the game contract.",
-	],
+	approval: ["Waiting for", "Review the transaction in your wallet."],
+	verifying: ["Approved in", "Rechecking your account and the game contract."],
 	submitting: ["Sending to Testnet", "Your wallet approval is complete."],
 	confirming: [
 		"Waiting for Testnet",
@@ -63,6 +60,7 @@ const secondsSince = (start: number) =>
 	Math.floor((performance.now() - start) / 1000);
 
 export function TransactionProgress({
+	walletName,
 	stage,
 	hash,
 	confirmation,
@@ -70,6 +68,7 @@ export function TransactionProgress({
 	moving,
 	floating,
 }: {
+	walletName: string;
 	stage: TransactionStage;
 	hash?: string;
 	confirmation: string;
@@ -104,6 +103,8 @@ export function TransactionProgress({
 				<div role="status" aria-atomic="true">
 					<strong>
 						{stage === "syncing" && confirmation ? confirmation : title}
+						{(stage === "approval" || stage === "verifying") &&
+							` ${walletName}`}
 					</strong>
 					{slow
 						? "Still checking for confirmation. No need to sign again."

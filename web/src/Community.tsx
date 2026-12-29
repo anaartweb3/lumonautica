@@ -18,7 +18,10 @@ import {
 import { Avatar, Icon } from "./Art.tsx";
 import { ErrorAlert } from "./Feedback.tsx";
 import { Mentorship, type useMentorship } from "./Mentorship.tsx";
+import type { WalletProvider } from "./wallet.ts";
+
 type Props = {
+	provider?: WalletProvider;
 	page: string;
 	viewUser: string;
 	viewProfile: (address: string, trigger: HTMLButtonElement) => void;
@@ -328,12 +331,14 @@ const unverified = (
 );
 
 function Contacts({
+	provider,
 	a,
 	viewer,
 	say,
 	guild,
 	generation,
 }: {
+	provider?: WalletProvider;
 	a: string;
 	viewer: string;
 	say: Props["say"];
@@ -356,7 +361,11 @@ function Contacts({
 	const read = async () => {
 		setBusy(true);
 		try {
-			await (await import("./wallet.ts")).authenticate(viewer, request);
+			await (await import("./wallet.ts")).authenticate(
+				viewer,
+				request,
+				provider,
+			);
 			const details = await request("contacts/read", { wallet: a });
 			if (!document.hidden) load(details);
 		} catch (e) {
@@ -372,7 +381,7 @@ function Contacts({
 					{owner
 						? "Share optional Telegram and Discord usernames with your current guild."
 						: "Only current guild members can view shared usernames."}{" "}
-					Confirm your wallet in Varial to continue.
+					Confirm your wallet in {provider?.name ?? "Varial"} to continue.
 				</p>
 				<button type="button" disabled={busy} onClick={read}>
 					{busy
@@ -511,6 +520,7 @@ function Contacts({
 	);
 }
 export function Community({
+	provider,
 	page,
 	viewUser,
 	viewProfile,
@@ -633,7 +643,7 @@ export function Community({
 					<div className="row">
 						<Avatar seed={wallet} />
 						<div>
-							<small>Varial connected · Testnet</small>
+							<small>{provider?.name ?? "Varial"} connected · Testnet</small>
 							<h3>{short(wallet)}</h3>
 						</div>
 					</div>
@@ -686,6 +696,7 @@ export function Community({
 							</h3>
 							{network.contacts ? (
 								<Contacts
+									provider={provider}
 									key={[
 										wallet,
 										a,

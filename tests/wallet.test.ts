@@ -1,21 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	Account,
 	Asset,
 	Keypair,
 	Networks,
 	StrKey,
+	Transaction,
+	WebAuth,
 	hash,
 	xdr,
 } from "@stellar/stellar-sdk";
 import {
+	assertWallet,
+	authenticate,
 	connect,
+	disconnect,
 	explainRejection,
+	submit,
 	testnetInclusionFee,
 	waitForConfirmation,
 	walletNetwork,
 } from "../web/src/wallet.ts";
-import { hex, server, verify } from "../web/src/chain.ts";
+import { discoverWallets } from "../web/src/walletKit.ts";
+import { builder, hex, server, verify } from "../web/src/chain.ts";
 import { problem } from "../web/src/game.ts";
 
 test("Testnet rejections include actionable, safe transaction or operation codes", () => {
@@ -37,7 +45,7 @@ test("Testnet rejections include actionable, safe transaction or operation codes
 	for (const [result, hint] of [
 		[tx.txTooLate(), /expired/],
 		[tx.txBadSeq(), /Refresh from Testnet/],
-		[tx.txBadAuth(), /Varial/],
+		[tx.txBadAuth(), /your wallet/],
 		[tx.txInsufficientBalance(), /balance/],
 		[tx.txInsufficientFee(), /fee/],
 		[tx.txNoAccount(), /funding/],
@@ -212,6 +220,205 @@ function fixture() {
 		getAddress: async () => ({ address }),
 	};
 }
+test("Kit discovers supported providers without permission and isolates each selection", async () => {
+	let prompts = 0;
+	let selected = address;
+	let disconnected = 0;
+	const wallet = {
+		...fixture(),
+		async requestAccess() {
+			prompts++;
+			return { address: selected };
+		},
+		async getAddress() {
+			return { address: selected };
+		},
+		async signTransaction() {
+			return { signedTxXdr: "test" };
+		},
+		async disconnect() {
+			disconnected++;
+		},
+	};
+	const injected = {
+		scopuly: { ...wallet, isScopuly: true, platform: "extension" },
+		cactuslink_stellar: wallet,
+		stellar: { provider: "dcent" },
+		dcentStellarProvider: wallet,
+		noir: {
+			stellar: { ...wallet, isNoir: true, getNetwork: async () => mainnet },
+		},
+	};
+	const choices = await discoverWallets(injected);
+	assert.deepEqual(
+		choices.filter((choice) => choice.isAvailable).map((choice) => choice.id),
+		["scopuly", "noir", "cactuslink", "dcent"],
+	);
+	const [scopuly, noir, cactus, dcent] = choices.map((choice) =>
+		choice.select(),
+	);
+	await assert.rejects(connect(noir), /Noir is on Mainnet/);
+	await assert.rejects(
+		connect(cactus, () => false),
+		/cancelled/,
+	);
+	assert.equal(prompts, 0);
+	for (const provider of [scopuly, cactus, dcent]) {
+		assert.equal(await connect(provider), address);
+		await assertWallet(address, provider);
+	}
+	assert.equal(prompts, 3);
+	selected = Keypair.random().publicKey();
+	await assert.rejects(
+		assertWallet(address, scopuly),
+		/Scopuly account changed/,
+	);
+	injected.cactuslink_stellar = { ...wallet };
+	await assert.rejects(
+		assertWallet(address, cactus),
+		/read Cactus Link’s network/,
+	);
+	await disconnect(dcent);
+	assert.equal(disconnected, 1);
+	assert.equal(prompts, 3);
+});
+
+test("Kit signing uses the chosen Testnet wallet and blocks changed or missing signatures before submission", async (t) => {
+	const actor = Keypair.random();
+	const address = actor.publicKey();
+	const n = {
+		contract: Asset.native().contractId(Networks.TESTNET),
+		hash: "0".repeat(64),
+	};
+	const tx = builder(new Account(address, "0"), n.contract, "register", []);
+	const quote = {
+		method: "register" as const,
+		tx,
+		labels: [],
+		args: [],
+		fee: tx.fee,
+		inclusionFee: tx.fee,
+	};
+	let reply = "ok";
+	let network = testnet;
+	let requests = 0;
+	const choices = await discoverWallets({
+		scopuly: {
+			isScopuly: true,
+			platform: "mobile",
+			requestAccess: async () => ({ address }),
+			getAddress: async () => ({ address }),
+			getNetwork: async () => network,
+			async signTransaction(xdr, opts) {
+				assert.deepEqual(opts, {
+					address,
+					networkPassphrase: Networks.TESTNET,
+				});
+				assert.equal(xdr, tx.toXdr());
+				requests++;
+				if (reply === "rejected") throw Error("untrusted wallet detail");
+				const signed =
+					reply === "changed"
+						? builder(new Account(address, "1"), n.contract, "register", [])
+						: new Transaction(xdr, Networks.TESTNET);
+				if (reply !== "empty") signed.sign(actor);
+				if (reply === "switch") network = mainnet;
+				return {
+					signedXDR: signed.toXdr(),
+					signerAddress:
+						reply === "other" ? Keypair.random().publicKey() : address,
+				};
+			},
+		},
+	});
+	const provider = choices[0].select();
+	await connect(provider);
+	const send = t.mock.method(server, "sendTransaction", () => {
+		throw Error("Unexpected submission");
+	});
+	// Stop at the session check immediately after signing. No RPC or live funds.
+	const signOnly = () =>
+		submit(
+			n,
+			address,
+			quote,
+			() => false,
+			() => {},
+			provider,
+		);
+	await signOnly();
+	reply = "empty";
+	await assert.rejects(signOnly(), /Submission blocked/);
+	reply = "changed";
+	await assert.rejects(signOnly(), /Submission blocked/);
+	reply = "other";
+	await assert.rejects(signOnly(), /Submission blocked/);
+	reply = "rejected";
+	await assert.rejects(signOnly(), /Signature rejected in Scopuly/);
+	reply = "switch";
+	await assert.rejects(signOnly(), /Scopuly is on Mainnet/);
+	await assert.rejects(signOnly(), /Scopuly is on Mainnet/);
+	assert.equal(requests, 6);
+	assert.equal(send.mock.callCount(), 0);
+});
+
+test("Kit signs the SEP-10 contacts challenge with the selected account", async () => {
+	const actor = Keypair.random();
+	const address = actor.publicKey();
+	const signer = Keypair.random();
+	const domain = "game.example";
+	const challenge = WebAuth.buildChallengeTx(
+		signer,
+		address,
+		domain,
+		90,
+		Networks.TESTNET,
+		domain,
+	);
+	const [choice] = await discoverWallets({
+		cactuslink_stellar: {
+			getNetwork: async () => testnet,
+			requestAccess: async () => ({ address }),
+			getAddress: async () => ({ address }),
+			async signTransaction(xdr) {
+				assert.equal(xdr, challenge);
+				const signed = new Transaction(xdr, Networks.TESTNET);
+				signed.sign(actor);
+				return { signedTxXdr: signed.toXdr() };
+			},
+		},
+	});
+	const provider = choice.select();
+	let complete = false;
+	const original = Object.getOwnPropertyDescriptor(globalThis, "location");
+	Object.defineProperty(globalThis, "location", {
+		value: { host: domain },
+		configurable: true,
+	});
+	try {
+		await authenticate(
+			await connect(provider),
+			async (path, data): Promise<Record<string, string>> => {
+				if (path === "challenge")
+					return { challenge, serverKey: signer.publicKey() };
+				assert.equal(path, "session");
+				const tx = new Transaction(
+					(data as { signed: string }).signed,
+					Networks.TESTNET,
+				);
+				assert.equal(tx.signatures.length, 2);
+				assert.ok(actor.verify(tx.hash(), tx.signatures[1].signature));
+				complete = true;
+				return {};
+			},
+			provider,
+		);
+	} finally {
+		if (original) Object.defineProperty(globalThis, "location", original);
+		else Reflect.deleteProperty(globalThis, "location");
+	}
+	assert.ok(complete);
+});
 test("the network selector only reads the network and verifies the passphrase", async () => {
 	const isConnected = async () => ({ isConnected: true });
 	for (const [network, expected] of [
