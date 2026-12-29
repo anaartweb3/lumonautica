@@ -23,6 +23,10 @@ import {
 	type Network,
 	type Quest,
 	isBlendQuest,
+	isDexQuest,
+	dexHashKey,
+	dexHome,
+	type DexId,
 	isSorobanQuest,
 	questCode,
 	questProgress,
@@ -51,6 +55,7 @@ import type {
 	WalletProvider,
 } from "./wallet.ts";
 import { NetworkPicker } from "./NetworkPicker.tsx";
+import type { DexQuote } from "./dexTrade.ts";
 import { WalletKitPicker } from "./WalletKitPicker.tsx";
 import { RegistrationForm } from "./RegistrationForm.tsx";
 import {
@@ -335,12 +340,14 @@ function Game({
 			since: number;
 			hash?: string;
 		} | null>(null),
-		[quote, setQuote] = useState<Quote | null>(null);
+		[quote, setQuote] = useState<Quote | DexQuote | null>(null);
 	// Blend qualifies during the claim. Genesis awards keep their original earned terms.
 	const quotedRule =
 		quote?.method === "claim_xp" || quote?.method === "claim_soroban"
 			? (status?.earned.find((item) => item.rule.id === quote.args[0])?.rule ??
-				(isBlendQuest(quote.args[0]) || isSorobanQuest(quote.args[0])
+				(isBlendQuest(quote.args[0]) ||
+				isSorobanQuest(quote.args[0]) ||
+				isDexQuest(quote.args[0])
 					? atlas.quests.find((q) => q.id === quote.args[0] && q.active)
 					: undefined))
 			: undefined;
@@ -543,6 +550,17 @@ function Game({
 						showReward(claimed.rule, status, quests);
 					} else say("Previous transaction confirmed on Testnet.");
 				}
+				// Claims may also settle after a timeout, reload or in another tab.
+				for (const { rule } of player?.claimed ?? []) {
+					if (!isDexQuest(rule.id)) continue;
+					try {
+						localStorage.removeItem(
+							dexHashKey(config.contract, address, rule.id),
+						);
+					} catch {
+						// Storage preferences must never hide confirmed progress.
+					}
+				}
 				setDeployment(config);
 				setAtlas({ ...data, quests });
 				setProfile(address ? (player ?? null) : undefined);
@@ -717,6 +735,37 @@ function Game({
 				setPage((open) => (open === "Connecting" ? next : open));
 		}
 	}
+	function trade(id: DexId) {
+		void perform(async (token, report) => {
+			if (
+				!network?.soroban ||
+				!wallet ||
+				!online ||
+				!status ||
+				current !== dexHome(id) ||
+				status.claimed.some((c) => c.rule.id === id) ||
+				!atlas.quests.some(
+					(q) =>
+						q.id === id &&
+						q.active &&
+						q.home === current &&
+						q.min_level <= status.level &&
+						q.energy <= status.player.energy,
+				)
+			)
+				return notice("Refresh your Testnet quests before trading.");
+			report("checking");
+			const sdk = await import("./wallet.ts");
+			const result = await sdk.prepareTrade(
+				network,
+				wallet,
+				id,
+				report,
+				provider,
+			);
+			if (token === session.current) setQuote(result);
+		}, "Couldn’t prepare exchange");
+	}
 	const act: Act = (method, ...args) =>
 		void perform(
 			async (token, report) => {
@@ -759,6 +808,12 @@ function Game({
 			setStage(null);
 			if (quotedRule && status) {
 				showReward(quotedRule, status, atlas.quests);
+			} else if (q.method === "exchange") {
+				say(
+					q.trustline
+						? "Trustline confirmed. Review your swap when ready."
+						: "Exchange confirmed. No need to trade again.",
+				);
 			} else if (q.method === "register") {
 				// The ledger has confirmed the signed name. Profile reads may lag.
 				setRegisteredName(String(q.args[0]));
@@ -1265,6 +1320,7 @@ function Game({
 							))}
 						{page === "Planet" && (
 							<PlanetSheet
+								trade={trade}
 								navigate={navigate}
 								manualRefresh={manualRefresh}
 								loadingTestnet={loadingTestnet}
@@ -1368,16 +1424,22 @@ function Game({
 					<section>
 						<small>Stellar Testnet · {quote.method}</small>
 						<h3>{wallet}</h3>
-						<p>Game contract · {network?.contract}</p>
-						{quote.method.includes("mentor") && (
-							<p className="mentorship-warning">{mentorshipWarning}</p>
-						)}
-						{quote.args.map((_, i) =>
-							quote.method === "claim_soroban" && i === 2 ? null : (
-								<p key={String(i)}>
-									{quote.labels[i]} · {reviewValue(quote, i, atlas)}
-								</p>
-							),
+						{quote.method === "exchange" ? (
+							quote.details.map((detail) => <p key={detail}>{detail}</p>)
+						) : (
+							<>
+								<p>Game contract · {network?.contract}</p>
+								{quote.method.includes("mentor") && (
+									<p className="mentorship-warning">{mentorshipWarning}</p>
+								)}
+								{quote.args.map((_, i) =>
+									quote.method === "claim_soroban" && i === 2 ? null : (
+										<p key={String(i)}>
+											{quote.labels[i]} · {reviewValue(quote, i, atlas)}
+										</p>
+									),
+								)}
+							</>
 						)}
 						{quotedRule && (
 							<p>
@@ -1399,7 +1461,8 @@ function Game({
 							confirm={confirm}
 							renew={() => {
 								setQuote(null);
-								act(quote.method, ...quote.args);
+								if (quote.method === "exchange") trade(quote.args[0]);
+								else act(quote.method, ...quote.args);
 							}}
 						/>
 					</section>

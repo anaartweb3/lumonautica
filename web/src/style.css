@@ -2556,6 +2556,14 @@ dialog[open]::backdrop {
 	grid-template-columns: 100%;
 	gap: 14px;
 }
+.dex-history summary {
+	cursor: pointer;
+	color: #90e7ff;
+	font-size: 14px;
+}
+.dex-history[open] summary {
+	margin-bottom: 10px;
+}
 .soroban-proof {
 	display: grid;
 	grid-template-columns: 100%;
@@ -2577,6 +2585,15 @@ dialog[open]::backdrop {
 	gap: 8px;
 	font-weight: 600;
 	color: #7ff4d7;
+}
+.sheet .soroban-proof:has(input[readonly]) .proof-verified {
+	background: #7ff4d7;
+	color: #082c2a;
+	width: fit-content;
+	border-radius: 999px;
+	padding: 5px 10px 5px 8px;
+	font-size: 13px;
+	font-weight: 700;
 }
 .sheet .blend-mission small {
 	color: var(--accent);

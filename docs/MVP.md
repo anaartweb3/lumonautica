@@ -191,7 +191,7 @@ Require admin graph updates to preserve connectivity to Genesis, including inact
 
 ## 7. Quest system and playable launch content
 
-**Current scope.** The shared release 7 map accepts nine destinations. New local contracts accept eleven. Genesis and Meridian award game milestones. Blend checks current Testnet v2.1 positions on-chain. Soroban uses signed receipts for recent successful Testnet transactions. Soroswap, Aquarius, XOXNO, Reflx, Curve, Reflector and Thruput have no protocol quests. Count visits as game activity only. Clearly label previews and avoid implying endorsement. Use verified official links or the reviewed Curve information page.
+**Current scope.** The shared release 7 map accepts nine destinations. New local contracts accept eleven. Genesis and Meridian award game milestones. Blend checks current Testnet v2.1 positions on-chain. Soroban uses signed receipts for recent successful Testnet transactions. The local Soroswap and Aquarius quests share that verifier. XOXNO, Reflx, Curve, Reflector and Thruput have no protocol quests. Count visits as game activity only. Clearly label previews and avoid implying endorsement. Use verified official links or the reviewed Curve information page.
 
 ### Quest definition
 
@@ -207,12 +207,12 @@ Genesis hosts G02–G07. Meridian hosts M01 and M02. The mission log counts acti
 | M02 | Find your mentor | Easy | 1 | 50 | 0 | A mentor accepts the learner’s first successful request. Only the learner earns this award. |
 | G02 | Visit your first external planet | Easy | 1 | 50 | 0 | First arrival at any destination other than Genesis, including previews. |
 | G03 | Visit five different planets | Easy | 1 | 50 | 0 | Any five distinct non-Genesis final destinations on the deployed map. |
-| G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | On Testnet, claim XP for any one B01–B06 quest. Existing verified claims count. |
+| G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | Claim a Blend quest or, in the local pilot, a Soroswap or Aquarius quest. Existing verified claims count. |
 | G05 | Complete quests on three different planets | Medium | 3 | 150 | 0 | On Testnet, claim XP for quests on Genesis and two distinct other planets. |
-| G06 | Complete five medium quests | Hard | 5 | 300 | 0 | On Testnet, claim five different Medium quests. The current five are G05, G07, B03, B06 and S01. |
+| G06 | Complete five medium quests | Hard | 5 | 300 | 0 | On Testnet, claim five different Medium quests. Release 7 includes G05, G07, B03, B06 and S01. The local build adds SW02 and A02. |
 | G07 | Visit all planets | Medium | 1 | 100 | 0 | Register at Genesis and land on every other planet on the contract map. |
 
-G04 version 2 is a Testnet-only milestone. It uses the earliest recorded B01–B06 claim on the same game contract and wallet, including before the upgrade. A visit, a position, or an external link alone never qualifies. The player can claim the Genesis bonus once on Genesis, even after closing the position. Meridian quests and Soroban receipts, including S02, do not qualify. Never show a claim button without the game's entitlement.
+G04 is a Testnet-only milestone. Version 2 in release 7 uses the earliest recorded B01–B06 claim on the same game contract and wallet. Local version 3 also accepts SW01, SW02, A01 and A02 and preserves earlier awards. A visit, a position, or an external link alone never qualifies. The player can claim the Genesis bonus once on Genesis, even after closing the position. Meridian quests and Soroban receipts, including S02, do not qualify. Never show a claim button without the game's entitlement.
 
 Release 7 activates G05 and G06 as fixed version 2 milestones on Testnet. The contract reads lifetime claim counters on status and claim, so earlier achievements qualify without a migration. Claim either reward once on Genesis. G05 uses the home recorded with each award. A legacy G01 award counts toward Genesis even though ID 1 now appears as M01 on Meridian. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
 
@@ -222,7 +222,7 @@ G07 counts each final destination once. Genesis counts on registration. Release 
 
 **Founder route.** At level 1 create a guild, visit Soroswap and fly back to Genesis for G02. Continue via Soroban to Meridian and claim M01. The founder reaches level 2 and contributes two levels to the guild.
 
-The five core quests (G02, G03, G07, M01 and M02) offer 300 XP. The [full Testnet catalog](../README.md) offers **1,500 XP across 17 quests**, enough for level 6 from a new account. Skipping borrowing leaves 15 quests worth 1,100 XP, enough for level 5. B06 requires a loan and G06 requires B06. G06 also needs S01, so a player without that award cannot finish G06 while the verifier is disabled. Never seed fake achievements on a public deployment. Recheck reachability after map or quest edits, including a route to level 2 without a guild creation fee.
+The five core quests (G02, G03, G07, M01 and M02) offer 300 XP. The shared Testnet game offers **1,500 XP across 17 quests**. On release 7, skipping B06 also rules out G06, leaving 1,100 XP. With verification active the local [exchange pilot](../README.md#soroswap-and-aquarius-testnet-pilot) brings the total to **1,800 XP across 21 quests**. Skipping B06 still allows G06, leaving 1,700 XP and level 6. Never seed fake achievements on a public deployment. Recheck reachability after map or quest edits, including a route to level 2 without a guild creation fee.
 
 ### Meridian and mentorship
 
@@ -251,6 +251,12 @@ Claim on the active Blend planet. The contract checks the player's position and 
 
 **Retired reward.** B07 (Debt free, ID 14) is excluded from all mission lists, previews, progress and available XP, even when release 2 still advertises it. A repayment can leave a small debt that the player lacks the test asset to clear. The release 3 upgrade rejects new claims. Keep the ID reserved and preserve prior awards, XP and profile history.
 
+### Soroswap and Aquarius quests
+
+The [pilot walkthrough](../README.md#soroswap-and-aquarius-testnet-pilot) lists rewards and spending limits. Planet 1 hosts SW01 and SW02 (IDs 19 and 20). Planet 3 hosts A01 and A02 (IDs 21 and 22). Both use the same test USDC as Blend. Each quest accepts an independent transaction. No prerequisite swap is needed if the wallet already holds the tokens.
+
+Swaps require a direct positive XLM to USDC trade paid by and settled to the player. Liquidity deposits require positive net contributions of both tokens and new shares minted to the player. Only the pinned pool and method for each quest qualify. Registration and verifier activation must precede the action. Check level, location and energy at claim time. The shared receipt and replay rules below apply. No Mainnet transactions, arbitrary routing, approvals for future spending or withdrawals.
+
 ### Soroban technical quests
 
 S01–S03 are active on Soroban (planet 6) in the shared game. Release 6 introduced the pilot. Fresh deployments omit these quests until the administrator activates a dedicated verification key. The API needs the corresponding signer to issue receipts.
@@ -271,7 +277,7 @@ The API looks up the transaction by hash in recent Stellar Testnet RPC history. 
 
 1. Show inactive, locked (with reason), available, in progress, claimable and claimed states. A previously earned unclaimed entitlement takes priority over later edits or deactivation.
 2. Record eligible game milestones such as first visits, guild admission and accepted mentorship by wallet and permanent quest ID. Save the earned version, XP, energy, home, difficulty and evidence. Players can earn milestones away from their home planet. Blend eligibility depends on the position at claim time. Soroban claims require a valid, unexpired receipt.
-3. Derive G04 v2 from permanent Blend claims. When reading status or claiming G05 or G06, check lifetime counters and the player’s current level. G05 and G06 v2 also include earlier claims, excluding retired B07. The evidence records a planet mask for G05 and a Medium quest count for G06. For expansion beyond Genesis, specify versioned counters or baselines for newly enabled objectives. Repeated visits to an already counted location never add another distinct visit.
+3. Derive G04 from permanent qualifying claims under its current version. When reading status or claiming G05 or G06, check lifetime counters and the player’s current level. G05 and G06 v2 also include earlier claims, excluding retired B07. The evidence records a planet mask for G05 and a Medium quest count for G06. For expansion beyond Genesis, specify versioned counters or baselines for newly enabled objectives. Repeated visits to an already counted location never add another distinct visit.
 4. The Lumonaut explicitly clicks **Claim XP** and authorizes one transaction per quest. Read the stored or derived entitlement, verify the Lumonaut and one-time status, refresh energy and check affordability. Derive all XP and cost values from contract state. Atomically consume energy, mark claimed, update totals and counters, credit XP, apply the current guild level delta, evaluate any newly earned milestones and emit events. No automatic XP or recursive payment of dependent awards.
 5. A stored game entitlement survives travel, guild changes, quest edits and deactivation. A changed reward applies only to future earnings. Every claim requires the stored location to match the quest’s home planet. A preview or an intermediate hop cannot satisfy this check. Show eligibility and the required destination in the log while away. Failed or duplicate claims cannot spend game energy or grant additional XP. Version edits never create a second claim on the same ID.
 6. Show the estimated ready time if energy is insufficient. Stored game entitlements have no claim deadline. A position preview or an expired receipt cannot guarantee a reward. After an ambiguous submission, reconcile on-chain state before offering retry. A second tab or indexer replay must not produce another award.
@@ -280,7 +286,7 @@ Quest state is distinct from travel. A Lumonaut can visit and leave an inactive 
 
 ## 8. Implementation architecture
 
-Use Rust and Soroban with one deployable game contract per network and four domain areas. Use the approved stack in section 1 and SDF public Testnet RPC for the shared game. Only the optional S01–S03 pilot uses an off-chain verification key. No separate token, custody or post-quantum component for this release.
+Use Rust and Soroban with one deployable game contract per network and four domain areas. Use the approved stack in section 1 and SDF public Testnet RPC for the shared game. The optional technical and exchange quests share one off-chain verification key. No separate token, custody or post-quantum component for this release.
 
 | Module | Owns | Representative interface |
 |---|---|---|
@@ -352,7 +358,7 @@ Apply these controls during development, CI and release. A passing checklist is 
 | Routes | Two adjacent hops cost 10 in one transaction. Only the final destination increments distinct visits. Deactivating a node still permits entry, transit and exit. Disconnected edits fail. |
 | Progression | Both walkthroughs produce the stated XP and guild levels. Test every threshold immediately below, at and above. Test multi-level awards and overflow rejection. |
 | Claims | Unauthorized, duplicate and concurrent claims cannot double-credit. Earn then travel, change guild, edit reward or deactivate. Original entitlement remains claimable once. Energy shortfall allows retry. |
-| Content | Previews never claim external use. G04 accepts earlier and new verified Blend claims once per wallet. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. S01–S03 reject reused, expired or mismatched proofs. S02 alone cannot unlock G04. G07 pays 100 XP once for a complete map, including verified pre-upgrade completions. Disabled and impossible quests do not block level 2. |
+| Content | Previews never claim external use. G04 accepts earlier and new verified Blend claims and the four local exchange claims once per wallet. G05 requires Genesis plus two distinct others. G06 requires five qualifying claims. S01–S03 reject reused, expired or mismatched proofs. S02 alone cannot unlock G04. G07 pays 100 XP once for a complete map, including verified pre-upgrade completions. Disabled and impossible quests do not block level 2. |
 | Fees | Level 1 can create but cannot join. Payment goes directly to displayed recipient. Stale fee, wrong recipient, insufficient funds or duplicate name rolls back all game changes and creation payment. |
 | Guilds | Capacity race admits only one 50th Lumonaut. No dual membership. Kicks, voluntary exits, transfers and rejoining maintain exact totals. Last exit archives once. Archived identity survives name reuse. |
 | Permissions | Unprivileged changes, cross-guild moderation and invalid promotions fail. Former members lose access to contacts. Unauthenticated reads and stale sessions fail closed. |

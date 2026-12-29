@@ -29,6 +29,18 @@ export const S01 = 16,
 	S03 = 18;
 export const isSorobanQuest = (id: unknown): id is 16 | 17 | 18 =>
 	id === S01 || id === S02 || id === S03;
+export const SW01 = 19,
+	SW02 = 20,
+	A01 = 21,
+	A02 = 22;
+export const dexIds = [SW01, SW02, A01, A02] as const;
+export type DexId = (typeof dexIds)[number];
+export const isDexQuest = (id: unknown): id is DexId =>
+	dexIds.some((quest) => id === quest);
+export const dexHome = (id: DexId) => (id === SW01 || id === SW02 ? 1 : 3);
+export const isDeposit = (id: DexId) => id === SW02 || id === A02;
+export const dexHashKey = (game: string, wallet: string, id: DexId) =>
+	`dex:testnet:${game}:${wallet}:${id}`;
 export const MENTOR_QUEST = 15;
 export const BLEND_XLM = 8;
 export const BLEND_USDC = 9;
@@ -44,15 +56,17 @@ export const isBlendQuest = (id: unknown) =>
 	id >= BLEND_XLM &&
 	id <= BLEND_BORROW;
 export const questCode = (id: number, home?: number) =>
-	isSorobanQuest(id)
-		? `S0${id - 15}`
-		: id === MENTOR_QUEST
-			? "M02"
-			: id === 1 && home === MERIDIAN
-				? "M01"
-				: isBlendQuest(id) || id === RETIRED_B07
-					? `B0${id - BLEND_XLM + 1}`
-					: `G${String(id).padStart(2, "0")}`;
+	isDexQuest(id)
+		? (["SW01", "SW02", "A01", "A02"] as const)[id - SW01]
+		: isSorobanQuest(id)
+			? `S0${id - 15}`
+			: id === MENTOR_QUEST
+				? "M02"
+				: id === 1 && home === MERIDIAN
+					? "M01"
+					: isBlendQuest(id) || id === RETIRED_B07
+						? `B0${id - BLEND_XLM + 1}`
+						: `G${String(id).padStart(2, "0")}`;
 export type Player = {
 	name: string;
 	xp: string;
@@ -344,12 +358,26 @@ export function claimState(q: Quest, s: Status | null) {
 	// the game's entitlement can enable the Genesis reward.
 	if (
 		rule.id === 4 &&
-		rule.version === 2 &&
+		(rule.version === 2 || rule.version === 3) &&
 		rule.active &&
 		s &&
 		!claimed &&
 		!earned
 	) {
+		if (rule.version === 3) {
+			const done = s.claimed.some(
+				({ rule }) => isBlendQuest(rule.id) || isDexQuest(rule.id),
+			);
+			return {
+				rule,
+				claimed,
+				earned,
+				stage: done ? "Protocol XP recorded" : "Requires protocol XP",
+				guidance: done
+					? "Refresh from Testnet to check your Genesis bonus."
+					: rule.description,
+			};
+		}
 		const needsBlend = !s.claimed.some(
 			({ rule }) => rule.home === BLEND_PLANET && isBlendQuest(rule.id),
 		);
@@ -445,8 +473,8 @@ export const errors = [
 	"Travel to the quest’s home planet before claiming XP.",
 	"Your three mentor slots are full. Cancel a request or end a link first.",
 	"Choose a different Lumonaut. You can only have one link or request between two players.",
-	"Receipt expired or no longer valid. Verify the transaction again on Soroban.",
-	"This transaction has already earned Soroban XP.",
+	"Receipt expired or no longer valid. Verify the transaction again on its quest planet.",
+	"This transaction has already earned XP.",
 ];
 export type Problem = { title: string; detail: string; code?: string };
 export type Feedback = string | Problem;

@@ -20,7 +20,15 @@ import {
 	verify,
 } from "../web/src/chain.ts";
 import { proofValue, type Proof, type Receipt } from "../web/src/soroban.ts";
-import { isSorobanQuest, S01, S02, S03 } from "../web/src/game.ts";
+import {
+	dexIds,
+	isDexQuest,
+	isSorobanQuest,
+	S01,
+	S02,
+	S03,
+} from "../web/src/game.ts";
+import { checkExchange, verifyDex } from "../web/src/dex.ts";
 import { pool as blendPool, checkDeployment } from "../web/src/blend.ts";
 import type { Deployment } from "./store.ts";
 
@@ -166,7 +174,7 @@ export function evidence(
 	);
 	const at = transactionTime(tx.createdAt);
 	requireFact(
-		isSorobanQuest(id) &&
+		(isSorobanQuest(id) || isDexQuest(id)) &&
 			ctx.active &&
 			ctx.registered != null &&
 			tx.ledger >= n.first &&
@@ -239,7 +247,15 @@ export function evidence(
 		);
 		const call = host.value;
 		target = Address.fromScAddress(call.contractAddress).toString();
-		if (id === S02) {
+		if (isDexQuest(id)) {
+			try {
+				checkExchange(id, wallet, call, auth, tx.returnValue, meta[0].events);
+			} catch {
+				throw new Ineligible(
+					"Use the matching in-game Testnet swap or liquidity deposit from this wallet. Transfers and other pools don’t qualify.",
+				);
+			}
+		} else if (id === S02) {
 			requireFact(
 				target === blendPool &&
 					call.functionName.toString() === "submit" &&
@@ -345,6 +361,23 @@ export function attestor(n: Deployment, env = process.env): Attest | undefined {
 			throw Error("Verifier unavailable");
 		const proof = evidence(n, request, context, transaction);
 		if (id === S02) await verifyBlendHistory(proof.ledger);
+		if (isDexQuest(id)) {
+			const { contracts, latestLedger } = await verifyDex(id, proof.ledger);
+			// Require uninterrupted code history through the snapshot. Include
+			// both the Aquarius tag owner and the contracts using its code.
+			const history = await server.getEvents({
+				startLedger: proof.ledger,
+				filters: [{ type: "system", contractIds: contracts }],
+				limit: 1,
+			});
+			requireFact(
+				latestLedger >= proof.ledger &&
+					history.oldestLedger <= proof.ledger &&
+					history.latestLedger >= latestLedger &&
+					history.events.length === 0,
+				"Couldn’t confirm the pool’s code history for this transaction.",
+			);
+		}
 		return {
 			proof,
 			signature: hex(
@@ -367,7 +400,7 @@ export function verificationRoute(app: FastifyInstance, attest: Attest) {
 					properties: {
 						wallet: { type: "string", pattern: "^G[A-Z2-7]{55}$" },
 						tx: { type: "string", pattern: "^[a-f0-9]{64}$" },
-						id: { type: "integer", enum: [S01, S02, S03] },
+						id: { type: "integer", enum: [S01, S02, S03, ...dexIds] },
 					},
 				},
 			},

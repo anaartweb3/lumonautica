@@ -10,6 +10,13 @@ const HOME: u32 = 6;
 const DEPLOY: u32 = 16;
 const CALL: u32 = 17;
 const UPGRADE: u32 = 18;
+const SW01: u32 = 19;
+const SW02: u32 = 20;
+const A01: u32 = 21;
+const A02: u32 = 22;
+pub const DEX_IDS: [u32; 4] = [SW01, SW02, A01, A02];
+const SOROSWAP_ROUTER: &str = "CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD";
+const AQUARIUS_POOL: &str = "CBXVVJ5BOTUVRPXUY54LXFILWC4ZTJWRP2GIVHBMOEAOPHSLGHBG3NNP";
 #[cfg(test)]
 mod tests;
 pub const IDS: [u32; 3] = [DEPLOY, CALL, UPGRADE];
@@ -108,7 +115,40 @@ pub fn context(e: &Env, a: &Address) -> ProofContext {
 }
 
 pub fn rule(e: &Env, id: u32) -> Quest {
+    let home = match id {
+        SW01 | SW02 => 1,
+        A01 | A02 => 3,
+        _ => HOME,
+    };
     let (name, description, objective, min_level, difficulty) = match id {
+        SW01 => (
+            "First swap",
+            "Swap test XLM for Blend test USDC on Soroswap.",
+            Objective::Swap,
+            1,
+            1,
+        ),
+        SW02 => (
+            "Liquidity provider",
+            "Add test XLM and Blend test USDC to the Soroswap pool and receive new pool shares.",
+            Objective::Liquidity,
+            2,
+            2,
+        ),
+        A01 => (
+            "Aquarius trader",
+            "Swap test XLM for Blend test USDC in the Aquarius pool.",
+            Objective::Swap,
+            1,
+            1,
+        ),
+        A02 => (
+            "Ocean of liquidity",
+            "Add test XLM and Blend test USDC to the Aquarius pool and receive new pool shares.",
+            Objective::Liquidity,
+            2,
+            2,
+        ),
         DEPLOY => (
             "First Deployment",
             "Deploy a Wasm contract directly from your Testnet wallet. Uploading code alone does not count.",
@@ -134,8 +174,8 @@ pub fn rule(e: &Env, id: u32) -> Quest {
     };
     Quest {
         id,
-        home: HOME,
-        active: true,
+        home,
+        active: galaxy::planet(e, home).active,
         version: 1,
         name: String::from_str(e, name),
         description: String::from_str(e, description),
@@ -150,7 +190,7 @@ pub fn rule(e: &Env, id: u32) -> Quest {
 pub fn verify(e: &Env, a: &Address, id: u32, proof: Proof, signature: BytesN<64>) -> Award {
     let q = rule(e, id);
     let ctx = context(e, a);
-    assert_with_error!(e, ctx.active, Error::Unavailable);
+    assert_with_error!(e, ctx.active && q.active, Error::Unavailable);
     let auth = ctx.verifier.key.unwrap();
     let Some(AddressPayload::AccountIdPublicKeyEd25519(key)) = auth.to_payload() else {
         panic_with_error!(e, Error::Config)
@@ -201,6 +241,21 @@ pub fn verify(e: &Env, a: &Address, id: u32, proof: Proof, signature: BytesN<64>
         .to_xdr(e);
     e.crypto().ed25519_verify(&key, &message, &signature);
     match id {
+        SW01 | SW02 | A01 | A02 => {
+            // The verifier attests the exact call, asset transfers and outcome.
+            // Claims never move funds or call the exchange.
+            let target = if matches!(id, SW01 | SW02) {
+                SOROSWAP_ROUTER
+            } else {
+                AQUARIUS_POOL
+            };
+            assert_with_error!(
+                e,
+                proof.target == Address::from_str(e, target)
+                    && proof.salt == BytesN::from_array(e, &[0; 32]),
+                Error::Receipt
+            );
+        }
         DEPLOY => {
             let derived = e
                 .deployer()

@@ -114,6 +114,7 @@ impl Game {
                 .into_iter()
                 .chain([quests::blend::RETIRED_DEBT_FREE])
                 .chain(soroban::IDS)
+                .chain(soroban::DEX_IDS)
             {
                 if let Some(q) = get(&e, &Key::Claim(a.clone(), id)) {
                     claimed.push_back(q);
@@ -150,7 +151,7 @@ impl Game {
             quests.push_back(quests::mentor_rule(&e, meridian.active));
         }
         if soroban::enabled(&e) {
-            for id in soroban::IDS {
+            for id in soroban::IDS.into_iter().chain(soroban::DEX_IDS) {
                 quests.push_back(soroban::rule(&e, id));
             }
         }

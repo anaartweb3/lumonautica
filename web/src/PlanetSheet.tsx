@@ -19,6 +19,9 @@ import {
 	isBlendQuest,
 	SOROBAN,
 	isSorobanQuest,
+	dexHome,
+	isDexQuest,
+	type DexId,
 	questCode,
 } from "./game.ts";
 import { SorobanQuest } from "./SorobanQuest.tsx";
@@ -104,6 +107,7 @@ type Props = {
 	select: (id: number) => void;
 	navigate: (page: "Guild" | "Leaderboard" | "Profile") => void;
 	act: Act;
+	trade: (id: DexId) => void;
 	playable: boolean;
 	syncingClaim?: number;
 	pending: ReactNode;
@@ -124,6 +128,7 @@ export function PlanetSheet({
 	select,
 	navigate,
 	act,
+	trade,
 	playable,
 	syncingClaim,
 	pending,
@@ -136,6 +141,18 @@ export function PlanetSheet({
 		p.id,
 	);
 	const sky = useSky();
+	const dex =
+		!readOnly &&
+		p.active &&
+		atlas.quests.some(
+			(q) =>
+				isDexQuest(q.id) &&
+				q.active &&
+				q.home === p.id &&
+				dexHome(q.id) === p.id,
+		)
+			? p
+			: null;
 	const blend = !readOnly && network && p.id === BLEND_PLANET && p.active;
 	const soroban =
 		!readOnly &&
@@ -160,6 +177,7 @@ export function PlanetSheet({
 	function subtitle() {
 		if (readOnly) return "Mainnet · Map preview only";
 		if (loadingTestnet) return "Testnet · Flight preview";
+		if (dex) return `Exchange · ${dex.name} missions`;
 		if (blend)
 			return quests.length
 				? "Lending · Blend missions"
@@ -279,8 +297,10 @@ export function PlanetSheet({
 					{...{ wallet, status, quests, playable, syncingClaim, act }}
 				/>
 			)}
-			{!loadingTestnet && (p.id === 0 || meridian || soroban) && (
+			{!loadingTestnet && (p.id === 0 || meridian || soroban || dex) && (
 				<MissionLog
+					dex={dex}
+					trade={trade}
 					progress={progress}
 					soroban={soroban}
 					wallet={wallet}
@@ -333,6 +353,8 @@ function PlanetProgress({
 }
 
 function MissionLog({
+	dex,
+	trade,
 	soroban,
 	wallet,
 	network,
@@ -354,21 +376,28 @@ function MissionLog({
 	| "status"
 	| "readOnly"
 	| "act"
+	| "trade"
 	| "playable"
 	| "syncingClaim"
 	| "select"
 	| "navigate"
 > & {
 	meridian: boolean;
+	dex: Planet | null;
 	soroban: boolean;
 	progress: ReturnType<typeof explorationProgress> | null;
 }) {
 	const { hideCompleted, filter } = useQuestFilter();
-	const quests = soroban
-		? atlas.quests.filter((q) => q.home === SOROBAN && isSorobanQuest(q.id))
-		: meridian
-			? atlas.quests.filter((q) => q.home === MERIDIAN)
-			: atlas.quests;
+	const quests = dex
+		? atlas.quests.filter(
+				(q) =>
+					q.home === dex.id && isDexQuest(q.id) && dexHome(q.id) === dex.id,
+			)
+		: soroban
+			? atlas.quests.filter((q) => q.home === SOROBAN && isSorobanQuest(q.id))
+			: meridian
+				? atlas.quests.filter((q) => q.home === MERIDIAN)
+				: atlas.quests;
 	const active = quests.filter((q) => q.active);
 	const completed = active.filter((q) =>
 		status?.claimed.some((c) => c.rule.id === q.id),
@@ -383,11 +412,13 @@ function MissionLog({
 			<div className="mission-heading">
 				<div>
 					<h3>
-						{soroban
-							? "Soroban quests"
-							: meridian
-								? "Meridian quests"
-								: "Mission log"}
+						{dex
+							? `${dex.name} quests`
+							: soroban
+								? "Soroban quests"
+								: meridian
+									? "Meridian quests"
+									: "Mission log"}
 					</h3>
 					<div className="mission-progress">
 						{status
@@ -397,6 +428,13 @@ function MissionLog({
 				</div>
 				{filter}
 			</div>
+			{dex && completed < active.length && (
+				<p className="meta">
+					Testnet only · Use the same USDC as Blend (GATA…5V56). Review each
+					transaction in your wallet. Claims link your transaction publicly.
+					This device remembers the confirmed hash until you claim or forget it.
+				</p>
+			)}
 			{soroban && completed < active.length && (
 				<p className="meta">
 					Use a recent transaction from this wallet after registration and quest
@@ -406,11 +444,13 @@ function MissionLog({
 			)}
 			{active.length > 0 && completed === active.length && (
 				<p>
-					{meridian
-						? "You’ve claimed both Meridian rewards."
-						: soroban
-							? "You’ve claimed all Soroban rewards."
-							: "Exploration complete. You’ve claimed all active quests."}
+					{dex
+						? `You’ve claimed both ${dex.name} rewards.`
+						: meridian
+							? "You’ve claimed both Meridian rewards."
+							: soroban
+								? "You’ve claimed all Soroban rewards."
+								: "Exploration complete. You’ve claimed all active quests."}
 				</p>
 			)}
 			{quests
@@ -446,7 +486,7 @@ function MissionLog({
 							{q.id === 4 && !q.active
 								? inactiveBonus
 								: q.id === 4 && earned
-									? "Blend quest verified. Claim your bonus on Genesis."
+									? `${q.version >= 3 ? "Protocol" : "Blend"} quest verified. Claim your bonus on Genesis.`
 									: (guidance ?? q.description)}{" "}
 							{q.id === 1
 								? "Joining requires level 2. Founding is available at level 1."
@@ -465,6 +505,34 @@ function MissionLog({
 						<div className="meta">
 							Level {q.min_level} · +{q.xp} XP · {q.energy} energy
 						</div>
+						{isDexQuest(q.id) &&
+							q.home === dexHome(q.id) &&
+							q.active &&
+							!claimed &&
+							!readOnly &&
+							(!dex ? (
+								<button type="button" onClick={() => select(q.home)}>
+									View {atlas.planets[q.home].name} quest · {questCode(q.id)}{" "}
+									<Icon name="arrow" />
+								</button>
+							) : (
+								status &&
+								network &&
+								stage === "Available" && (
+									<SorobanQuest
+										key={`${wallet}:${network.contract}:${q.id}`}
+										quest={q}
+										enabled={!!network.soroban}
+										exchange={{
+											id: q.id,
+											game: network.contract,
+											trade,
+											name: dex.name,
+										}}
+										{...{ wallet, status, playable, act, syncingClaim }}
+									/>
+								)
+							))}
 						{isSorobanQuest(q.id) &&
 							q.active &&
 							!claimed &&
@@ -517,7 +585,7 @@ function MissionLog({
 									? `Guild #${claimed.evidence}`
 									: q.id === 6
 										? `${claimed.evidence} Medium quests claimed`
-										: isSorobanQuest(q.id)
+										: isSorobanQuest(q.id) || isDexQuest(q.id)
 											? `Testnet ledger ${claimed.evidence}`
 											: atlas.planets
 													.filter((world) => (1 << world.id) & claimed.evidence)

@@ -50,7 +50,7 @@ fn test_env() -> Env {
 }
 
 #[test]
-fn genesis_external_bonus_uses_only_the_claimants_verified_blend_history() {
+fn genesis_external_bonus_preserves_the_claimants_verified_blend_history() {
     let e = test_env();
     let id = game(&e);
     let c = GameClient::new(&e, &id);
@@ -65,10 +65,10 @@ fn genesis_external_bonus_uses_only_the_claimants_verified_blend_history() {
             q.xp,
             q.energy
         ),
-        (4, 2, true, 0, 1, 50, 0)
+        (4, 3, true, 0, 1, 50, 0)
     );
-    assert!(c.try_configure_quest(&4, &2, &false, &1, &0).is_err());
-    assert!(c.try_configure_quest(&4, &2, &true, &999, &0).is_err());
+    assert!(c.try_configure_quest(&4, &3, &false, &1, &0).is_err());
+    assert!(c.try_configure_quest(&4, &3, &true, &999, &0).is_err());
     let visitor = Address::generate(&e);
     c.register(&visitor, &String::from_str(&e, "Visitor"));
     c.travel(&visitor, &vec![&e, 0, 1, HOME]);

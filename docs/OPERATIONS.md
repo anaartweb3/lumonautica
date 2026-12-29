@@ -96,6 +96,12 @@ Release 5 moved ID 1 to Meridian, added M02 and activated G04 v2 without migrati
 
 The expanded Testnet catalog includes B01–B06 (IDs 8–13) at Blend. Before an approved upgrade and after each reset, repeat the [Blend verification](../README.md#blend-v21-testnet-pilot), check the live pool, factory and backstop against the pinned identifiers, and compare the exact token addresses in `contract/src/quests/blend.rs` with the pool's reserve list at indices 0 (XLM), 1 (wETH), 2 (wBTC) and 3 (USDC). Confirm the v2.1 factory returns true for the pinned pool. Disable planet 2 if the deployment changes or becomes unavailable. Travel and past claims remain intact. The rewards have no administrator setter. The game emits both earned and claim events in one successful invocation. Count one achievement per claimant and quest. The indexer does not verify Blend transactions.
 
+### Soroswap and Aquarius pilot rollout
+
+The local candidate adds IDs 19–22 and G04 v3. Release 7 remains unchanged. Deploy the reviewed game upgrade and matching web and API revision together, update the game Wasm pin and preserve the existing verification key. No database migration or index replay is needed. Changing the map is a separate operation. Keep previous receipt signatures scoped to their original release. Recheck a recent transaction for a fresh signature after upgrading.
+
+Before any rollout or after a Testnet reset, compare [Soroswap deployments](https://docs.soroswap.finance/amm/technical-reference/deployed-addresses) and [Aquarius deployments](https://docs.aqua.network/developers/reference/addresses-and-networks) with the [pins](../web/src/dex.ts). Check the router relationships, token order, share contract, executable hashes and Aquarius external references. Rehearse all four quotes with a Testnet wallet and verify actual settlement and the separate on-planet XP claims in a controlled test. Confirm the configured atlas has 21 active quests and 1,800 total XP. A changed pool requires review before updating any pin. Disabling the shared verifier also pauses S01–S03.
+
 ### Soroban quest activation
 
 The shared game activated S01–S03 in release 6 and kept the verifier in release 7. A normal web redeploy needs no `set_verifier` call, new table or re-index. Preserve the journal and backups. Include the deployment and transaction evidence keys in storage maintenance.

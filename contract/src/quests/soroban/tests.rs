@@ -158,7 +158,113 @@ fn external_receipts_cannot_be_enabled_outside_testnet() {
         Err(Ok(Error::Network.into()))
     );
     assert!(!c.proof_context(&admin).active);
-    assert!(c.atlas().quests.iter().all(|q| !IDS.contains(&q.id)));
+    assert!(
+        c.atlas()
+            .quests
+            .iter()
+            .all(|q| !IDS.contains(&q.id) && !DEX_IDS.contains(&q.id))
+    );
+}
+
+#[test]
+fn exchange_receipts_require_the_right_planet_and_count_toward_milestones() {
+    let e = Env::default();
+    let c = setup(&e);
+    let a = address(&e, 1);
+    let vectors = include_str!("../../../../tests/fixtures/dex-vectors.txt");
+    let signer = Address::from_str(&e, vectors.lines().next().unwrap());
+    c.set_verifier(&1, &Some(signer));
+    e.ledger().set_sequence_number(30);
+    e.ledger().set_timestamp(140);
+    let quests = c.atlas().quests;
+    assert_eq!(quests.len(), 21);
+    assert_eq!(quests.iter().map(|q| q.xp).sum::<u32>(), 1800);
+    for (i, id) in DEX_IDS.into_iter().enumerate() {
+        let line = vectors.lines().nth(i + 1).unwrap();
+        let sig = BytesN::from_array(
+            &e,
+            &core::array::from_fn(|j| u8::from_str_radix(&line[2 * j..2 * j + 2], 16).unwrap()),
+        );
+        let target = if i < 2 {
+            SOROSWAP_ROUTER
+        } else {
+            AQUARIUS_POOL
+        };
+        let p = Proof {
+            target: Address::from_str(&e, target),
+            tx: BytesN::from_array(&e, &[id as u8; 32]),
+            salt: BytesN::from_array(&e, &[0; 32]),
+            ledger: id,
+            issued: 30,
+            expires: 150,
+            at: 100 + u64::from(id),
+        };
+        let q = quests.iter().find(|q| q.id == id).unwrap();
+        let difficulty = 1 + (i % 2) as u32;
+        assert_eq!(
+            (q.home, q.min_level, q.xp, q.energy),
+            (
+                if i < 2 { 1 } else { 3 },
+                difficulty,
+                50 * difficulty,
+                5 * difficulty
+            )
+        );
+        assert!(c.try_claim_xp(&a, &id).is_err());
+        if i == 0 || i == 2 {
+            assert_eq!(
+                c.try_claim_soroban(&a, &id, &p, &sig),
+                Err(Ok(Error::ClaimPlanet.into()))
+            );
+            let route = if i == 0 {
+                vec![&e, 0, 1]
+            } else {
+                vec![&e, 1, 0, 3]
+            };
+            c.travel(&a, &route);
+        }
+        if i == 1 {
+            assert_eq!(
+                c.try_claim_soroban(&a, &id, &p, &sig),
+                Err(Ok(Error::Level.into()))
+            );
+            stats(&e, &a, 9);
+            assert!(c.try_claim_soroban(&a, &id, &p, &sig).is_err());
+            stats(&e, &a, 90);
+        }
+        let mut wrong = p.clone();
+        wrong.target = address(&e, 3);
+        assert!(c.try_claim_soroban(&a, &id, &wrong, &sig).is_err());
+        c.claim_soroban(&a, &id, &p, &sig);
+        assert_eq!(
+            c.try_claim_soroban(&a, &id, &p, &sig),
+            Err(Ok(Error::Claimed.into()))
+        );
+    }
+    let status = c.status(&a).unwrap();
+    assert_eq!(
+        (status.player.xp, status.player.energy, status.claimed.len()),
+        (550, 55, 4)
+    );
+    assert_eq!(
+        status
+            .earned
+            .iter()
+            .find(|q| q.rule.id == 4)
+            .unwrap()
+            .evidence,
+        1 << 1
+    );
+    c.travel(&a, &vec![&e, 3, 0]);
+    c.claim_xp(&a, &4);
+    assert!(c.try_claim_xp(&a, &4).is_err());
+    c.claim_xp(&a, &5);
+    e.as_contract(&address(&e, 0), || {
+        assert_eq!(crate::quests::counts(&e, &a).medium, 3)
+    });
+    c.set_verifier(&2, &None);
+    assert_eq!(c.atlas().quests.len(), 14);
+    assert_eq!(c.status(&a).unwrap().claimed.len(), 6);
 }
 
 #[test]

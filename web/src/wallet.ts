@@ -13,9 +13,13 @@ import {
 import varial from "@stellar/varial-sdk";
 import { addr, builder, hex, pass, server, u32, verify } from "./chain.ts";
 import { bytes, proofValue, type Proof } from "./soroban.ts";
+import { buildTrade, checkTrade, type DexQuote } from "./dexTrade.ts";
 import {
 	type Action,
 	actions,
+	dexHashKey,
+	type DexId,
+	isDexQuest,
 	isBlendQuest,
 	type Arg,
 	type Network,
@@ -348,6 +352,8 @@ function finish(
 	saved: string,
 	expires: number,
 	result: rpc.Api.GetTransactionResponse,
+	game: string,
+	wallet: string,
 ) {
 	if (result.status === "NOT_FOUND" && !pastDeadline(result, expires))
 		notice(
@@ -362,6 +368,18 @@ function finish(
 		notice(
 			"Refresh from Testnet before trying again.",
 			"Confirmation unavailable",
+		);
+	// Recover only the public hash, including when a confirmation arrives
+	// after reload. Never save signed envelopes or verifier signatures.
+	const pending = JSON.parse(saved);
+	if (
+		result.status === "SUCCESS" &&
+		isDexQuest(pending.exchange) &&
+		localStorage.getItem(key) === saved
+	)
+		localStorage.setItem(
+			dexHashKey(game, wallet, pending.exchange),
+			pending.id,
 		);
 	// A second tab may have already resolved this hash and submitted a new one.
 	if (localStorage.getItem(key) === saved) localStorage.removeItem(key);
@@ -381,7 +399,7 @@ export async function reconcile(n: Network, a: string) {
 	if (!saved) return;
 	const { id, expires } = JSON.parse(saved);
 	const result = await server.getTransaction(id);
-	return finish(key, saved, expires, result);
+	return finish(key, saved, expires, result, n.contract, a);
 }
 
 // Each game transaction has one Soroban operation. Cap the inclusion bid
@@ -405,6 +423,29 @@ export async function testnetInclusionFee(): Promise<string> {
 	}
 }
 
+export async function prepareTrade(
+	n: Network,
+	a: string,
+	id: DexId,
+	report: Report,
+	provider?: WalletProvider,
+): Promise<DexQuote> {
+	if (!n.soroban || !isDexQuest(id))
+		return notice("Testnet verification unavailable.");
+	await assertWallet(a, provider);
+	if (await reconcile(n, a))
+		return notice("Previous transaction confirmed. Refresh before continuing.");
+	if (localStorage.getItem(dexHashKey(n.contract, a, id)))
+		return notice(
+			"Verify the saved transaction before starting another trade.",
+		);
+	const [source, fee] = await Promise.all([
+		verify(n, a),
+		testnetInclusionFee(),
+	]);
+	report("simulating");
+	return buildTrade(source, fee, id);
+}
 export async function prepare(
 	n: Network,
 	a: string,
@@ -490,7 +531,7 @@ async function sign(
 export async function submit(
 	n: Network,
 	a: string,
-	q: Quote,
+	q: Quote | DexQuote,
 	current: () => boolean,
 	report: Report,
 	provider?: WalletProvider,
@@ -502,6 +543,7 @@ export async function submit(
 	const signed = await sign(q.tx, a, provider, report);
 	if (!current()) return;
 	await verify(n);
+	if (q.method === "exchange") await checkTrade(q.args[0], a, q.trustline);
 	if (!current()) return;
 	// Wallet approval and Wasm verification can outlast the reviewed time bound.
 	if (Date.now() >= expires * 1000)
@@ -513,7 +555,11 @@ export async function submit(
 	const key = storageKey(n, a);
 	if (localStorage.getItem(key))
 		notice("A transaction is pending. Refresh to check its status.");
-	const saved = JSON.stringify({ id, expires });
+	const saved = JSON.stringify({
+		id,
+		expires,
+		exchange: q.method === "exchange" && !q.trustline ? q.args[0] : undefined,
+	});
 	localStorage.setItem(key, saved);
 	report("submitting");
 	const sentAt = performance.now();
@@ -532,7 +578,7 @@ export async function submit(
 	report("confirming", id);
 	const state = await waitForConfirmation(id, current, sentAt, expires);
 	if (!state) return;
-	finish(key, saved, expires, state);
+	finish(key, saved, expires, state, n.contract, a);
 }
 
 export async function waitForConfirmation(

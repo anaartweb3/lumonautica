@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { Networks, StrKey } from "@stellar/stellar-sdk";
 import assert from "node:assert/strict";
 import { application } from "../api/app.ts";
+import { dexTarget } from "../web/src/dex.ts";
 import { local, type Status } from "../web/src/game.ts";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -2880,6 +2881,120 @@ try {
 	await page.keyboard.press("Escape");
 	console.log(
 		"Passed Soroban verification, on-planet review, stale receipt clearing and XP feedback",
+	);
+	await page.evaluate(() => {
+		const status: Status = JSON.parse(
+			sessionStorage.getItem("fixture-player") ?? "null",
+		);
+		status.player.energy = 100;
+		status.player.xp = "300";
+		status.level = 3;
+		sessionStorage.setItem("fixture-player", JSON.stringify(status));
+		document.body.dataset.needsLine = "yes";
+		document.body.dataset.pilotRules = JSON.stringify(
+			[
+				"First swap",
+				"Liquidity provider",
+				"Aquarius trader",
+				"Ocean of liquidity",
+			].map((name, i) => ({
+				id: 19 + i,
+				home: i < 2 ? 1 : 3,
+				active: true,
+				version: 1,
+				difficulty: 1 + (i % 2),
+				min_level: 1 + (i % 2),
+				xp: i % 2 ? 100 : 50,
+				energy: i % 2 ? 10 : 5,
+				name,
+				description:
+					i % 2 ? "Add liquidity." : "Swap test XLM for Blend test USDC.",
+			})),
+		);
+	});
+	const verified: number[] = [];
+	await page.route(`${url}/api/soroban/verify`, (route) => {
+		const data = route.request().postDataJSON();
+		assert.ok([19, 20, 21, 22].includes(data.id));
+		assert.deepEqual(data, {
+			wallet: self,
+			id: data.id,
+			tx: data.id.toString(16).repeat(32),
+		});
+		verified.push(data.id);
+		return route.fulfill({
+			json: {
+				signature: "cd".repeat(64),
+				proof: {
+					tx: data.tx,
+					issued: 30,
+					expires: 150,
+					ledger: data.id,
+					at: 120 + data.id,
+					salt: "00".repeat(32),
+					target: dexTarget(data.id),
+				},
+			},
+		});
+	});
+	for (const [planet, home, code] of [
+		["Soroswap", 1, "SW"],
+		["Aquarius", 3, "A"],
+	] as const) {
+		await click("Profile");
+		await land(0);
+		await page.keyboard.press("Escape");
+		await click("Genesis, current location, quests");
+		await click(`View ${planet} quest · ${code}01`);
+		const exchange = page.getByRole("dialog", { name: planet });
+		await exchange
+			.getByText(`Land on ${planet} to trade and claim XP.`)
+			.first()
+			.waitFor();
+		assert.equal(
+			await exchange.getByRole("button", { name: "Review swap" }).count(),
+			0,
+		);
+		await land(home);
+		if (home === 1) {
+			await click("Review swap");
+			await reviewProof.getByText("Create USDC trustline").waitFor();
+			await click("Confirm in Varial");
+			await exchange.getByRole("button", { name: "Review swap" }).waitFor();
+			assert.deepEqual(verified, []);
+		}
+		for (const [i, action] of [
+			"Review swap",
+			"Review liquidity deposit",
+		].entries()) {
+			const label = `${code}0${i + 1}`;
+			await click(action);
+			await reviewProof.getByText("Trade with test assets").waitFor();
+			await click("Confirm in Varial");
+			const card = exchange.locator("article").filter({ hasText: label });
+			await card.getByText(/Ready to claim · Ledger/).waitFor();
+			if (label === "SW01") {
+				await page.keyboard.press("Escape");
+				await click("Soroswap, current location, quests");
+				await card.getByText(/Ready to claim · Ledger/).waitFor();
+			}
+			await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+			assert.ok(
+				await exchange.evaluate((el) => el.scrollWidth <= el.clientWidth),
+			);
+			await page.screenshot({ path: `test-results/dex-${label}.png` });
+			await card.getByRole("button", { name: "Claim XP" }).click();
+			await reviewProof.getByText(/Reward · (50|100) XP/).waitFor();
+			await click("Confirm in Varial");
+			await reward.getByText(new RegExp(label)).waitFor();
+			await click("Continue");
+		}
+		await exchange.getByText("2 of 2 completed").waitFor();
+		await page.keyboard.press("Escape");
+	}
+	assert.deepEqual(verified, [19, 19, 20, 21, 22]);
+	console.log(
+		"Passed exchange trustline, on-planet trades, saved proof recovery and four XP claims",
 	);
 	await click("Wallet details");
 	await click("Disconnect");

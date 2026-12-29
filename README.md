@@ -10,6 +10,8 @@ The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet rel
 
 The local map has **11 planets**. [Reflector and Thruput](#reflector-and-thruput) support flight previews on the release 7 map. Landing there requires the new contract code and two map additions.
 
+The local [exchange pilot](#soroswap-and-aquarius-testnet-pilot) brings the configured Testnet catalog to **21 quests and 1,800 XP**. It needs a contract upgrade before players can use it on the shared game. The table below describes release 7.
+
 | Claim on | Quests | Count | XP |
 |---|---|---:|---:|
 | Genesis | G02–G07 · Exploration and milestones | 6 | 700 |
@@ -96,7 +98,7 @@ To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.m
 
 G03 accepts any five distinct landings beyond Genesis. M01 preserves the original G01 guild reward. The learner earns M02 for their first accepted mentor.
 
-On Testnet, claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims (G05, G07, B03, B06 and S01). Earlier qualifying awards count.
+On Testnet, claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims (G05, G07, B03, B06 and S01 on release 7). Earlier qualifying awards count.
 
 ## Curve
 
@@ -134,6 +136,23 @@ The [technical quests](docs/MVP.md#soroban-technical-quests) are active on the s
 
 Land on Soroban, enter the recent public transaction hash and choose **Verify transaction**. Check the target and reward before approving the separate **Claim XP** transaction. The claim publicly links the two actions. Never enter secret keys in the game.
 
+## Soroswap and Aquarius Testnet pilot
+
+The local build adds two quests per exchange. Use your registered Stellar Testnet wallet and land on the corresponding planet. The API and game must have the [same active verifier](docs/OPERATIONS.md#soroban-quest-activation). The game uses one XLM/USDC pool per exchange and the same [test USDC issuer as Blend](#blend-v21-verification).
+
+| Quest | Planet | Action | Level | XP | Energy |
+|---|---|---|---:|---:|---:|
+| SW01 · First swap | Soroswap | Swap test XLM for test USDC | 1 | 50 | 5 |
+| SW02 · Liquidity provider | Soroswap | Deposit both assets and receive new shares | 2 | 100 | 10 |
+| A01 · Aquarius trader | Aquarius | Swap test XLM for test USDC | 1 | 50 | 5 |
+| A02 · Ocean of liquidity | Aquarius | Deposit both assets and receive new shares | 2 | 100 | 10 |
+
+1. Choose **Review swap**. If your account lacks this USDC trustline, review and approve that separately first. It reserves test XLM. Review the swap again to spend 1 test XLM. Check the issuer, minimum output and network fee.
+2. At level 2, **Review liquidity deposit** quotes up to 0.25 test XLM and the corresponding amount of USDC, capped at 0.10 test USDC. The app applies a 1% margin to swap output, Soroswap deposit amounts or Aquarius shares. **Liquidity stays in the pool.** The game has no withdrawal flow.
+3. After confirmation the app saves the public transaction hash in this browser and requests verification. Approve **Claim XP** separately on the same planet. Claims publicly link the wallet and transaction. If verification times out, retry with the same hash. **Verify an existing transaction** accepts recent matching direct calls from this wallet while RPC history is available. Transferring shares gives no credit.
+
+Each quest pays once. Claiming any of the four also qualifies for G04 on Genesis. SW02 and A02 are Medium, so G05, G07, S01, SW02 and A02 provide one way to finish G06 without borrowing.
+
 ## Blend v2.1 Testnet pilot
 
 Claim XP for any one B01–B06 quest, then return to **Genesis → Mission log** to claim G04 for another 50 XP at zero energy cost. Earlier Blend awards on this game count. Meridian quests and S02 alone do not unlock G04.
@@ -145,7 +164,7 @@ Use the same wallet on [Blend Testnet](https://testnet.blend.capital/) and selec
 - **B03** · Supply three distinct assets from XLM, USDC, wETH and wBTC. Collateral counts toward supply.
 - **B04** · Claim B01 (XLM) or B02 (USDC). On a later ledger the matching supply and collateral must both be closed. Other loans can remain open. Withdrawing collateral can put a loan [at risk of liquidation](https://docs.blend.capital/users/lending-borrowing/liquidations). Check your borrow limit on Blend before withdrawing.
 - **B05** · Use two different assets as collateral at once. No loan is required.
-- **B06** · Reach level 2 and claim while a qualifying test loan is open. Borrowing can lead to liquidation. You can skip B06 and its dependent milestone G06 and still reach level 5.
+- **B06** · Reach level 2 and claim while a qualifying test loan is open. Borrowing can lead to liquidation. On release 7 you can skip B06 and its dependent milestone G06 and still reach level 5.
 
 B07 is retired. It no longer counts toward progress. Existing achievements and XP stay in the profile.
 

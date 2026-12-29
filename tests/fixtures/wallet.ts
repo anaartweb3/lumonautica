@@ -1,5 +1,6 @@
 import { Account, Asset, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { builder } from "../../web/src/chain.ts";
+import type { DexQuote } from "../../web/src/dexTrade.ts";
 import type { BlendPosition } from "../../web/src/blend.ts";
 import { blendProgress } from "../../web/src/blendMissions.ts";
 import {
@@ -11,6 +12,8 @@ import {
 import {
 	type Action,
 	type Arg,
+	type DexId,
+	dexHashKey,
 	local,
 	type Network,
 	type Status,
@@ -254,14 +257,46 @@ export async function prepare(
 	throw Error("Error(Contract, #2)");
 }
 
+export async function prepareTrade(
+	_: Network,
+	address: string,
+	id: DexId,
+): Promise<DexQuote> {
+	const tx = builder(
+		new Account(address, "0"),
+		Asset.native().contractId(Networks.TESTNET),
+		"fixture",
+		[],
+	);
+	const trustline = document.body.dataset.needsLine === "yes";
+	return {
+		method: "exchange",
+		args: [id],
+		trustline,
+		tx,
+		fee: tx.fee,
+		inclusionFee: tx.fee,
+		details: [trustline ? "Create USDC trustline" : "Trade with test assets"],
+	};
+}
+
 // No wallet prompt or broadcast. Only the in-memory test bundle uses this fixture.
 export async function submit(
 	_: Network,
 	address: string,
-	quote: Quote,
+	quote: Quote | DexQuote,
 	_current: () => boolean,
 	report: Report,
 ) {
+	if (quote.method === "exchange") {
+		if (quote.trustline) delete document.body.dataset.needsLine;
+		else
+			localStorage.setItem(
+				dexHashKey(_.contract, address, quote.args[0]),
+				quote.args[0].toString(16).repeat(32),
+			);
+		return;
+	}
 	if (document.body.dataset.stepTransaction) {
 		for (const stage of [
 			"approval",

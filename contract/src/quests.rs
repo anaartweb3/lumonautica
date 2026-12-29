@@ -31,6 +31,8 @@ pub enum Objective {
     Deployment,
     Invocation,
     Upgrade,
+    Swap,
+    Liquidity,
 }
 #[contracttype]
 #[derive(Clone)]
@@ -197,9 +199,10 @@ pub fn read(e: &Env, id: u32) -> Quest {
         };
         q.energy = 0;
         if id == EXTERNAL {
+            q.version = 3;
             q.description = String::from_str(
                 e,
-                "Claim XP for any Blend quest, then claim this bonus here. Past claims count.",
+                "Claim a Blend, Soroswap or Aquarius reward, then return to Genesis. Past Blend claims count.",
             );
         }
     }
@@ -288,17 +291,16 @@ fn milestone(e: &Env, a: &Address, id: u32) -> Option<Award> {
 // The caller checks the permanent claim record before looking for a reward.
 pub fn pending(e: &Env, a: &Address, id: u32) -> Option<Award> {
     if id == EXTERNAL && blend::testnet(e) {
-        // A permanent claim is the proof. A visit, a live pool position or a
-        // pending reward alone cannot unlock G04. No new Blend call is needed.
-        let at = blend::IDS
+        // Only permanent protocol claims qualify, including earlier Blend rewards.
+        let first = blend::IDS
             .into_iter()
+            .chain(soroban::DEX_IDS)
             .filter_map(|quest| get::<Award>(e, &Key::Claim(a.clone(), quest)))
-            .map(|award| award.at)
-            .min()?;
+            .min_by_key(|award| award.at)?;
         return Some(Award {
             rule: read(e, EXTERNAL),
-            evidence: 1 << blend::HOME,
-            at,
+            evidence: 1 << first.rule.home,
+            at: first.at,
         });
     }
     // Relocate pending G01 to M01 without changing its ID, evidence, XP or

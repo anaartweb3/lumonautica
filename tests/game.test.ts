@@ -18,6 +18,7 @@ import {
 import { blendProgress, missions } from "../web/src/blendMissions.ts";
 import {
 	type Status,
+	dexHashKey,
 	milestoneProgress,
 	questProgress,
 	isBlendQuest,
@@ -323,6 +324,7 @@ test("pending submissions require ledger reconciliation before another attempt",
 	Object.defineProperty(globalThis, "localStorage", {
 		value: {
 			getItem: (k: string) => store.get(k),
+			setItem: (k: string, value: string) => store.set(k, value),
 			removeItem: (k: string) => store.delete(k),
 		},
 		configurable: true,
@@ -368,6 +370,13 @@ test("pending submissions require ledger reconciliation before another attempt",
 	store.set(`pending:testnet:${n.contract}:${account}`, newer);
 	assert.equal(await anotherTab, true);
 	assert.equal(store.get(`pending:testnet:${n.contract}:${account}`), newer);
+	const tx = "cd".repeat(32);
+	store.set(
+		`pending:testnet:${n.contract}:${account}`,
+		JSON.stringify({ id: tx, expires: 201, exchange: 19 }),
+	);
+	await reconcile(n, account);
+	assert.deepEqual([...store], [[dexHashKey(n.contract, account, 19), tx]]);
 });
 
 test("authored map, stable shortest paths and preview-only free route", () => {
