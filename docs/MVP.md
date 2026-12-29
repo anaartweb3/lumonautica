@@ -31,7 +31,7 @@ These decisions define the scope of the MVP.
 
 ### Galaxy
 
-The nine worlds have distinct palettes. Genesis has blue oceans, Soroswap violet lava, Blend green rings, Aquarius pink storm bands, XOXNO multicolored ice and Reflx copper rings. Soroban is a technical world with blue circuitry. Meridian is a diplomatic world with golden cities. Curve has a rainbow current and a curved grid over cobalt seas. Use local surface maps on rotating globes, orbiting moons, star parallax and directional highlights. Allow pausing ambient motion. Provide static views for reduced motion and manual rotation in the planet detail view.
+The eleven worlds on the local map have distinct palettes. Genesis has blue oceans, Soroswap violet lava, Blend green rings, Aquarius pink storm bands, XOXNO multicolored ice and Reflx copper rings. Soroban is a technical world with blue circuitry. Meridian is a diplomatic world with golden cities. Curve has a rainbow current and a curved grid over cobalt seas. Reflector has facets of silver and turquoise ice. Orange streaks race across Thruput. Use local surface maps on rotating globes, orbiting moons, star parallax and directional highlights. Allow pausing ambient motion. Provide static views for reduced motion and manual rotation in the planet detail view.
 
 Hover or focus a world to see the route. Select **Preview flight** to follow the ship through every hop. Keep the route visibly marked as a preview. This is a local visualization with no signing, spending, visit credit or changes to the confirmed location. Show confirmed travel only after ledger confirmation.
 
@@ -171,9 +171,15 @@ Soroban  — Meridian
 Meridian — Aquarius
 Blend    — Curve
 Curve    — XOXNO
+XOXNO    — Reflector
+Reflector — Reflx
+Soroswap — Thruput
+Thruput  — Soroban
 ```
 
 Curve (ID 8) represents [Curve Finance’s Stellar StableSwap deployment](https://news.curve.finance/curve-is-live-on-stellar/). Its panel links to the [Curve Stellar overview on DefiLlama](https://defillama.com/protocol/curve-stellar). The release 4 map edit connected Curve to Blend and XOXNO. Signed landings count toward unique visitors and G07. The **Preview** label means that Curve has no swap or liquidity quests. Only the original eight-planet map uses a display-only Curve.
+
+[Reflector](https://reflector.network/) (ID 9) represents a price oracle. [Stellar Project Thruput](https://stellar.org/blog/foundation-news/introducing-stellar-project-thruput) (ID 10) explores parallel execution. Both support landings on the eleven-planet map. On earlier standard maps, each missing destination is available for flight previews only. These cost no energy and record no visits.
 
 All Lumonauts may visit every planet, including inactive or preview locations. No Lumonaut or guild level gates on travel. Deactivation suspends new qualifying quest activity only. Keep the planet, connections, visit history and existing valid claims. No hard deletion or ID reuse.
 
@@ -185,7 +191,7 @@ Require admin graph updates to preserve connectivity to Genesis, including inact
 
 ## 7. Quest system and playable launch content
 
-**Current scope.** All nine planets accept landings. Genesis and Meridian award game milestones. Blend checks current Testnet v2.1 positions on-chain. Soroban uses signed receipts for recent successful Testnet transactions. Soroswap, Aquarius, XOXNO, Reflx and Curve have no protocol quests. Count visits as game activity only. Clearly label previews and avoid implying endorsement. Use verified official links or the reviewed Curve information page.
+**Current scope.** The shared release 7 map accepts nine destinations. New local contracts accept eleven. Genesis and Meridian award game milestones. Blend checks current Testnet v2.1 positions on-chain. Soroban uses signed receipts for recent successful Testnet transactions. Soroswap, Aquarius, XOXNO, Reflx, Curve, Reflector and Thruput have no protocol quests. Count visits as game activity only. Clearly label previews and avoid implying endorsement. Use verified official links or the reviewed Curve information page.
 
 ### Quest definition
 
@@ -204,15 +210,15 @@ Genesis hosts G02–G07. Meridian hosts M01 and M02. The mission log counts acti
 | G04 | Complete your first external DApp quest | Easy | 1 | 50 | 0 | On Testnet, claim XP for any one B01–B06 quest. Existing verified claims count. |
 | G05 | Complete quests on three different planets | Medium | 3 | 150 | 0 | On Testnet, claim XP for quests on Genesis and two distinct other planets. |
 | G06 | Complete five medium quests | Hard | 5 | 300 | 0 | On Testnet, claim five different Medium quests. The current five are G05, G07, B03, B06 and S01. |
-| G07 | Visit all planets | Medium | 1 | 100 | 0 | Register at Genesis and land on every other planet in the map, including previews. |
+| G07 | Visit all planets | Medium | 1 | 100 | 0 | Register at Genesis and land on every other planet on the contract map. |
 
 G04 version 2 is a Testnet-only milestone. It uses the earliest recorded B01–B06 claim on the same game contract and wallet, including before the upgrade. A visit, a position, or an external link alone never qualifies. The player can claim the Genesis bonus once on Genesis, even after closing the position. Meridian quests and Soroban receipts, including S02, do not qualify. Never show a claim button without the game's entitlement.
 
 Release 7 activates G05 and G06 as fixed version 2 milestones on Testnet. The contract reads lifetime claim counters on status and claim, so earlier achievements qualify without a migration. Claim either reward once on Genesis. G05 uses the home recorded with each award. A legacy G01 award counts toward Genesis even though ID 1 now appears as M01 on Meridian. The two other planets must be distinct from each other and Genesis. Five visits to preview locations do not qualify. For G06 use the difficulty recorded at award time. Never let a quest count itself.
 
-G07 counts each final destination once. Genesis counts on registration. On the nine-planet map the other eight landings must include Curve. Flying through a planet, previewing a route or opening a planet panel gives no credit. Claim the one-time reward on Genesis with no guild requirement. Only a contract entitlement enables the claim. Players who already covered the map at migration qualify immediately. Later map additions expand the target for unfinished players and preserve earned and claimed rewards.
+G07 counts each final destination once. Genesis counts on registration. Release 7 requires eight additional landings, including Curve. The expanded map also requires Reflector and Thruput. Flying through a planet, previewing a route or opening a planet panel gives no credit. Claim the one-time reward on Genesis with no guild requirement. Only a contract entitlement enables the claim. Players who already covered the map at migration qualify immediately. Later map additions expand the target for unfinished players and preserve earned and claimed rewards.
 
-**Free route walkthrough.** Register at Genesis with 100 energy. Land on Soroswap, Blend, Aquarius, XOXNO and Reflx in separate journeys, passing through Aquarius on the last one. Fly back through Aquarius to Genesis. Claim G02 and G03 there for level 2 with 60 energy left. Join a guild for free, land on Meridian via Aquarius and claim M01. Land on Soroban, fly via Genesis, Soroswap and Blend to Curve, then return to Genesis through Blend and Soroswap. Claim G07 for 250 total XP with 10 energy left before regeneration. If another Lumonaut accepts a mentor request, fly to Meridian via Aquarius to claim M02 and reach level 3.
+**Free route on the eleven-planet map.** Register at Genesis with 100 energy. Land on Soroswap, Blend, Aquarius, XOXNO, Reflector and Reflx in separate journeys. Fly back through Aquarius to Genesis. Claim G02 and G03 there for level 2 with 60 energy left. Join a guild for free, land on Meridian via Aquarius and claim M01. Land on Soroban and Thruput, fly via Soroswap and Blend to Curve, then return to Genesis through Blend and Soroswap. Claim G07 for 250 total XP with 10 energy left before regeneration. If another Lumonaut accepts a mentor request, fly to Meridian via Aquarius to claim M02 and reach level 3.
 
 **Founder route.** At level 1 create a guild, visit Soroswap and fly back to Genesis for G02. Continue via Soroban to Meridian and claim M01. The founder reaches level 2 and contributes two levels to the guild.
 

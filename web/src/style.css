@@ -1988,7 +1988,6 @@ label {
 	position: absolute;
 	width: 216%;
 	height: 132%;
-	background-size: 300% 300%;
 	background-repeat: no-repeat;
 }
 .globe canvas {
@@ -2060,6 +2059,24 @@ label {
 			#03dfc9 67%,
 			#103497 78%
 		);
+}
+[data-art="9"] .planet-fallback {
+	--terrain:
+		repeating-conic-gradient(
+			from 25deg at 34% 50%,
+			#dafcff88 0 25deg,
+			transparent 26deg 65deg
+		),
+		linear-gradient(25deg, #29669a, #49e1da, #d6fffc);
+}
+[data-art="10"] .planet-fallback {
+	--terrain: repeating-linear-gradient(
+		58deg,
+		#431126,
+		#af3c12 7%,
+		#ffc467 9%,
+		#44152a 11%
+	);
 }
 [data-art="6"] .planet-fallback {
 	--terrain:

@@ -19,7 +19,7 @@ pub struct Location {
     pub visited: u32,
 }
 
-const SEED: [(&str, &str, &str); 9] = [
+const SEED: [(&str, &str, &str); 11] = [
     (
         "Genesis",
         "Home port of the Lumonauts. Begin your first exploration here.",
@@ -65,6 +65,16 @@ const SEED: [(&str, &str, &str); 9] = [
         "Rainbow currents weave through deep blue seas. This world is home to Curve Finance on Stellar, where StableSwap connects pools of closely priced assets.",
         "https://defillama.com/protocol/curve-stellar",
     ),
+    (
+        "Reflector",
+        "Mirrors of silver ice catch signals from distant markets. Reflector is a decentralized oracle that supplies price feeds to Stellar smart contracts.",
+        "https://reflector.network",
+    ),
+    (
+        "Thruput",
+        "Streams of light race along parallel tracks. Stellar Project Thruput explores how to process many transactions at once on a separate experimental network.",
+        "https://www.thruput.network",
+    ),
 ];
 pub fn init(e: &Env) {
     for (i, (name, desc, url)) in SEED.iter().enumerate() {
@@ -80,11 +90,11 @@ pub fn init(e: &Env) {
         };
         put(e, &Key::Planet(id), &p);
     }
-    // Curve (8) connects Blend (2) and XOXNO (4).
+    // Reflector (9) links XOXNO and Reflx. Thruput (10) links Soroswap and Soroban.
     put(
         e,
         &Key::Graph,
-        &vec![e, 74u32, 5, 266, 181, 264, 8, 129, 72, 20],
+        &vec![e, 74u32, 1029, 266, 181, 776, 520, 1153, 72, 20, 48, 66],
     );
 }
 pub fn graph(e: &Env) -> Vec<u32> {

@@ -372,11 +372,20 @@ test("pending submissions require ledger reconciliation before another attempt",
 
 test("authored map, stable shortest paths and preview-only free route", () => {
 	const { paths, planets, quests } = local;
-	assert.equal(planets.length, 9);
+	assert.equal(planets.length, 11);
 	assert.deepEqual(
 		planets.slice(6).map((p) => p.name),
-		["Soroban", "Meridian", "Curve"],
+		["Soroban", "Meridian", "Curve", "Reflector", "Thruput"],
 	);
+	assert.deepEqual(
+		planets.slice(9).map(({ id, art, url }) => [id, art, url]),
+		[
+			[9, 9, "https://reflector.network"],
+			[10, 10, "https://www.thruput.network"],
+		],
+	);
+	assert.deepEqual(shortest(paths, 0, 9), [0, 3, 4, 9]);
+	assert.deepEqual(shortest(paths, 0, 10), [0, 1, 10]);
 	assert.equal(planets[8].url, "https://defillama.com/protocol/curve-stellar");
 	assert.equal(planets[8].art, 8);
 	assert.deepEqual(shortest(paths, 0, 8), [0, 1, 2, 8]);
@@ -412,7 +421,7 @@ test("authored map, stable shortest paths and preview-only free route", () => {
 	assert.equal(2450n - threshold(7), 350n);
 	assert.equal(xlm("500000000"), "50.0");
 });
-test("Curve previews leave the deployed map, routes and quest scope intact", () => {
+test("new world previews preserve deployed routes and never count as landings", () => {
 	const old = {
 		...local,
 		paths: [74, 5, 10, 181, 8, 8, 129, 72],
@@ -423,7 +432,7 @@ test("Curve previews leave the deployed map, routes and quest scope intact", () 
 	assert.equal(old.planets.length, 8);
 	assert.deepEqual(explorationProgress(old, chart, 1 | (1 << 2)), {
 		count: 2,
-		total: 9,
+		total: 11,
 		remaining: [
 			"Soroswap",
 			"Aquarius",
@@ -432,26 +441,44 @@ test("Curve previews leave the deployed map, routes and quest scope intact", () 
 			"Soroban",
 			"Meridian",
 			"Curve",
+			"Reflector",
+			"Thruput",
 		],
-		previews: ["Curve"],
+		previews: ["Curve", "Reflector", "Thruput"],
 	});
-	assert.equal(explorationProgress(old, chart, 511).count, 8);
-	assert.deepEqual(explorationProgress(local, local, 255), {
-		count: 8,
-		total: 9,
-		remaining: ["Curve"],
-		previews: [],
-	});
-	assert.deepEqual(explorationProgress(local, local, 511), {
-		count: 9,
-		total: 9,
+	for (const paths of [
+		old.paths,
+		[74, 5, 266, 181, 264, 8, 129, 72, 20],
+		[74, 5, 266, 181, 776, 520, 129, 72, 20, 48],
+	]) {
+		const deployed = {
+			...local,
+			paths,
+			planets: local.planets.slice(0, paths.length),
+		};
+		const preview = previewMap(deployed);
+		assert.equal(preview.planets.length, 11);
+		assert.deepEqual(explorationProgress(deployed, preview, 2047), {
+			count: paths.length,
+			total: 11,
+			remaining: local.planets.slice(paths.length).map((p) => p.name),
+			previews: local.planets.slice(paths.length).map((p) => p.name),
+		});
+		for (const { id: a } of deployed.planets)
+			for (const { id: b } of deployed.planets)
+				assert.deepEqual(shortest(preview.paths, a, b), shortest(paths, a, b));
+	}
+	assert.deepEqual(explorationProgress(local, local, 511).remaining, [
+		"Reflector",
+		"Thruput",
+	]);
+	assert.deepEqual(explorationProgress(local, local, 2047), {
+		count: 11,
+		total: 11,
 		remaining: [],
 		previews: [],
 	});
 	assert.deepEqual(shortest(old.paths, 0, 8), []);
-	for (const { id: a } of old.planets)
-		for (const { id: b } of old.planets)
-			assert.deepEqual(shortest(chart.paths, a, b), shortest(old.paths, a, b));
 	assert.equal(previewMap(local), local);
 	const custom = { ...old, paths: [72, 4, 10, 181, 8, 8, 129, 72] };
 	assert.equal(previewMap(custom), custom);

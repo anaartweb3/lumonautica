@@ -8,6 +8,8 @@ Lumonautica is a multiplayer exploration game built around the Stellar ecosystem
 
 The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet release 7 has **9 planets and 17 active quests**. A new Lumonaut can earn **1,500 XP** and reach **level 6**. Mainnet is a read-only preview.
 
+The local map has **11 planets**. [Reflector and Thruput](#reflector-and-thruput) support flight previews on the release 7 map. Landing there requires the new contract code and two map additions.
+
 | Claim on | Quests | Count | XP |
 |---|---|---:|---:|
 | Genesis | G02–G07 · Exploration and milestones | 6 | 700 |
@@ -85,10 +87,10 @@ This automated test runs against disposable local services. It never publishes f
 
 1. Inspect the map, planet list, travel costs and mission log before connecting. Open the leaderboard. An unconfigured deployment has no standings.
 2. Run `bash tools/ledger-test.sh` for the signed, disposable walkthrough. The founder registers, creates an open guild for 50 local XLM, visits Soroswap, returns to Genesis for G02 and continues via Soroban to Meridian for M01.
-3. The explorer lands on Soroswap, Blend, Aquarius, XOXNO and Reflx, then returns through Aquarius to Genesis. Claim G02 and G03 on Genesis for level 2 with 60 energy remaining.
-4. The explorer joins for free and flies via Aquarius to Meridian to claim M01. Land on Soroban, fly via Genesis, Soroswap and Blend to Curve, then return to Genesis to claim G07. The explorer has 250 XP and 10 energy before regeneration. The founder accepts a mentorship request. The explorer returns to Meridian to claim M02, reaching 300 XP and level 3. The test also checks the indexed graph, fee transfer, duplicate rejection and upgrade.
+3. The explorer lands on Soroswap, Blend, Aquarius, XOXNO, Reflector and Reflx, then returns through Aquarius to Genesis. Claim G02 and G03 on Genesis for level 2 with 60 energy remaining.
+4. The explorer joins for free and flies via Aquarius to Meridian to claim M01. Land on Soroban and Thruput, fly via Soroswap and Blend to Curve, then return to Genesis to claim G07. The explorer has 250 XP and 10 energy before regeneration. The founder accepts a mentorship request. The explorer returns to Meridian to claim M02, reaching 300 XP and level 3. The test also checks the indexed graph, fee transfer, duplicate rejection and upgrade.
 
-To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#upgrade-fixtures) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and returns to Genesis to claim G07. It then adds Curve and verifies that landing there cannot award G07 a second time.
+To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.md#upgrade-fixtures) at `target/quest-check/schema1.wasm` and run `TEST_SCHEMA1=1 bash tools/ledger-test.sh` after building the new contract. This optional standalone test checks the old file's digest, completes the map under schema 1, upgrades to schema 2 and adds Curve, Reflector and Thruput. The explorer can still claim the original G07 award once on Genesis.
 
 ## Genesis and Meridian milestones
 
@@ -98,7 +100,7 @@ On Testnet, claim G05 on Genesis at level 3 after claiming XP on Genesis and two
 
 ## Curve
 
-Curve is reachable between Blend and XOXNO. The [release 4 map update](docs/OPERATIONS.md#content-changes) made Curve required for unfinished G07 missions. Earlier awards remain valid. G07 counts nine planets, including Genesis at registration. Curve has no protocol quests yet. Opening [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar) earns no XP.
+Curve is reachable between Blend and XOXNO. The [release 4 map update](docs/OPERATIONS.md#content-changes) made Curve required for unfinished G07 missions. Earlier awards remain valid. On release 7, G07 counts nine planets, including Genesis at registration. Curve has no protocol quests yet. Opening [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar) earns no XP.
 
 To rehearse the map update with the release 3 binary on a local standalone ledger, run these commands after the locked build. The test verifies the fixture hash, upgrades without a migration, adds Curve and checks that eight landings cannot earn a new G07 reward.
 
@@ -106,6 +108,20 @@ To rehearse the map update with the release 3 binary on a local standalone ledge
 mkdir -p target/quest-check
 stellar contract fetch --network testnet --wasm-hash 6721c2ecbf67570b0968fbc0a1ce904acbdb17d5914e5ae2be05c9efacd8abee --out-file target/quest-check/release3.wasm
 TEST_RELEASE3=1 bash tools/ledger-test.sh
+```
+
+## Reflector and Thruput
+
+[Reflector](https://reflector.network/) connects XOXNO and Reflx. [Thruput](https://www.thruput.network/) connects Soroswap and Soroban. These are exploration destinations with no dedicated quests yet. The game makes no oracle calls and stays on the selected network.
+
+On the full map, G07 requires all eleven planets, including Genesis at registration. Only landings on the contract map count. Flight previews are free and give no credit. Expanding the map preserves earned and claimed awards.
+
+To rehearse the [two map additions](docs/OPERATIONS.md#content-changes) after the locked build, run the following commands. The test checks the release 7 fixture hash, upgrades a disposable local instance, verifies both landings and claims an existing nine-planet award.
+
+```sh
+mkdir -p target/quest-check
+stellar contract fetch --network testnet --wasm-hash 0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871 --out-file target/quest-check/release7.wasm
+TEST_RELEASE7=1 bash tools/ledger-test.sh
 ```
 
 ## Soroban Testnet pilot

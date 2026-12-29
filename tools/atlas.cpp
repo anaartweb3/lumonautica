@@ -71,7 +71,7 @@ constexpr int width=1024, height=512;
 const C tint[]={
  {50,193,255},{174,94,255},{65,255,140},{255,78,173},
  {111,232,255},{255,101,46},{33,165,255},{255,201,87},
- {24,224,255}
+ {24,224,255},{113,254,243},{255,132,27}
 };
 C terrain(int id,double u,double v){
  double m=fbm(3*u+50*id,3*v);
@@ -121,6 +121,37 @@ C terrain(int id,double u,double v){
   return sea*(.64+.36*smooth(mesh*9))+C{116,233,255}*
     (.47*exp(-abs(depth-.67+.04*tides)*80)+.35*sat(2*tides-.65));
  }
+ if(id==9){
+  // Faceted ice floes over turquoise water. The second-nearest crystal
+  // defines the cracks so highlights follow the edges as the globe rotates.
+  double x=u*5.7+.34*m+.06*f,y=v*6.8+.28*n+.05*f;
+  double first=10,second=10,face=0;
+  for(int j=floor(y)-1;j<=floor(y)+1;j++)for(int i=floor(x)-1;i<=floor(x)+1;i++){
+   double dx=x-i-.5-.43*noise(i,j),dy=y-j-.5-.43*noise(i+57,j+21);
+   double d=dx*dx+dy*dy;
+   if(d<first){
+    second=first;first=d;
+    face=noise(i+19,j-12)+.4*dx-.2*dy;
+   }else second=min(second,d);
+  }
+  double gap=second-first;
+  C water=mix({5,25,74},{4,182,193},.52+.8*storm+.42*f);
+  C ice=mix({54,145,192},{225,249,255},.58+.58*face+.22*f+.11*grain);
+  C col=mix(water,ice,smooth(.45+1.6*n+.51*m+.34*face)*smooth(gap*16));
+  return col+C{152,255,255}*(exp(-gap*29)*sat(.55+face)+.46*exp(-abs(gap-.09)*75));
+ }
+ if(id==10){
+  // Parallel streams pulse across dark basalt, with separate lanes of
+  // amber and ivory light and a wider glow around each fast-moving core.
+  double flow=v+.12*sin(3*u+.8)+.045*sin(7*u+v)+.024*storm;
+  double lane=flow*17,dist=abs(lane-round(lane));
+  double speed=noise(round(lane),48);
+  double flux=sat(.49+speed*.45+.57*noise(u*3,round(lane))+.08*f);
+  C crust=mix({18,9,38},{131,33,12},.36+.7*n+.54*f+.21*grain);
+  C light=mix({255,61,6},{255,225,129},sat(speed+.25));
+  return crust+C{243,48,1}*(flux*exp(-dist*4.6))+
+   light*(2.1*flux*exp(-dist*16))+C{255,249,200}*(sat(flux*4-2.6)*exp(-dist*38));
+ }
  if(id==6){
   // Metallic plates and luminous printed traces following the meridians.
   double x=(u+pi)*16/pi,y=(v+pi/2)*16/pi;
@@ -158,7 +189,7 @@ void planet(int id,Canvas& posters){
  double radius=300,extent=ringed?2.16:1.32;
  int w=int(2*radius*extent),h=792;
  Canvas img(w,h),front(w,h);
- double slope=id==2?-.32:id==5?.39:id==6?.21:id==8?-.48:-.24;
+ double slope=id==2?-.32:id==5?.39:id==6?.21:id==8?-.48:id==9?.27:id==10?-.62:-.24;
  for(int j=0;j<h;++j)for(int i=0;i<w;++i){
   double x=(i-w*.5)/radius,y=(j-h*.5)/radius,r=hypot(x,y);
   double z=sqrt(max(0.,1-r*r));

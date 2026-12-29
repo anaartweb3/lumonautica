@@ -100,6 +100,8 @@ export type Network = {
 	soroban?: boolean;
 };
 export const CURVE_PLANET = 8;
+export const REFLECTOR_PLANET = 9;
+export const THRUPUT_PLANET = 10;
 export const origins = [
 	"",
 	"https://soroswap.finance",
@@ -110,9 +112,11 @@ export const origins = [
 	"",
 	"",
 	"https://defillama.com/protocol/curve-stellar",
+	"https://reflector.network",
+	"https://www.thruput.network",
 ];
 export const local: Atlas = {
-	paths: [74, 5, 266, 181, 264, 8, 129, 72, 20],
+	paths: [74, 1029, 266, 181, 776, 520, 1153, 72, 20, 48, 66],
 	planets: [
 		"Genesis",
 		"Soroswap",
@@ -123,6 +127,8 @@ export const local: Atlas = {
 		"Soroban",
 		"Meridian",
 		"Curve",
+		"Reflector",
+		"Thruput",
 	].map((name, id) => ({
 		id,
 		name,
@@ -140,6 +146,8 @@ export const local: Atlas = {
 			"The technical heart of the galaxy. Engineers build and test Stellar smart contracts beneath a lattice of electric blue light.",
 			"The diplomatic hub of the galaxy. Delegates from distant worlds gather in golden cities along the equator.",
 			"Rainbow currents weave through deep blue seas. This world is home to Curve Finance on Stellar, where StableSwap connects pools of closely priced assets.",
+			"Mirrors of silver ice catch signals from distant markets. Reflector is a decentralized oracle that supplies price feeds to Stellar smart contracts.",
+			"Streams of light race along parallel tracks. Stellar Project Thruput explores how to process many transactions at once on a separate experimental network.",
 		][id],
 	})),
 	quests: [
@@ -185,21 +193,22 @@ export const local: Atlas = {
 			active: true,
 		}),
 };
-// Only extend the original eight-world map for display. Signed travel and
-// XP eligibility always come from the contract.
+// Only extend known prefixes of the authored map for display. Signed travel
+// and XP eligibility always come from the contract, including between edits.
 export function previewMap(atlas: Atlas): Atlas {
+	const size = atlas.planets.length;
 	if (
-		atlas.planets.length !== CURVE_PLANET ||
-		atlas.paths.length !== CURVE_PLANET ||
-		!atlas.paths.every(
-			(row, i) => row === (local.paths[i] & ~(1 << CURVE_PLANET)),
-		)
+		size < CURVE_PLANET ||
+		size >= local.planets.length ||
+		atlas.paths.length !== size ||
+		!atlas.planets.every((p, i) => p.id === i) ||
+		!atlas.paths.every((row, i) => row === (local.paths[i] & ((1 << size) - 1)))
 	)
 		return atlas;
 	return {
 		...atlas,
 		paths: local.paths,
-		planets: [...atlas.planets, local.planets[CURVE_PLANET]],
+		planets: [...atlas.planets, ...local.planets.slice(size)],
 	};
 }
 // G07 tracks the visible map, including Genesis. A flight preview cannot

@@ -110,6 +110,7 @@ The [offline upgrade tests](../README.md#blend-v21-testnet-pilot) and [standalon
 
 | Fixture | Wasm SHA-256 |
 |---|---|
+| Release 7 | `0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871` |
 | Release 6 | `c91bcc9cefb0bf28aea988da933ec5ec734b1448d9d8076cd47275012e198151` |
 | Release 5 | `fa095764a37b4d72080c02d20a9f2cc9fcb54a439c0dbbf5b6b9dd11006bec9a` |
 | Release 4 | `f2e2038e836ea0681365d7b65255a8a0fee6da3d80ad4d8499b4aef73d53d48f` |

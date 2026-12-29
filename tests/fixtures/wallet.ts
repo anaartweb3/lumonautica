@@ -165,12 +165,11 @@ export async function read(_: Network, method: string, key?: string | number) {
 			delete document.body.dataset.failAtlas;
 			throw new TypeError("Simulated atlas interruption");
 		}
+		const size = Number(document.body.dataset.worlds ?? local.planets.length);
 		return {
 			...local,
-			...(document.body.dataset.eightWorlds && {
-				paths: [74, 5, 10, 181, 8, 8, 129, 72],
-				planets: local.planets.slice(0, 8),
-			}),
+			paths: local.paths.slice(0, size).map((row) => row & ((1 << size) - 1)),
+			planets: local.planets.slice(0, size),
 			quests: [
 				...local.quests
 					.filter((q) => q.id !== 15 || document.body.dataset.meridian)

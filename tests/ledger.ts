@@ -44,7 +44,11 @@ const wasm = await readFile("target/wasm32v1-none/release/lumonautica.wasm");
 // Pinned upgrade fixtures run on Standalone only.
 const schema1 = process.env.TEST_SCHEMA1 === "1";
 const release3 = process.env.TEST_RELEASE3 === "1";
-assert.ok(!(schema1 && release3), "Choose one upgrade fixture");
+const release7 = process.env.TEST_RELEASE7 === "1";
+assert.ok(
+	[schema1, release3, release7].filter(Boolean).length <= 1,
+	"Choose one upgrade fixture",
+);
 const legacy =
 	schema1 || release3
 		? await readFile(
@@ -57,6 +61,14 @@ if (legacy)
 		schema1
 			? "e2845397125aecff91f55f6fa337ab912b8af4a2e0c1a72ff43373dab88074f3"
 			: "6721c2ecbf67570b0968fbc0a1ce904acbdb17d5914e5ae2be05c9efacd8abee",
+	);
+const previous = release7
+	? await readFile("target/quest-check/release7.wasm")
+	: legacy;
+if (release7 && previous)
+	assert.equal(
+		hex(hash(previous)),
+		"0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871",
 	);
 const admin = Keypair.random(),
 	founder = Keypair.random(),
@@ -123,12 +135,13 @@ const existing = await rpcServer.getLedgerEntries(
 if (!existing.entries.length)
 	await signed(admin, Operation.createStellarAssetContract({ asset: native }));
 await signed(admin, Operation.uploadContractWasm({ wasm }));
-if (legacy) await signed(admin, Operation.uploadContractWasm({ wasm: legacy }));
+if (previous)
+	await signed(admin, Operation.uploadContractWasm({ wasm: previous }));
 const owner = admin.publicKey();
 const deployed = await signed(
 	admin,
 	Operation.createCustomContract({
-		wasmHash: hash(legacy ?? wasm),
+		wasmHash: hash(previous ?? wasm),
 		address: new Address(owner),
 		constructorArgs: [
 			addr(owner),
@@ -157,14 +170,12 @@ const publicRead = await rpcServer.simulateTransaction(
 		.build(),
 );
 assert.ok(rpc.Api.isSimulationSuccess(publicRead) && publicRead.result);
-assert.deepEqual(
-	atlas.paths,
-	legacy ? [74, 5, 10, 181, 8, 8, 129, 72] : local.paths,
-);
-assert.deepEqual(
-	atlas.planets,
-	legacy ? local.planets.slice(0, 8) : local.planets,
-);
+function edgesFor(size: number) {
+	return local.paths.slice(0, size).map((row) => row & ((1 << size) - 1));
+}
+const originalSize = legacy ? 8 : release7 ? 9 : 11;
+assert.deepEqual(atlas.paths, edgesFor(originalSize));
+assert.deepEqual(atlas.planets, local.planets.slice(0, originalSize));
 assert.deepEqual(
 	atlas.quests.map(({ objective: _, ...q }: Record<string, unknown>) => q),
 	legacy
@@ -172,12 +183,13 @@ assert.deepEqual(
 		: local.quests,
 );
 assert.equal(atlas.settings.schema, schema1 ? 1 : 2);
-if (release3 && legacy) {
+const expectedRelease = release7 ? 7 : release3 ? 3 : 1;
+if (previous) {
 	// A fresh instance starts at release 1. Reproduce the live release marker.
-	for (const expected of [1, 2])
+	for (let expected = 1; expected < expectedRelease; expected++)
 		await signed(
 			admin,
-			game.call("upgrade", u32(expected), nativeToScVal(hash(legacy))),
+			game.call("upgrade", u32(expected), nativeToScVal(hash(previous))),
 		);
 }
 async function run(a: Keypair, method: Action, ...args: Arg[]) {
@@ -212,7 +224,12 @@ for (const route of [
 	[1, 2],
 	[2, 3],
 	[3, 4],
-	[4, 3, 5],
+	...(previous
+		? [[4, 3, 5]]
+		: [
+				[4, 9],
+				[9, 5],
+			]),
 ])
 	await run(explorer, "travel", route);
 if (!legacy) {
@@ -251,9 +268,9 @@ const claimAll = game.call("claim_xp", addr(explorer.publicKey()), u32(7));
 await assert.rejects(simulate(explorer, claimAll), /Contract, #9/);
 if (!release3) await run(explorer, "travel", [7, 6]);
 const toCurve = [6, 0, 1, 2, 8];
+if (release7) await run(explorer, "travel", toCurve);
 await signed(admin, game.call("offer_admin", addr(founder.publicKey())));
 await signed(founder, game.call("accept_admin"));
-const expectedRelease = release3 ? 3 : 1;
 await signed(
 	founder,
 	game.call("upgrade", u32(expectedRelease), nativeToScVal(hash(wasm))),
@@ -271,11 +288,12 @@ await assert.rejects(
 	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(8))),
 	/Contract, #20/,
 );
-async function addCurve() {
-	// A code upgrade preserves the old graph until an authorized content edit.
-	assert.deepEqual((await read("atlas")).paths, atlas.paths);
-	const curve = xdr.ScVal.scvMap(
-		Object.entries(local.planets[8])
+// A code upgrade preserves the old graph until authorized content edits.
+assert.deepEqual((await read("atlas")).paths, atlas.paths);
+async function addPlanet(id: number) {
+	const paths = edgesFor(id + 1);
+	const planet = xdr.ScVal.scvMap(
+		Object.entries(local.planets[id])
 			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 			.map(
 				([field, value]) =>
@@ -287,20 +305,18 @@ async function addCurve() {
 	);
 	const edit = game.call(
 		"edit_edges",
-		xdr.ScVal.scvVec(local.paths.map(u32)),
-		curve,
+		xdr.ScVal.scvVec(paths.map(u32)),
+		planet,
 	);
 	await signed(founder, edit);
 	await assert.rejects(simulate(founder, edit), /Contract, #/);
 	const expanded = await read("atlas");
-	assert.deepEqual(expanded.paths, local.paths);
-	assert.deepEqual(expanded.planets, local.planets);
+	assert.deepEqual(expanded.paths, paths);
+	assert.deepEqual(expanded.planets, local.planets.slice(0, id + 1));
 }
 if (release3) {
-	await addCurve();
+	await addPlanet(8);
 	await run(explorer, "travel", [7, 6]);
-}
-if (!schema1) {
 	assert.equal(
 		(await read("status", addr(explorer.publicKey()))).location.visited,
 		255,
@@ -309,18 +325,46 @@ if (!schema1) {
 	await run(explorer, "travel", toCurve);
 	console.info("Confirmed G07 requires Curve after eight landings");
 }
+if (!previous) {
+	await run(explorer, "travel", [6, 10]);
+	await assert.rejects(simulate(explorer, claimAll), /Contract, #9/);
+	await run(explorer, "travel", [10, 1, 2, 8]);
+}
+if (schema1) {
+	// A map addition must occur after the migration ledger's timestamp.
+	await run(explorer, "travel", [6, 0]);
+	await addPlanet(8);
+}
+if (previous) {
+	await addPlanet(9);
+	const early = encode("travel", founder.publicKey(), [[7, 6, 10]]);
+	await assert.rejects(
+		simulate(founder, game.call("travel", ...early)),
+		/Contract, #/,
+	);
+	await addPlanet(10);
+	await run(founder, "travel", [7, 3, 5, 9]);
+	await run(founder, "travel", [9, 5, 3, 0, 1, 10]);
+	const founderStatus = await read("status", addr(founder.publicKey()));
+	assert.deepEqual(
+		founderStatus.earned.map((a: { rule: { id: number } }) => a.rule.id),
+		[3],
+	);
+	console.info("Confirmed both map edits and landings after upgrade");
+}
 const ready = await read("status", addr(explorer.publicKey()));
 assert.equal(ready.player.xp, "150");
 assert.equal(ready.earned.length, 1);
 assert.deepEqual(
 	[ready.earned[0].rule.id, ready.earned[0].rule.xp, ready.earned[0].evidence],
-	[7, 100, schema1 ? 255 : 511],
+	[7, 100, schema1 ? 255 : previous ? 511 : 2047],
 );
-await assert.rejects(simulate(explorer, claimAll), /Contract, #22/);
-await run(explorer, "travel", schema1 ? [6, 0] : [8, 2, 1, 0]);
+if (!schema1) {
+	await assert.rejects(simulate(explorer, claimAll), /Contract, #22/);
+	await run(explorer, "travel", [8, 2, 1, 0]);
+}
 await run(explorer, "claim_xp", 7);
 if (schema1) {
-	await addCurve();
 	await run(explorer, "travel", [0, 1, 2, 8]);
 	console.info("Confirmed Curve addition after the eight-planet award");
 }
@@ -336,7 +380,10 @@ assert.deepEqual(
 	],
 	["250", 2, schema1 ? 35 : release3 ? 20 : 10, 4, 0],
 );
-assert.deepEqual(finished.location, { planet: schema1 ? 8 : 0, visited: 511 });
+assert.deepEqual(finished.location, {
+	planet: schema1 ? 8 : 0,
+	visited: previous ? 511 : 2047,
+});
 await assert.rejects(
 	simulate(explorer, game.call("claim_xp", addr(explorer.publicKey()), u32(1))),
 	/Contract, #10/,
@@ -344,10 +391,20 @@ await assert.rejects(
 const evs = await rpcServer.getEvents({
 	startLedger: n.first,
 	filters: [{ type: "contract", contractIds: [id] }],
+	// Older fixture upgrades and multiple map edits can exceed the default page.
+	limit: 1000,
 });
+assert.ok(
+	evs.events.length < 1000,
+	"Standalone walkthrough exceeded one event page",
+);
 const events = evs.events.map((e) => decode(n, e));
 assert.equal(events.filter((x) => x.kind === "claim").length, 6);
-assert.equal(events.filter((x) => x.kind === "earned").length, 6);
+// The founder also earns G03 by landing on both new worlds in upgrade runs.
+assert.equal(
+	events.filter((x) => x.kind === "earned").length,
+	previous ? 7 : 6,
+);
 assert.equal(
 	events.filter((x) => x.kind === "migrate").length,
 	schema1 ? 1 : 0,
@@ -357,7 +414,10 @@ assert.equal(
 	expectedRelease,
 );
 for (const kind of ["planet", "edges"])
-	assert.equal(events.filter((x) => x.kind === kind).length, legacy ? 1 : 0);
+	assert.equal(
+		events.filter((x) => x.kind === kind).length,
+		local.planets.length - originalSize,
+	);
 if (process.env.ISOLATED_PG_URL) {
 	const learner = explorer.publicKey(),
 		mentor = founder.publicKey();
@@ -394,7 +454,7 @@ if (process.env.ISOLATED_PG_URL) {
 		);
 		assert.deepEqual(
 			visits.map((row) => row.visitors),
-			[2, 2, 1, 1, 1, 1, 2, 2, 1],
+			[2, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1],
 		);
 		const board = await rankings(
 			pool,

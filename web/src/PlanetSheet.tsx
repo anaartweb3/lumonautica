@@ -7,6 +7,8 @@ import {
 	type Atlas,
 	shortest,
 	CURVE_PLANET,
+	REFLECTOR_PLANET,
+	THRUPUT_PLANET,
 	MERIDIAN,
 	origins,
 	numberOfVisits,
@@ -167,10 +169,13 @@ export function PlanetSheet({
 		if (p.id === SOROBAN)
 			return soroban ? "Technical · Soroban missions" : "Technical · Preview";
 		if (p.id === 7) return "Diplomatic · Preview";
-		if (p.id === CURVE_PLANET)
-			return previewOnly
-				? "StableSwap · Flight preview only"
-				: "StableSwap · Preview";
+		const category = {
+			[CURVE_PLANET]: "StableSwap",
+			[REFLECTOR_PLANET]: "Price oracle",
+			[THRUPUT_PLANET]: "Parallel execution",
+		}[p.id];
+		if (category)
+			return `${category} · ${previewOnly ? "Flight preview only" : "Preview"}`;
 		return "Preview · travel available · no DApp quests yet";
 	}
 	return (
@@ -216,7 +221,7 @@ export function PlanetSheet({
 			)}
 			{previewOnly ? (
 				<p className="meta">
-					Travel to Curve isn’t enabled on this Testnet map yet. A preview
+					Travel to {p.name} isn’t enabled on this Testnet map yet. A preview
 					flight won’t record a landing.
 				</p>
 			) : (

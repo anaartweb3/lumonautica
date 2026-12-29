@@ -50,6 +50,8 @@ World bosses can aggregate contributions across guilds at Meridian or during a D
 
 The MVP administrator can already add a planet. A sponsor portal, campaigns and paid incentives are separate work.
 
+Plan at least one dedicated quest each for Reflector and Thruput. Define a verifiable completion rule for each before enabling rewards. Opening an external link or previewing a flight earns no XP.
+
 Let verified DApp teams propose missions with a limited time window, contract allowlist, target audience, measurable outcome and capped budget. Publish only after review. Consider coordinated launches when a new integration appears, special Meridian events and follow-up visits rather than payment for transaction volume.
 
 Pilot with recognition only. Compare unique activated wallets, returning wallets and completion rates using published denominators. Treat these as wallet metrics. Do not equate them with unique humans. Require consent and data minimization before introducing analytics.

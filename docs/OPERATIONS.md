@@ -73,11 +73,20 @@ Substitute the following function and arguments after the final double dash. Che
 
 ### Content changes
 
-The seed order is Genesis, Soroswap, Blend, Aquarius, XOXNO, Reflx, Soroban, Meridian and Curve. A new contract starts at schema 2 and release 1. The release counter records this instance’s upgrade history. Use the Wasm hash to identify its code. An upgrade preserves the existing graph. The standalone test compares the local visitor data in `web/src/game.ts` with the initialized Wasm.
+The seed order is Genesis, Soroswap, Blend, Aquarius, XOXNO, Reflx, Soroban, Meridian, Curve, Reflector and Thruput. A new contract starts at schema 2 and release 1. The release counter records this instance’s upgrade history. Use the Wasm hash to identify its code. An upgrade preserves the existing graph. The standalone test compares the local visitor data in `web/src/game.ts` with the initialized Wasm.
 
 Each `edit_edges` addition appends a single ID with version 1 and connects it atomically. For an unchanged six-world fixture, append Soroban (ID and art 6) with masks `[74,5,10,53,8,8,1]`, then Meridian (ID and art 7) with masks `[74,5,10,181,8,8,129,72]`. Inspect the current graph first to preserve any custom routes. The bounds are 24 nodes and eight neighbors per node. Set the display name, ASCII description, active flag, reviewed art index and an empty URL until an origin is verified. Reflx, Soroban and Meridian have no approved external URLs. Changes to approved HTTPS origins require code review at both ends.
 
 The shared game added Curve in release 4 with a separately approved map edit. Its ID and art are 8, version 1, with links to Blend and XOXNO. The live nine-planet masks appear above. Do not append Curve again. For a [legacy release 3 rehearsal](../README.md#curve), verify the original eight masks and absence of ID 8, upgrade the Wasm without migration, then simulate `edit_edges` with the nine masks and the complete `local.planets[8]` record from `web/src/game.ts`. Check the DefiLlama URL, planet and edge events, atlas, G07 and unique visitors. The client can preview Curve on the old graph without recording a visit.
+
+The [Reflector and Thruput rehearsal](../README.md#reflector-and-thruput) uses the standard release 7 graph. A future Testnet rollout needs approval for the replacement Wasm and each map edit. No schema migration is required. After verifying the upgrade and the nine original masks, append one active planet at a time using its full version 1 record from `web/src/game.ts`. Preserve existing routes. Stop if the atlas differs from the expected starting state.
+
+| Planet | ID and art | Neighbors | Resulting masks |
+|---|---|---|---|
+| Reflector | 9 | XOXNO and Reflx | `[74,5,266,181,776,520,129,72,20,48]` |
+| Thruput | 10 | Soroswap and Soroban | `[74,1029,266,181,776,520,1153,72,20,48,66]` |
+
+Simulate each edit first. After each confirmed edit, verify the atlas, approved URL, planet and edge events, visitor counts and G07 eligibility before continuing. Each addition expands the target for unfinished players. Existing awards remain valid.
 
 For new artwork, update the offline baker in `tools/atlas.cpp`, the palette and axis in `web/src/Globe.tsx` and both layouts in `web/src/Galaxy.tsx`. Run the baker with `--planets` to retain the sky. Include the surface texture, static poster and any foreground ring layer. Check reduced motion and animated views on narrow screens and desktop. Test the free route and maximum ledger footprint before publishing.
 
