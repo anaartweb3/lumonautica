@@ -6,11 +6,11 @@ Lumonautica is a multiplayer exploration game built around the Stellar ecosystem
 
 [Play on Stellar Testnet](https://lumonautica.vercel.app/) · [Public configuration](https://lumonautica.vercel.app/api/config) · [Hosting and release settings](docs/VERCEL.md)
 
-The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet release 7 has **9 planets and 17 active quests**. A new Lumonaut can earn **1,500 XP** and reach **level 6**. Mainnet is a read-only preview.
+The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet release 8 has **11 planets and 21 active quests**. A new Lumonaut can earn **1,800 XP** and reach **level 6**. Mainnet is a read-only preview.
 
-The local map has **11 planets**. [Reflector and Thruput](#reflector-and-thruput) support flight previews on the release 7 map. Landing there requires the new contract code and two map additions.
+[Reflector and Thruput](#reflector-and-thruput) are reachable on Testnet. The [exchange pilot](#soroswap-and-aquarius-testnet-pilot) adds a swap and a liquidity quest on each of Soroswap and Aquarius.
 
-The local [exchange pilot](#soroswap-and-aquarius-testnet-pilot) brings the configured Testnet catalog to **21 quests and 1,800 XP**. It needs a contract upgrade before players can use it on the shared game. The table below describes release 7.
+See the [verified upgrade and map transactions](docs/SECURITY.md#deployed-testnet-release).
 
 | Claim on | Quests | Count | XP |
 |---|---|---:|---:|
@@ -18,6 +18,8 @@ The local [exchange pilot](#soroswap-and-aquarius-testnet-pilot) brings the conf
 | Blend | B01–B06 · Testnet v2.1 positions | 6 | 400 |
 | Soroban | S01–S03 · Verified transactions | 3 | 300 |
 | Meridian | M01–M02 · Guilds and mentorship | 2 | 100 |
+| Soroswap | SW01–SW02 · Swap and liquidity | 2 | 150 |
+| Aquarius | A01–A02 · Swap and liquidity | 2 | 150 |
 
 ## Judge walkthrough
 
@@ -98,11 +100,11 @@ To exercise the upgrade path, place the [reviewed schema 1 Wasm](docs/SECURITY.m
 
 G03 accepts any five distinct landings beyond Genesis. M01 preserves the original G01 guild reward. The learner earns M02 for their first accepted mentor.
 
-On Testnet, claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims (G05, G07, B03, B06 and S01 on release 7). Earlier qualifying awards count.
+On Testnet, claim G05 on Genesis at level 3 after claiming XP on Genesis and two other planets. Claim G06 there at level 5 after five Medium claims from G05, G07, B03, B06, S01, SW02 and A02. Earlier qualifying awards count.
 
 ## Curve
 
-Curve is reachable between Blend and XOXNO. The [release 4 map update](docs/OPERATIONS.md#content-changes) made Curve required for unfinished G07 missions. Earlier awards remain valid. On release 7, G07 counts nine planets, including Genesis at registration. Curve has no protocol quests yet. Opening [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar) earns no XP.
+Curve is reachable between Blend and XOXNO. The [release 4 map update](docs/OPERATIONS.md#content-changes) made Curve required for unfinished G07 missions. Earlier awards remain valid. On release 8, G07 counts eleven planets, including Genesis at registration. Curve has no protocol quests yet. Opening [Curve Stellar on DefiLlama](https://defillama.com/protocol/curve-stellar) earns no XP.
 
 To rehearse the map update with the release 3 binary on a local standalone ledger, run these commands after the locked build. The test verifies the fixture hash, upgrades without a migration, adds Curve and checks that eight landings cannot earn a new G07 reward.
 
@@ -138,7 +140,7 @@ Land on Soroban, enter the recent public transaction hash and choose **Verify tr
 
 ## Soroswap and Aquarius Testnet pilot
 
-The local build adds two quests per exchange. Use your registered Stellar Testnet wallet and land on the corresponding planet. The API and game must have the [same active verifier](docs/OPERATIONS.md#soroban-quest-activation). The game uses one XLM/USDC pool per exchange and the same [test USDC issuer as Blend](#blend-v21-verification).
+Release 8 adds two quests per exchange. Use your registered Stellar Testnet wallet and land on the corresponding planet. The API and game must have the [same active verifier](docs/OPERATIONS.md#soroban-quest-activation). The game uses one XLM/USDC pool per exchange and the same [test USDC issuer as Blend](#blend-v21-verification).
 
 | Quest | Planet | Action | Level | XP | Energy |
 |---|---|---|---:|---:|---:|
@@ -164,7 +166,7 @@ Use the same wallet on [Blend Testnet](https://testnet.blend.capital/) and selec
 - **B03** · Supply three distinct assets from XLM, USDC, wETH and wBTC. Collateral counts toward supply.
 - **B04** · Claim B01 (XLM) or B02 (USDC). On a later ledger the matching supply and collateral must both be closed. Other loans can remain open. Withdrawing collateral can put a loan [at risk of liquidation](https://docs.blend.capital/users/lending-borrowing/liquidations). Check your borrow limit on Blend before withdrawing.
 - **B05** · Use two different assets as collateral at once. No loan is required.
-- **B06** · Reach level 2 and claim while a qualifying test loan is open. Borrowing can lead to liquidation. On release 7 you can skip B06 and its dependent milestone G06 and still reach level 5.
+- **B06** · Reach level 2 and claim while a qualifying test loan is open. Borrowing can lead to liquidation. You can skip B06, finish G06 using other Medium quests and still reach level 6.
 
 B07 is retired. It no longer counts toward progress. Existing achievements and XP stay in the profile.
 

@@ -1,6 +1,6 @@
 # Shared Testnet on Vercel Hobby and Neon Free
 
-The [shared game](https://lumonautica.vercel.app/) runs on Stellar Testnet **release 7, schema 2**. The [public configuration](https://lumonautica.vercel.app/api/config) reports guild contacts and Soroban verification enabled. The [on-chain atlas](OPERATIONS.md#contract-administration) lists nine planets and 17 active quests. A player’s wallet signs each game transaction.
+The [shared game](https://lumonautica.vercel.app/) uses Stellar Testnet **release 8, schema 2**. The [public configuration](https://lumonautica.vercel.app/api/config) reports guild contacts and Soroban verification enabled. The [on-chain atlas](OPERATIONS.md#contract-administration) lists 11 planets and 21 active quests. A player’s wallet signs each game transaction.
 
 Use sections 1 and 2 for initial setup or configuration checks. For an existing installation with web-only changes, go to [Publish and verify](#3-publish-and-verify). Keep the contract, Wasm pin, original deployment ledger and journal intact. Publication stays with the project owner. Contract changes require [separate approval](SECURITY.md#deployed-testnet-release).
 
@@ -27,22 +27,22 @@ Restrict access to the project and database. Do not expose the tables through a 
 
 In **Settings → Environment Variables** check the existing `DATABASE_URL` name without revealing it. Set the following values for this release. The website environment is Production and the Stellar network stays Testnet. Leave the system variables enabled so the function can check `VERCEL_ENV`.
 
-| Name | Release 7 value |
+| Name | Release 8 value |
 |---|---|
 | APP_ORIGIN | `https://lumonautica.vercel.app` |
 | GAME_NETWORK | `testnet` |
 | TESTNET_CONTRACT | `CCQHA2X7WSQVNLMWJD7V3P5U3K5UNV24RBIVJ5E7KQQPVPTUQDCDXIPD` |
-| TESTNET_WASM_HASH | `0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871` |
+| TESTNET_WASM_HASH | `de05369cdf24486ebaebc056a29b42dfd2af7d6b9f23276aef0517cf006f3e69` |
 | TESTNET_FIRST_LEDGER | `6474287` |
 
-Use the original deployment ledger even after an in-place upgrade. The exact origin has no trailing slash. Check these values against the approved deployment record on each release. An empty deployment configuration returns visitor mode. A partial configuration fails closed.
+For the release 7 to 8 transition, update only `TESTNET_WASM_HASH` in Production and deploy the matching frontend and API. Keep the existing verifier, database and original deployment ledger. The exact origin has no trailing slash. Check these values against the approved deployment record on each release. An empty deployment configuration returns visitor mode. A partial configuration fails closed.
 
 Use **Secret** (formerly **Sensitive**) for all secrets. Enter them privately in the dashboard. Never put secrets in chat, screenshots, command arguments, Git, the frontend, or `VITE_*`. Never upload the deployer, administrator, fee recipient or any player's secret.
 
 | Name | Purpose |
 |---|---|
 | CRON_SECRET | Required for the daily job. Use a password manager to generate a dedicated random 64-character hexadecimal value. |
-| TESTNET_RECEIPT_SECRET | Optional for S01–S03. Use only the dedicated verifier seed whose public key matches the active on-chain verifier. Keep this identity separate from SEP-10. A new key requires separate on-chain authorization. |
+| TESTNET_RECEIPT_SECRET | Required for S01–S03, SW01–SW02 and A01–A02. Use only the dedicated verifier seed whose public key matches the active on-chain verifier. Keep this identity separate from SEP-10. A new key requires separate on-chain authorization. |
 | AUTH_SECRET | Optional contacts. A fresh, dedicated, unfunded SEP-10 Ed25519 Stellar secret seed. |
 | CONTACT_KEY | Optional contacts. Independent 32 random bytes in standard padded base64. Back it up separately from Neon. |
 

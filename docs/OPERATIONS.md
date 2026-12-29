@@ -4,7 +4,7 @@
 
 The [MVP specification](MVP.md) defines the game. The [judge walkthrough](../README.md#judge-walkthrough) uses the [shared Stellar Testnet game](https://lumonautica.vercel.app/). The [local preview](../README.md#explore-locally) uses a loopback API and can run without a wallet, credentials or a database.
 
-The shared game runs **release 7, schema 2** with nine planets, 17 active quests, guild contacts and Soroban verification. [Vercel](../web/vercel.json) serves the built site and Fastify on one HTTPS origin. Indexed reads and scheduled maintenance update the private Neon PostgreSQL journal. No operator laptop or public database access is required for players. See the [production settings](VERCEL.md#2-configure-production-only) and [approval record](SECURITY.md#deployed-testnet-release).
+The shared game runs **release 8, schema 2** with eleven planets, 21 active quests, guild contacts and Soroban verification. [Vercel](../web/vercel.json) serves the built site and Fastify on one HTTPS origin. Indexed reads and scheduled maintenance update the private Neon PostgreSQL journal. No operator laptop or public database access is required for players. See the [production settings](VERCEL.md#2-configure-production-only) and [approval record](SECURITY.md#deployed-testnet-release).
 
 ## Configuration and launch
 
@@ -24,7 +24,7 @@ Use [.env.example](../.env.example) as an inventory of server variables. Supply 
 | DATABASE_URL | Dedicated PostgreSQL database. Use verified TLS outside localhost. |
 | AUTH_SECRET | Dedicated Testnet SEP-10 signing identity from the service secret store. It has no administrative authority. |
 | CONTACT_KEY | Independent 32 random bytes encoded as base64, kept separately from backups |
-| TESTNET_RECEIPT_SECRET | Dedicated API-only signer matching the approved on-chain verifier for S01–S03. Keep separate from all other identities. |
+| TESTNET_RECEIPT_SECRET | Dedicated API-only signer matching the approved on-chain verifier for S01–S03, SW01–SW02 and A01–A02. Keep separate from all other identities. |
 | CRON_SECRET | Independent high-entropy bearer secret for hosted maintenance only. |
 
 For local development with a configured Testnet game, start `npm run api` and then `npm run indexer` against a separate local database. Both initialize the schema. The API verifies the Wasm before initialization and the worker verifies it before syncing and periodically thereafter. Without deployment coordinates the API returns `null` at `/api/config` and the preview needs no worker.
@@ -77,9 +77,9 @@ The seed order is Genesis, Soroswap, Blend, Aquarius, XOXNO, Reflx, Soroban, Mer
 
 Each `edit_edges` addition appends a single ID with version 1 and connects it atomically. For an unchanged six-world fixture, append Soroban (ID and art 6) with masks `[74,5,10,53,8,8,1]`, then Meridian (ID and art 7) with masks `[74,5,10,181,8,8,129,72]`. Inspect the current graph first to preserve any custom routes. The bounds are 24 nodes and eight neighbors per node. Set the display name, ASCII description, active flag, reviewed art index and an empty URL until an origin is verified. Reflx, Soroban and Meridian have no approved external URLs. Changes to approved HTTPS origins require code review at both ends.
 
-The shared game added Curve in release 4 with a separately approved map edit. Its ID and art are 8, version 1, with links to Blend and XOXNO. The live nine-planet masks appear above. Do not append Curve again. For a [legacy release 3 rehearsal](../README.md#curve), verify the original eight masks and absence of ID 8, upgrade the Wasm without migration, then simulate `edit_edges` with the nine masks and the complete `local.planets[8]` record from `web/src/game.ts`. Check the DefiLlama URL, planet and edge events, atlas, G07 and unique visitors. The client can preview Curve on the old graph without recording a visit.
+The shared game added Curve in release 4 with a separately approved map edit. Its ID and art are 8, version 1, with links to Blend and XOXNO. The historical nine-planet masks appear above. Do not append Curve again. For a [legacy release 3 rehearsal](../README.md#curve), verify the original eight masks and absence of ID 8, upgrade the Wasm without migration, then simulate `edit_edges` with the nine masks and the complete `local.planets[8]` record from `web/src/game.ts`. Check the DefiLlama URL, planet and edge events, atlas, G07 and unique visitors. The client can preview Curve on the old graph without recording a visit.
 
-The [Reflector and Thruput rehearsal](../README.md#reflector-and-thruput) uses the standard release 7 graph. A future Testnet rollout needs approval for the replacement Wasm and each map edit. No schema migration is required. After verifying the upgrade and the nine original masks, append one active planet at a time using its full version 1 record from `web/src/game.ts`. Preserve existing routes. Stop if the atlas differs from the expected starting state.
+The [Reflector and Thruput rehearsal](../README.md#reflector-and-thruput) uses the standard release 7 graph. Both [release 8 map edits](SECURITY.md#deployed-testnet-release) are confirmed on Testnet. Do not replay them on the shared game. To rehearse locally, verify the nine original masks, then append each version 1 record from `web/src/game.ts` in order. Preserve existing routes.
 
 | Planet | ID and art | Neighbors | Resulting masks |
 |---|---|---|---|
@@ -98,13 +98,13 @@ The expanded Testnet catalog includes B01–B06 (IDs 8–13) at Blend. Before an
 
 ### Soroswap and Aquarius pilot rollout
 
-The local candidate adds IDs 19–22 and G04 v3. Release 7 remains unchanged. Deploy the reviewed game upgrade and matching web and API revision together, update the game Wasm pin and preserve the existing verification key. No database migration or index replay is needed. Changing the map is a separate operation. Keep previous receipt signatures scoped to their original release. Recheck a recent transaction for a fresh signature after upgrading.
+Release 8 added IDs 19–22 and G04 v3. Deploy the reviewed game upgrade and matching web and API revision together, update the game Wasm pin and preserve the existing verification key. No database migration or index replay is needed. Changing the map is a separate operation. Keep previous receipt signatures scoped to their original release. Recheck a recent transaction for a fresh signature after upgrading.
 
 Before any rollout or after a Testnet reset, compare [Soroswap deployments](https://docs.soroswap.finance/amm/technical-reference/deployed-addresses) and [Aquarius deployments](https://docs.aqua.network/developers/reference/addresses-and-networks) with the [pins](../web/src/dex.ts). Check the router relationships, token order, share contract, executable hashes and Aquarius external references. Rehearse all four quotes with a Testnet wallet and verify actual settlement and the separate on-planet XP claims in a controlled test. Confirm the configured atlas has 21 active quests and 1,800 total XP. A changed pool requires review before updating any pin. Disabling the shared verifier also pauses S01–S03.
 
 ### Soroban quest activation
 
-The shared game activated S01–S03 in release 6 and kept the verifier in release 7. A normal web redeploy needs no `set_verifier` call, new table or re-index. Preserve the journal and backups. Include the deployment and transaction evidence keys in storage maintenance.
+The shared game activated S01–S03 in release 6 and kept the verifier through release 8. A normal web redeploy needs no `set_verifier` call, new table or re-index. Preserve the journal and backups. Include the deployment and transaction evidence keys in storage maintenance.
 
 Fresh installations start with verification disabled. Use the following procedure for a new activation or an approved key change.
 
@@ -116,7 +116,9 @@ Fresh installations start with verification disabled. Use the following procedur
 
 ### Upgrades and recovery
 
-**Release 6 → 7 is complete.** The in-place upgrade activated G05 and G06 using existing claim counters. It kept schema 2, the game address, first ledger, map, database and verifier. Neither a quest edit nor a re-index was needed. Qualifying players still claim each reward on Genesis. The [offline rehearsal](../README.md#blend-v21-testnet-pilot) checks the 17 active quests with the verifier enabled.
+**Release 7 → 8 is complete on Testnet.** The upgrade preserved the contract address, first ledger, schema 2, admin, fee recipient and verifier. Reflector and Thruput were added in two subsequent transactions. G07 requires 11 planets for unfinished players. Earlier awards remain valid. Match the Production Wasm pin to the [release record](SECURITY.md#deployed-testnet-release) before serving the new build.
+
+**Release 6 → 7 is complete.** The in-place upgrade activated G05 and G06 using existing claim counters. It kept schema 2, the game address, first ledger, map, database and verifier. Neither a quest edit nor a re-index was needed. Qualifying players still claim each reward on Genesis. The [offline rehearsal](../README.md#blend-v21-testnet-pilot) checks the historical 17-quest catalog and the expanded 21-quest catalog with the verifier enabled.
 
 **Legacy release 2 → 3 checks.** Release 3 retired B07 and advanced B04 and B05 to version 2 with the same IDs (11 and 12). Preserve previous awards and reject duplicates and new B07 claims. B04 accepts a closed, previously claimed XLM or USDC supply even with wBTC debt. It rejects a still-supplied position. An unclaimed B05 requires two distinct collateral assets.
 

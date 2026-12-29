@@ -1,6 +1,6 @@
 # Review and release status
 
-**The general release gate is blocked.** The [shared site](VERCEL.md) is live on Stellar Testnet under the [release 7 approval](#deployed-testnet-release). The [Testnet-only exception](#testnet-only-exception) is limited to the approved contract build. Mainnet actions remain disabled.
+**The general release gate is blocked.** The [shared site](VERCEL.md) uses the Stellar Testnet contract covered by the [release 8 approval](#deployed-testnet-release). The [Testnet-only exception](#testnet-only-exception) is limited to the approved contract build. Mainnet actions remain disabled.
 
 The hosted service trusts Vercel's request forwarding, production environment isolation and build pipeline, Neon, PostgreSQL access controls and the fixed Stellar Testnet RPC. Review every change on the production branch before pushing. The versioned install and build commands start their subprocesses with only HOME, PATH and CI. The platform and runtime still have access to production credentials. Use dedicated credentials and never add deployer material. The per-IP and receipt concurrency limits apply per warm instance. The database lease coordinates indexers across instances. A hard timeout can delay the next attempt by up to 195 seconds. Free quotas, cold starts, missed schedules and RPC retention gaps can interrupt service. Check the real production hostname, TLS, routing, wallet flow, schema permissions and schedule after publication.
 
@@ -19,7 +19,7 @@ The hosted service trusts Vercel's request forwarding, production environment is
 
 ### Soroban receipt verifier
 
-S01–S03 and the local SW01, SW02, A01 and A02 quests place trust in one operator-controlled signing service and the Testnet RPC response. The game cannot independently read past transactions. A compromised service or dishonest RPC could falsely attest to past actions within these receipt-based quests. The key cannot authorize a player's transaction, change rewards or administer the game. Keep this key isolated, unfunded, dedicated to one deployment, and separate from the deployer, administrator, fee recipient, SEP-10 and contact encryption keys. Revoke it on-chain on suspicion of compromise.
+S01–S03 and the SW01, SW02, A01 and A02 quests place trust in one operator-controlled signing service and the Testnet RPC response. The game cannot independently read past transactions. A compromised service or dishonest RPC could falsely attest to past actions within these receipt-based quests. The key cannot authorize a player's transaction, change rewards or administer the game. Keep this key isolated, unfunded, dedicated to one deployment, and separate from the deployer, administrator, fee recipient, SEP-10 and contact encryption keys. Revoke it on-chain on suspicion of compromise.
 
 The Fastify route accepts three fields only. It reloads the game code pin, active key and player context, checks transaction success, hash, envelope, source authorization and committed metadata, and signs a canonical XDR tuple. S01 compares creation metadata and return address against the derived contract. S02 checks the reviewed pool, backstop and factory, pool membership, a matching wallet event and availability of pool system-event history since the transaction. S03 requires a host system executable change corroborated by the contract instance before and after the operation. These checks do not certify code quality, authorship, continued ownership or economic value.
 
@@ -100,13 +100,22 @@ Native build and test dependencies still carry risk. Keep signing keys isolated,
 
 ## Deployed Testnet release
 
-The shared game was upgraded in place from release 6 to **release 7** on schema 2. G05 and G06 are active. The existing Soroban verifier stays enabled. See the [production deployment coordinates](VERCEL.md#2-configure-production-only) for the contract and original ledger.
+The shared game was upgraded in place from release 7 to **release 8** on schema 2. The two approved map additions bring the atlas to 11 planets. All 21 quests are active. The existing Soroban verifier stays enabled. See the [production deployment coordinates](VERCEL.md#2-configure-production-only) for the contract and original ledger.
 
 | Approved contract input | Value |
 |---|---|
-| Source revision | `197f55b1f6cbfd6d73531d94875bc62bd787d0c9` |
-| Wasm SHA-256 | `0acba9825722b991e19bd4a023e3645ea302cd103843e3698e4347b7bd534871` |
+| Source revision | `cfc5f20ad79f1f0f32c3cddd9ffdea0894169cd2` |
+| Wasm SHA-256 | `de05369cdf24486ebaebc056a29b42dfd2af7d6b9f23276aef0517cf006f3e69` |
 | Cargo.lock SHA-256 | `2085b4c04c4832f6d800be3a73508f6966d57138ec5ab064c045a40c54780e26` |
+
+| Confirmed Testnet action | Ledger | Transaction |
+|---|---:|---|
+| Wasm upload | 6504866 | [`5052c0c2688d48f41b2b445b9a947a9aeed8ffa1da63e13df4c0a403c9b0ef8b`](https://stellar.expert/explorer/testnet/tx/5052c0c2688d48f41b2b445b9a947a9aeed8ffa1da63e13df4c0a403c9b0ef8b) |
+| In-place upgrade | 6504878 | [`534178b5016c1304653b9c13ca17bdc3c277d67dd6c3ee8423a8872d4a685b55`](https://stellar.expert/explorer/testnet/tx/534178b5016c1304653b9c13ca17bdc3c277d67dd6c3ee8423a8872d4a685b55) |
+| Reflector | 6504900 | [`a8c079944d07ae5d3674759a9dd818fc16704167eb2ce5e70689da88975ecc82`](https://stellar.expert/explorer/testnet/tx/a8c079944d07ae5d3674759a9dd818fc16704167eb2ce5e70689da88975ecc82) |
+| Thruput | 6504907 | [`aab1107a2c9ab8ce34f66b71b27a0ce5610d9f7ca8b1eb816d3417980409b41d`](https://stellar.expert/explorer/testnet/tx/aab1107a2c9ab8ce34f66b71b27a0ce5610d9f7ca8b1eb816d3417980409b41d) |
+
+The approved signer was `lumonautica-deployer`. The administrator and fee recipient remained `GA5VSLI3PXHAQXMUCD3DGZEHTOCCZMJJAIAF5J6E7MSUOZOPCPNIIFWO`. The checks at ledger 6504908 confirmed the original verifier, claim histories, XP and visits.
 
 The owner accepted the two reviewed host-only RustSec findings and the limitation that both matching builds ran on one WSL machine for this Testnet upgrade. Independent reproduction remains outstanding. The approval grants no authority for another upload, upgrade or Mainnet use. Web-only revisions may differ from the contract source revision.
 
