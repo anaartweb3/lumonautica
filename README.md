@@ -2,15 +2,39 @@
 
 *Discover Stellar Together.*
 
-Lumonautica is a multiplayer exploration game built around the Stellar ecosystem. Lumonauts travel between planets representing Stellar DApps, complete quests, and level up their guilds together.
+Lumonautica is a multiplayer space game where people discover Stellar dApps and learn to use them together. Newcomers can make their first swap, developers can deploy and upgrade a Soroban contract, and both can help the same guild climb the leaderboard.
 
-[Play on Stellar Testnet](https://lumonautica.vercel.app/) · [Public configuration](https://lumonautica.vercel.app/api/config) · [Hosting and release settings](docs/VERCEL.md)
+Our goal is to help Stellar apps reach new users and give players a reason to return. For example, a swap on Soroswap gives you test USDC that you can supply on Blend v2.1 or pair with test XLM on Aquarius. You can ask a player from another guild to mentor you, then help the next newcomer through their first swap.
 
-The shared game runs on Vercel with a Neon PostgreSQL event journal. Testnet release 8 has **11 planets and 21 active quests**. A new Lumonaut can earn **1,800 XP** and reach **level 6**. Mainnet is a read-only preview.
+## How to run
 
-[Reflector and Thruput](#reflector-and-thruput) are reachable on Testnet. The [exchange pilot](#soroswap-and-aquarius-testnet-pilot) adds a swap and a liquidity quest on each of Soroswap and Aquarius.
+**[Play on Stellar Testnet](https://lumonautica.vercel.app/)** — No setup required. Select Meridian and choose **Preview flight** to explore without a wallet, or open **Leaderboard → Lumonauts** to see live standings. To register and earn XP, use a funded Stellar Testnet account and follow the [judge walkthrough](#judge-walkthrough). Use test assets only.
 
-See the [verified upgrade and map transactions](docs/SECURITY.md#deployed-testnet-release).
+### Explore locally
+
+From the repository root on Linux or WSL, use Node.js 24.24.0 and npm 11.21.3. The visitor preview needs no environment variables, wallet or database.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+npm run api
+```
+
+Open [the local game](http://127.0.0.1:3100). The preview shows five core quests and lets you plan flights or check a wallet connection. It cannot register players, save progress or award XP. For hot reload, run `npm run dev` in another terminal. Keep both servers on loopback.
+
+To run a connected instance, see [server configuration](docs/OPERATIONS.md#configuration-and-launch) and [the environment variable list](.env.example). The server reads its process environment. Keep secrets outside the checkout.
+
+## How it works
+
+The [Stellar Testnet game contract](https://stellar.expert/explorer/testnet/contract/CCQHA2X7WSQVNLMWJD7V3P5U3K5UNV24RBIVJ5E7KQQPVPTUQDCDXIPD) records travel, XP, guilds and mentorship. It reads Blend v2.1 positions directly. For Soroban, Soroswap and Aquarius quests, the API verifies transactions through Stellar RPC and signs receipts that the contract checks before awarding XP. A PostgreSQL index of game events powers the leaderboards.
+
+**Release 8 contract ID**
+
+`CCQHA2X7WSQVNLMWJD7V3P5U3K5UNV24RBIVJ5E7KQQPVPTUQDCDXIPD`
+
+[Live configuration](https://lumonautica.vercel.app/api/config) · [Upgrade and map transactions](docs/SECURITY.md#deployed-testnet-release) · [Testnet limitations](docs/SECURITY.md#testnet-only-exception) · [Vercel and Neon setup](docs/VERCEL.md)
+
+The shared Testnet game has **11 planets and 21 active quests**. A new Lumonaut can earn **1,800 XP** and reach **level 6**. Six planets host quests. Curve, XOXNO, Reflx, Reflector and Thruput count toward exploration but have no protocol quests yet. Mainnet is a read-only preview.
 
 | Claim on | Quests | Count | XP |
 |---|---|---:|---:|
@@ -35,21 +59,11 @@ See the [quest catalog](docs/MVP.md#7-quest-system-and-playable-launch-content) 
 
 **Profile** shows mentorship requests and accepted links. The three mentor slots include pending requests. Mentors can belong to any guild or none. Under **Guild contacts**, you can choose to share manually entered Discord and Telegram usernames with current guildmates. The game does not verify ownership of those names.
 
-## Explore locally
+## Map and wallet controls
 
 The Celestial Atlas opens in visitor mode. Select Genesis for the mission log or open Meridian and choose **Preview flight** to fly via Aquarius. Preview flights cost nothing and record no visits. Drag a globe in its detail view to rotate it, or focus the rotation control and use the arrow keys. The pause button stops motion. The map also respects the system reduced-motion setting.
 
 Pan by dragging or using the arrows, zoom with the wheel or + and −, and press Home to recenter. Planet list offers an alternative to the map.
-
-Use Linux or WSL with Node 24.24.0 and npm 11.21.3. No account, external service, payment or secret is needed for the preview.
-
-```sh
-npm ci --ignore-scripts
-npm run build
-npm run api
-```
-
-Open [the local game](http://127.0.0.1:3100). For hot reload, run `npm run dev` in another terminal. Keep both servers on loopback. Fastify serves the built application. Vite is a development tool only.
 
 ### Switching networks and connecting a wallet
 
@@ -57,7 +71,7 @@ Select the network button in the header to choose **Testnet** or **Mainnet**. Th
 
 Mainnet is a local read-only preview with no live data, account access, signing or transactions. A reload starts on Testnet.
 
-Open **Connect wallet** and choose one of the following options.
+Open **Connect wallet** to choose a supported wallet. WalletConnect is planned for a later release.
 
 - **Connect Varial** opens the direct desktop connection. Choose **Settings → Network → Testnet** in [Varial](https://varialwallet.com/changelog).
 - **Stellar Wallets Kit** checks this browser for Scopuly, Noir, Cactus Link and D'CENT Wallet. Enable your extension or open the game in the wallet’s built-in browser, then select **Check again**. Choose a detected wallet that supports Stellar Testnet in your installed version. If it only offers Mainnet, use a different wallet.
@@ -65,8 +79,6 @@ Open **Connect wallet** and choose one of the following options.
 Choose a separate test account. If prompted to change networks, switch to Stellar Testnet in the wallet and select it again in the game. Connecting shares your public address and network. No signature or funding is required to connect. The game asks for a signature separately when you register, perform a game action or access private guild contacts.
 
 While Testnet loads, you can explore the map and preview flights. If the connection stalls, the game retries automatically. Open the mission log or leaderboard and select **Retry now** to check sooner. You can leave the panel open while it reconnects.
-
-Without a configured contract the local preview can confirm a wallet connection and show five active core quests. To register and play, use the hosted Testnet game or follow the [operator guide](docs/OPERATIONS.md) to connect a local instance. WalletConnect is deferred.
 
 ## Verify the game
 
